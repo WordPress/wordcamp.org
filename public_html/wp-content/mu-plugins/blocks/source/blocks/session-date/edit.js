@@ -50,10 +50,12 @@ export default function Edit( {
 		label: dateI18n( formatOption, date || new Date() ),
 	} ) );
 
-	const [ isCustomFormat, setIsCustomFormat ] = useState(
-		!! format &&
-			! formatOptions.some( ( option ) => option.value === format )
-	);
+	// Last format written from Custom mode; an external change like undo no longer matches it.
+	const [ customFormat, setCustomFormat ] = useState( null );
+	const isCustomFormat =
+		customFormat === format ||
+		( !! format &&
+			! formatOptions.some( ( option ) => option.value === format ) );
 
 	const blockProps = useBlockProps( {
 		className: classnames( {
@@ -84,13 +86,13 @@ export default function Edit( {
 						] }
 						onChange={ ( value ) => {
 							if ( CUSTOM_FORMAT === value ) {
-								setIsCustomFormat( true );
+								setCustomFormat( format || defaultFormat );
 								setAttributes( {
 									format: format || defaultFormat,
 								} );
 								return;
 							}
-							setIsCustomFormat( false );
+							setCustomFormat( null );
 							setAttributes( { format: value } );
 						} }
 					/>
@@ -98,9 +100,10 @@ export default function Edit( {
 						<TextControl
 							label={ __( 'Custom format', 'wordcamporg' ) }
 							value={ format || '' }
-							onChange={ ( value ) =>
-								setAttributes( { format: value } )
-							}
+							onChange={ ( value ) => {
+								setCustomFormat( value );
+								setAttributes( { format: value } );
+							} }
 							help={
 								<ExternalLink
 									href={ __(

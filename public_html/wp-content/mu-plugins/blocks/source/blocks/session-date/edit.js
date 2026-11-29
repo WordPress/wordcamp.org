@@ -15,8 +15,17 @@ import {
 	useBlockProps,
 } from '@wordpress/block-editor';
 import { dateI18n, getSettings as getDateSettings } from '@wordpress/date';
-import { PanelBody, SelectControl, ToggleControl } from '@wordpress/components';
+import {
+	ExternalLink,
+	PanelBody,
+	SelectControl,
+	TextControl,
+	ToggleControl,
+} from '@wordpress/components';
 import { useEntityProp } from '@wordpress/core-data';
+import { useState } from '@wordpress/element';
+
+const CUSTOM_FORMAT = 'custom';
 
 export default function Edit( {
 	attributes,
@@ -41,6 +50,11 @@ export default function Edit( {
 		label: dateI18n( formatOption, date || new Date() ),
 	} ) );
 
+	const [ isCustomFormat, setIsCustomFormat ] = useState(
+		!! format &&
+			! formatOptions.some( ( option ) => option.value === format )
+	);
+
 	const blockProps = useBlockProps( {
 		className: classnames( {
 			[ `has-text-align-${ textAlign }` ]: textAlign,
@@ -56,12 +70,52 @@ export default function Edit( {
 				<PanelBody title={ __( 'Settings', 'wordcamporg' ) }>
 					<SelectControl
 						label={ __( 'Date Format', 'wordcamporg' ) }
-						value={ format || defaultFormat }
-						options={ formatOptions }
-						onChange={ ( value ) =>
-							setAttributes( { format: value } )
+						value={
+							isCustomFormat
+								? CUSTOM_FORMAT
+								: format || defaultFormat
 						}
+						options={ [
+							...formatOptions,
+							{
+								value: CUSTOM_FORMAT,
+								label: __( 'Custom', 'wordcamporg' ),
+							},
+						] }
+						onChange={ ( value ) => {
+							if ( CUSTOM_FORMAT === value ) {
+								setIsCustomFormat( true );
+								setAttributes( {
+									format: format || defaultFormat,
+								} );
+								return;
+							}
+							setIsCustomFormat( false );
+							setAttributes( { format: value } );
+						} }
 					/>
+					{ isCustomFormat && (
+						<TextControl
+							label={ __( 'Custom format', 'wordcamporg' ) }
+							value={ format || '' }
+							onChange={ ( value ) =>
+								setAttributes( { format: value } )
+							}
+							help={
+								<ExternalLink
+									href={ __(
+										'https://wordpress.org/documentation/article/customize-date-and-time-format/',
+										'wordcamporg'
+									) }
+								>
+									{ __(
+										'Documentation on date and time formatting.',
+										'wordcamporg'
+									) }
+								</ExternalLink>
+							}
+						/>
+					) }
 					<ToggleControl
 						label={ __( 'Show Timezone', 'wordcamporg' ) }
 						checked={ showTimezone }

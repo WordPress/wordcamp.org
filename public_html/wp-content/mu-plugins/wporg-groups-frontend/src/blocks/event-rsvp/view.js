@@ -440,7 +440,7 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 		return;
 	}
 
-	if ( ctx.isPastEvent || ctx.rsvpLoading ) {
+	if ( ctx.isRsvpClosed || ctx.rsvpLoading ) {
 		return;
 	}
 

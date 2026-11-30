@@ -59,6 +59,7 @@ use WordCamp\Groups\Frontend\Defaults;
 use WordCamp\Groups\Frontend\Event_Hosts;
 use WordCamp\Groups\Frontend\Event_Language;
 use WordCamp\Groups\Frontend\Group_Location;
+use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
 use WordCamp\Logger;
 use WordPressdotorg\GatherPress_Recurring_Events\Rule;
@@ -4430,6 +4431,12 @@ function import_rsvps( int $post_id, string $meetup_event_id, bool $is_past = fa
 		}
 
 		if ( $accept && ! $accept( $user, $rsvp ) ) {
+			++$counts['skipped'];
+			continue;
+		}
+
+		// However they answered on Meetup.com, someone banned from the group stays out (#2395).
+		if ( Member_Bans\is_banned( (int) $user->ID ) ) {
 			++$counts['skipped'];
 			continue;
 		}

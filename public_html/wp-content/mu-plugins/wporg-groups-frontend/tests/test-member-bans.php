@@ -2,9 +2,16 @@
 
 namespace WordCamp\Groups\Tests;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Rsvp\Rsvp;
 use WP_REST_Request;
 use WordCamp\Groups\Frontend\Members\Members_Controller;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
+use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
+use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
+use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 
 use function WordCamp\Groups\Frontend\Member_Bans\ban;
 use function WordCamp\Groups\Frontend\Member_Bans\check_rsvp;
@@ -88,6 +95,48 @@ class Test_Groups_Member_Bans extends Groups_TestCase {
 				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ),
 				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days +2 hours' ) ),
 				'timezone'       => 'UTC',
+			)
+		);
+
+		return $event_id;
+	}
+
+	/**
+	 * A published weekly series starting next Monday.
+	 *
+	 * @return int Event post ID.
+	 */
+	private function create_series(): int {
+		Recurring_Events_Database::maybe_install();
+
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'post_status' => 'draft',
+			)
+		);
+
+		$start = new DateTimeImmutable( 'next monday 10:00', new DateTimeZone( 'UTC' ) );
+
+		( new Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => $start->format( 'Y-m-d H:i:s' ),
+				'datetime_end'   => $start->modify( '+1 hour' )->format( 'Y-m-d H:i:s' ),
+				'timezone'       => 'UTC',
+			)
+		);
+
+		update_post_meta( $event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'interval', 1 );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'weekdays', array( 'MO' ) );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'end_type', 'count' );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'count', 2 );
+
+		wp_update_post(
+			array(
+				'ID'          => $event_id,
+				'post_status' => 'publish',
 			)
 		);
 
@@ -233,6 +282,58 @@ class Test_Groups_Member_Bans extends Groups_TestCase {
 	}
 
 	/**
+	 * The recurring events route saves for the current user, whatever
+	 * `user_id` says, so a banned member can't get in by naming someone else.
+	 */
+	public function test_recurring_route_refuses_a_banned_member() {
+		$event_id   = $this->create_series();
+		$occurrence = Occurrences::all( $event_id, 'upcoming' )[0];
+		$this->remove_and_ban();
+
+		wp_set_current_user( $this->member_id );
+
+		foreach ( array( 0, $this->organizer_id ) as $user_id ) {
+			$request = new WP_REST_Request( 'POST', "/gpre/v1/event/{$occurrence->recurrence_id}/rsvp" );
+			$request->set_param( 'post_id', $event_id );
+			$request->set_param( 'status', 'attending' );
+
+			if ( $user_id ) {
+				$request->set_param( 'user_id', $user_id );
+			}
+
+			$response = rest_do_request( $request );
+
+			$this->assertSame( 403, $response->get_status(), "user_id {$user_id}" );
+			$this->assertSame( 'wporg_groups_banned', $response->get_data()['code'] );
+		}
+
+		Context::set( $occurrence );
+		$this->assertNull( ( new Rsvp( $event_id ) )->get( $this->member_id )['status'] ?? null );
+		Context::set( null );
+	}
+
+	/**
+	 * Joining the waiting list on GatherPress's route is refused too, since
+	 * GatherPress moves it to attending when there's room.
+	 */
+	public function test_gatherpress_route_refuses_the_waiting_list() {
+		$event_id = $this->create_event();
+		$this->remove_and_ban();
+
+		wp_set_current_user( $this->member_id );
+
+		$request = new WP_REST_Request( 'POST', GUARDED_RSVP_ROUTES[0] );
+		$request->set_param( 'post_id', $event_id );
+		$request->set_param( 'status', 'waiting_list' );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'wporg_groups_banned', $response->get_data()['code'] );
+		$this->assertNull( ( new Rsvp( $event_id ) )->get( $this->member_id )['status'] ?? null );
+	}
+
+	/**
 	 * The real routes are wrapped once they're registered.
 	 */
 	public function test_registered_gatherpress_route_is_guarded() {
@@ -259,6 +360,7 @@ class Test_Groups_Member_Bans extends Groups_TestCase {
 
 		$this->assertTrue( check_rsvp( $this->member_id, 'not_attending' ) );
 		$this->assertWPError( check_rsvp( $this->member_id, 'attending' ) );
+		$this->assertWPError( check_rsvp( $this->member_id, 'waiting_list' ) );
 	}
 
 	/**

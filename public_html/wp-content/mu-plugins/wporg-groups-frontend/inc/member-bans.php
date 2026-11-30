@@ -189,14 +189,15 @@ function refuse_banned_user( $retval, $user_id, $role, $blog_id ) {
 }
 
 /**
- * Refuse a banned user's RSVP to attend. Cancelling is left alone.
+ * Refuse a banned user's RSVP to attend or join the waiting list, which
+ * GatherPress moves to attending when there's room. Cancelling is left alone.
  *
  * @param int    $user_id User RSVPing.
  * @param string $status  Requested status.
  * @return true|WP_Error
  */
 function check_rsvp( int $user_id, string $status ) {
-	if ( 'attending' !== $status || ! is_banned( $user_id ) ) {
+	if ( ! in_array( $status, array( 'attending', 'waiting_list' ), true ) || ! is_banned( $user_id ) ) {
 		return true;
 	}
 
@@ -233,7 +234,17 @@ function guard_rsvp_routes( array $endpoints ): array {
 					return $allowed;
 				}
 
-				return check_rsvp( requested_user_id( $request ), sanitize_key( (string) $request->get_param( 'status' ) ) );
+				$status = sanitize_key( (string) $request->get_param( 'status' ) );
+
+				foreach ( requested_user_ids( $request ) as $user_id ) {
+					$checked = check_rsvp( $user_id, $status );
+
+					if ( true !== $checked ) {
+						return $checked;
+					}
+				}
+
+				return true;
 			};
 		}
 	}
@@ -242,12 +253,15 @@ function guard_rsvp_routes( array $endpoints ): array {
 }
 
 /**
- * The user an RSVP request is for.
+ * Everyone an RSVP request could be saved for.
+ *
+ * The recurring events route always saves for the current user. GatherPress's
+ * saves for `user_id` only when the current user can edit the event, so both
+ * are checked.
  *
  * @param WP_REST_Request $request RSVP request.
+ * @return int[]
  */
-function requested_user_id( WP_REST_Request $request ): int {
-	$user_id = (int) $request->get_param( 'user_id' );
-
-	return $user_id ? $user_id : get_current_user_id();
+function requested_user_ids( WP_REST_Request $request ): array {
+	return array_values( array_unique( array_filter( array( get_current_user_id(), (int) $request->get_param( 'user_id' ) ) ) ) );
 }

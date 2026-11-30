@@ -76,10 +76,20 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 			),
 			'constants' => array( 'POST_TYPE', 'TABLE_FORMAT', 'DATETIME_PLACEHOLDER' ),
 		),
-		// The publish notification calls this directly instead of going
-		// through WP-Cron, so a rename would stop every notification.
-		'GatherPress\Core\Event\Rest_Api'   => array(
-			'methods' => array( 'send_emails' ),
+		// The publish notification queues through this and sends the queued
+		// batches itself instead of through WP-Cron, so a rename would stop
+		// every notification.
+		'GatherPress\Core\Event\Email' => array(
+			'methods'   => array( 'send_emails' ),
+			'constants' => array( 'EVENT_TYPE' ),
+		),
+		'GatherPress\Core\Mailer' => array(
+			'methods'   => array( 'process_job' ),
+			'constants' => array( 'JOB_HOOK' ),
+		),
+		// Our RSVP route closes a canceled event the way GatherPress's does.
+		'GatherPress\Core\Event\Status' => array(
+			'methods' => array( 'is_canceled' ),
 		),
 		'GatherPress\Core\Event\Setup'      => array(
 			'methods' => array( 'handle_event_archive_redirect' ),
@@ -106,7 +116,7 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 		// The RSVP confirmation email links to the same on-site endpoints the
 		// event page's add-to-calendar control does, so a rename upstream
 		// would silently drop those lines from the email.
-		'GatherPress\Core\Calendar\Calendar' => array(
+		'GatherPress\Core\Calendar\External\External' => array(
 			'methods' => array( 'get_google_url', 'get_ical_url', 'get_outlook_url', 'get_yahoo_url' ),
 		),
 	);
@@ -119,7 +129,7 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 	 * without a fatal the day the alias is dropped.
 	 */
 	const DEPRECATED_ALIASES = array(
-		'GatherPress\Core\Calendar',
+		'GatherPress\Core\Calendar\External',
 		'GatherPress\Core\Event',
 		'GatherPress\Core\Rsvp',
 		'GatherPress\Core\Venue',

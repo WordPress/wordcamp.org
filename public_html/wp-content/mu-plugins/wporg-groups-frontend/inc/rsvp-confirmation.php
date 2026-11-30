@@ -12,7 +12,7 @@
 
 namespace WordCamp\Groups\Frontend\RSVP_Confirmation;
 
-use GatherPress\Core\Calendar\Calendar;
+use GatherPress\Core\Calendar\External\External;
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Response\Status;
 use GatherPress\Core\Rsvp\Rsvp;
@@ -132,7 +132,7 @@ function actor_owns_rsvp( WP_Comment $comment ): bool {
  * Resolve the address to confirm to.
  *
  * Mirrors how GatherPress resolves recipients in
- * `Event\Rest_Api::build_comment_recipient()`: a comment tied to a
+ * `Event\Email::build_comment_recipient()`: a comment tied to a
  * WordPress user is addressed at that account, and everything else falls
  * back to the address left on the RSVP itself.
  *
@@ -195,7 +195,7 @@ function plain_text( string $text ): string {
  * @return array<string, string> Calendar name => URL.
  */
 function get_calendar_links( int $event_id ): array {
-	$calendar = new Calendar( $event_id );
+	$calendar = new External( $event_id );
 
 	$links = array(
 		__( 'Google Calendar', 'wordcamporg' ) => $calendar->get_google_url(),

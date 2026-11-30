@@ -124,7 +124,7 @@ function current_event_id( ?int $event_id = null ): int {
  * Repair the two bits of GatherPress's event email that break in real clients (#2054).
  *
  * The template is GatherPress's, and it is not filterable or
- * theme-overridable -- `Rest_Api::send_event_email_to_recipient()` renders
+ * theme-overridable -- `Event\Email::build_event_email()` renders
  * it from a hardcoded path -- so the rendered body is corrected on its way
  * out instead.
  *

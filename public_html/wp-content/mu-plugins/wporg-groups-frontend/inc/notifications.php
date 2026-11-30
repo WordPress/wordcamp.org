@@ -162,9 +162,8 @@ function pending_notification_queue( ?int $enqueue_id = null, bool $drain = fals
  * Send the queued first-publish notifications.
  *
  * This intentionally delegates recipient resolution, per-user opt-in checks,
- * email rendering, and delivery to GatherPress's own `Rest_Api::send_emails()`
- * (the same method its "Message all members" REST action and its
- * `gatherpress_send_emails` cron handler both call).
+ * email rendering, and delivery to GatherPress's own `Event\Email::send_emails()`
+ * (the same method its "Message all members" REST action calls).
  *
  * Runs at PHP_INT_MAX because GatherPress resolves wp-admin datetime meta in
  * its own default-priority `shutdown` callback, and the email must render
@@ -172,12 +171,7 @@ function pending_notification_queue( ?int $enqueue_id = null, bool $drain = fals
  */
 function send_pending_new_event_notifications(): void {
 	// `all => true` reuses GatherPress's existing "Message all members"
-	// path (`Rest_Api::get_recipients()`), which resolves recipients via
-	// an unbatched `get_users()` and emails each one synchronously in the
-	// same request. That's an existing GatherPress-level constraint, not
-	// something this hook can fix, but it now also runs on every
-	// automatic first-publish rather than only when an organizer
-	// deliberately clicks "Message all members".
+	// path, so every member who opted in to event updates gets it.
 	$recipients = array(
 		'all'           => true,
 		'attending'     => false,
@@ -208,23 +202,16 @@ function send_pending_new_event_notifications(): void {
 			continue;
 		}
 
-		// Deliberately not `wp_schedule_single_event() + gatherpress_send_emails`
-		// (GatherPress's own dispatch path for this): that hands off through
-		// WordPress core's single-option cron store, and every
-		// `wp_schedule_single_event()` call anywhere on the site does an
-		// unsynchronized read-modify-write of that same option -- two events
-		// publishing close together (plausible in real usage, and something
-		// this repo's own E2E suite reliably triggers under parallel test
-		// execution) can silently clobber each other's job at any point up
-		// until wp-cron actually gets around to running it, with no error
-		// anywhere. A bounded retry around the scheduling call alone can't
-		// close this, since the vulnerable window is "until cron executes
-		// it", not "until scheduling is confirmed". Calling the same handler
-		// GatherPress's own cron action would have called, directly and
-		// synchronously, sidesteps that store entirely -- at the cost of the
-		// publish request blocking briefly on sending mail, which is already
-		// true of GatherPress's own "Message all members" action once cron
-		// picks it up.
+		// GatherPress queues this mail as WP-Cron batches. Deliberately not
+		// left to cron: every `wp_schedule_single_event()` call anywhere on
+		// the site does an unsynchronized read-modify-write of core's single
+		// cron option, so two events publishing close together (plausible in
+		// real usage, and something this repo's own E2E suite reliably
+		// triggers under parallel test execution) can silently clobber each
+		// other's job until cron runs it. So the batches GatherPress would
+		// queue are taken off its enqueue filter and sent here, at the cost
+		// of the publish request blocking briefly on sending mail.
+		//
 		// GatherPress subjects this mail `📅 <event title>`, which doesn't
 		// say what happened, and always renders an "RSVP Now" button --
 		// redundant for the organizer, who is on the recipient list because
@@ -235,11 +222,29 @@ function send_pending_new_event_notifications(): void {
 			return tailor_publish_notification( $atts, $event_id );
 		};
 
+		$batches = array();
+		$capture = static function ( $short_circuit, string $hook, array $args ) use ( &$batches ) {
+			if ( \GatherPress\Core\Mailer::JOB_HOOK !== $hook || \GatherPress\Core\Event\Email::EVENT_TYPE !== ( $args[0] ?? '' ) ) {
+				return $short_circuit;
+			}
+
+			$batches[] = $args;
+
+			return true;
+		};
+
+		add_filter( 'gatherpress_email_pre_enqueue_job', $capture, 10, 3 );
 		add_filter( 'wp_mail', $tailor );
 
 		try {
-			$sent = \GatherPress\Core\Event\Rest_Api::get_instance()->send_emails( $event_id, $recipients, '' );
+			$sent = \GatherPress\Core\Event\Email::get_instance()->send_emails( $event_id, $recipients, '' );
+
+			// Each batch queues the next one, which lands back in `$batches`.
+			while ( $batches ) {
+				\GatherPress\Core\Mailer::get_instance()->process_job( ...array_shift( $batches ) );
+			}
 		} finally {
+			remove_filter( 'gatherpress_email_pre_enqueue_job', $capture, 10 );
 			remove_filter( 'wp_mail', $tailor );
 		}
 
@@ -250,7 +255,7 @@ function send_pending_new_event_notifications(): void {
 
 		trigger_error(
 			sprintf(
-				'Failed to send the publish notification for event %d -- `Rest_Api::send_emails()` returned false. Members were not notified.',
+				'Failed to send the publish notification for event %d -- `Email::send_emails()` returned false. Members were not notified.',
 				$event_id // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Not HTML output; an internal log message this repo's error handler (0-error-handling.php) relays to Slack.
 			),
 			E_USER_WARNING
@@ -305,7 +310,7 @@ function tailor_publish_notification( array $atts, int $event_id ): array {
  * and `convert_chars()`, so an apostrophe arrives as `&#8217;`; `blogname` is
  * stored `esc_html()`'d, so one arrives there as `&#039;`. Nothing downstream
  * decodes either -- `wp_mail()` does not touch the subject, and GatherPress's
- * own decode (`Event\Rest_Api::send_emails()`) has already run by the time
+ * own decode (`Mailer::deliver()`) has already run by the time
  * this filter replaces the subject it produced. So the entities would reach
  * every recipient literally: "New event in O&#039;Brien WP Meetup" (#2074).
  *

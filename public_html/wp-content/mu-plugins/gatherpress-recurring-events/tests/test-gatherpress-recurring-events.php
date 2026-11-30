@@ -731,7 +731,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 		set_query_var( 'gpre_occurrence', '20260810T100000' );
 
 		try {
-			$calendar   = new \GatherPress\Core\Calendar\Calendar( $post_id );
+			$calendar   = new \GatherPress\Core\Calendar\External\External( $post_id );
 			$occurrence = Context::occurrence_url( $post_id, '20260810T100000' );
 
 			$this->assertSame( $occurrence . 'google-calendar/', $calendar->get_google_url() );
@@ -777,7 +777,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 				);
 				set_query_var( 'gpre_occurrence', $recurrence_id );
 
-				$bodies[ $recurrence_id ] = \GatherPress\Core\Calendar\Setup::get_instance()->get_ics_body();
+				$bodies[ $recurrence_id ] = \GatherPress\Core\Calendar\External\Setup::get_instance()->get_ics_body();
 			}
 		} finally {
 			set_query_var( 'gpre_occurrence', '' );

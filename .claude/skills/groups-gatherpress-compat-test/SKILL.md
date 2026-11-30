@@ -96,11 +96,14 @@ around scheduling (PHPUnit regression test forcing `pre_option_cron` empty)
 closes the common case but not a later clobber by any unrelated publish.
 
 The real fix, `schedule_new_event_notification()` in
-`mu-plugins/wporg-groups-frontend/inc/notifications.php`, bypasses WP-Cron:
-it calls `\GatherPress\Core\Event\Rest_Api::get_instance()->send_emails()`
-synchronously, the method GatherPress's `gatherpress_send_emails` cron
-handler and its "Message all members" REST action both call, trading a brief
-publish delay for no race. The send is deferred within the request:
+`mu-plugins/wporg-groups-frontend/inc/notifications.php`, bypasses WP-Cron.
+Since 0.37.0 GatherPress's `Event\Email::send_emails()` (also behind
+"Message all members") only queues `Mailer` batches on cron
+(`gatherpress_email_send`, 50 recipients each, each batch queueing the
+next). The notification catches those batches on
+`gatherpress_email_pre_enqueue_job` and runs `Mailer::process_job()` on
+each in the same request, trading a brief publish delay for no race. The
+send is deferred within the request:
 `transition_post_status` fires inside `wp_insert_post()` before the
 datetimes/venue are written (sending there produced "Date: —" emails), so
 the hook only queues the event and `send_pending_new_event_notifications()`
@@ -130,11 +133,26 @@ which tests publish through the same hook.
   went from `array` to `array|null` in 0.35.0 and broke a test that indexed
   it), and classes made `final` (harmless unless we extend one:
   `grep -rn "extends.*GatherPress"`).
+  **New GatherPress gates don't cover our own routes and blocks.** Our RSVP
+  route calls `Rsvp::save()` and our `wporg/event-rsvp` block renders its
+  own controls, so 0.37.0 closing RSVPs on canceled events in its own route
+  and blocks needed matching checks in `save_rsvp()` and the block's
+  `$is_closed`. For each new rule in the changelog (status, capacity,
+  registration window), check whether our paths bypass the place
+  GatherPress enforces it.
   **A class existing is not enough.** Verify every method/constant/property
   call site. A wrong-but-existing import (`Blocks\Event_Query` vs. the real
   `Event\Query`) passed every existence check across two versions and only
   surfaced as a production fatal. Run Section 8's audit now too, not only
   after landing.
+  **Diff hook names too.** 0.37.0 moved the calendar classes under
+  `Calendar\External\` with no alias and renamed `gatherpress_calendar_url`/
+  `gatherpress_calendar_max_age` to `gatherpress_calendar_external_*`. A
+  renamed filter fails silently (occurrence calendar links fell back to the
+  series). For every `gatherpress_*` hook we add, grep the new tag for
+  `'<hook>'`. Diff the whitespace-normalized public method signatures of the
+  two tags as well: a signature change (`Event\Query::get_events_list()`
+  taking an args array) passes an existence check and only fails at runtime.
 - **Grep theme templates for GatherPress blocks**, not just PHP:
   `grep -rn "wp:gatherpress" public_html/wp-content/themes/groups-site`.
   GatherPress Alpha's migration only rewrites block content stored in the
@@ -258,7 +276,7 @@ Expect these 28 routes plus the root. Methods are POST unless noted:
   `event/{id}/walk-in-count`
 - `export.php`: `export` (GET)
 - `group-message.php`: `group-message`
-- `Members_Controller`: `members` (GET), `members/{id}` (GET),
+- `Members_Controller`: `members` (GET), `members/{id}` (GET and DELETE),
   `members/{id}/role`, `members/me/role`, `members/join`, `members/leave`
   (DELETE), `members/notification-preference`
 - `Ownership_Transfer_Controller`: `ownership-transfer` (GET),
@@ -284,7 +302,8 @@ callback, so an IDOR or publish probe missing them gets 400
 - [ ] **IDOR**: `POST /event/<other_authors_event_id>` as `$AUTHOR` → 403
   `rest_forbidden`, title unchanged.
 - [ ] **Author can edit their own event** → 200.
-- [ ] **`GET /members`** is public and paginated (`per_page` default 100, max
+- [ ] **`GET /members`** needs a login (anonymous → 401 `rest_not_logged_in`)
+  and is paginated (`per_page` default 100, max
   250 via `Members_Controller::MAX_PER_PAGE`): `X-WP-Total`/`X-WP-TotalPages`
   present. `per_page=250` → 200; `per_page=9999` → 400 `rest_invalid_param`
   (`validate_per_page()` rejects rather than caps). Each member has
@@ -366,10 +385,23 @@ event-management UI at all, not a greyed-out button.
 stay live on the next request. Move the files instead:
 
 ```bash
-docker compose exec wordcamp.test mv wp-content/plugins/gatherpress wp-content/plugins/gatherpress.disabled
+# wp-content is bind-mounted, so move it on the host (inside the container
+# it's /usr/src/public_html/wp-content, not the exec working directory).
+cd public_html/wp-content/plugins
+mv gatherpress gatherpress.disabled
+sleep 150   # see below
 # ... run the checks below ...
-docker compose exec wordcamp.test mv wp-content/plugins/gatherpress.disabled wp-content/plugins/gatherpress
+mv gatherpress.disabled gatherpress
 ```
+
+Wait out PHP's `realpath_cache_ttl` (120s) before judging. Requests right
+after the move still load the cached plugin files, then fatal when the
+autoloader asks the missing directory for a class (`Calendar\Query_Builder
+not found` in `plugins/gatherpress/…` on 0.37.0). That looks like an
+unguarded call, but it's the cache. Script the restore with a `trap … EXIT`
+so a failed command can't leave GatherPress off, and check wp-admin with a
+cookie login: application passwords don't authenticate wp-admin, so every
+page 302s to the login form and proves nothing.
 
 - [ ] Every groups-network page (front page, single event, single venue,
   `/members/`) and wp-admin: **no PHP fatals** anywhere on the network.
@@ -401,10 +433,9 @@ docker compose exec wordcamp.test mv wp-content/plugins/gatherpress.disabled wp-
   Regression check:
   `wp eval 'var_dump( user_can( <editor_id>, "promote_users" ) );' --url=$BASE`
   → `false`.
-- [ ] `GET /members` is public on purpose, a tracked product/privacy question
-  (see the issue tracker for the current decision). Fields should match it:
-  as of writing name, avatar, profile link, bio, role; no email, no
-  `registered` date.
+- [ ] `GET /members` is for logged-in users only (`read_permissions_check()`
+  in `class-members-controller.php`). Fields: name, avatar, profile link,
+  bio, role; no email, no `registered` date.
 - [ ] Sanitization/escaping of user data reaching storage or output: event
   title/description (`persist_event()`/`build_post_content()` in
   `inc/rest.php`), venue address (`resolve_venue_id()`), draft fields. Send
@@ -521,9 +552,16 @@ ones you remember.
    ```bash
    git show <new-tag>:path/to/class-file.php | grep -n "function method_name\|const CONST_NAME"
    ```
-   A hit confirms it; no hit is a break. Also
+   A hit confirms it; no hit is a break, unless the method is inherited
+   (`Rsvp\Flag\Check_In`'s `has()`/`add()`/`remove()` live on
+   `Flag\Base`, two parents up) or comes from a trait. Also
    `git diff <old-tag> <new-tag> -- path`: an empty diff is the strongest
-   signal nothing changed.
+   signal nothing changed. With the release zips unpacked instead of a
+   clone, a short `token_get_all()` script that strips comments, resolves
+   `use … as` aliases and checks `X::m`, `X::get_instance()->m(`,
+   `(new X(…))->m` and `$v = new X(…)` … `$v->m(` against the new tag's
+   class files covers all three plugins in one pass (0.37.0: 178 call
+   sites).
 4. **Report clean only when every call site is individually confirmed.**
    "The class exists" or "the diff was small" are not substitutes.
 5. Record the audit's scope and result in the version-bump PR and the
@@ -576,10 +614,11 @@ For anything a bump or this checklist caught that CI didn't:
 ## 10. Event email rewrites (mandatory after every bump)
 
 GatherPress renders every event email (publish notification, "Message all
-members", "Message attendees") from
+members", "Message attendees", and since 0.37.0 reminders and waiting-list
+promotions, which pass `show_rsvp_button` false) from
 `includes/templates/admin/emails/event-email.php`, which is neither
-filterable nor theme-overridable (`Rest_Api::send_event_email_to_recipient()`
-uses a hardcoded path). We correct the body on the way out with `wp_mail`
+filterable nor theme-overridable (`Event\Email::build_event_email()` uses a
+hardcoded path). We correct the body on the way out with `wp_mail`
 filters keyed on the template's marker comments (`<!-- Featured Image -->`,
 `<!-- Event Title -->`, `<!-- RSVP Button -->`):
 
@@ -667,7 +706,12 @@ misses aspect-ratio regressions.
   iCal cache gave every occurrence's `.ics` the first downloaded date;
   `Plugin::calendar_max_age()` disables it for occurrence requests. After
   each bump, compare two occurrences' `.ics` `DTSTART`, and look for new
-  caches in the changelog.
+  caches in the changelog. The same goes for anything GatherPress schedules
+  per post: 0.37.0's event reminders would go out once per series, to RSVPs
+  for any date, so `Plugin::skip_series_reminders()` empties the reminder's
+  recipients for a series. Local fixtures may have no published series with
+  two upcoming dates; build one as `test-upstream-rsvp-context.php`'s
+  `create_event( true )` does, then fetch `<permalink>/<recurrence_id>/ical/`.
 
 An occurrence page reads its date via `Context::metadata()`, from the
 occurrence row's own columns. Checking the series post's meta doesn't
@@ -731,7 +775,6 @@ current status before treating any as new:
 
 | Symptom | Exercised by | Notes |
 |---|---|---|
-| `/members` fully public | Section 5 | Open product/privacy question, not a bug in itself. |
 | `my-events` empty for a creator who never RSVP'd | Section 3 as an event creator | RSVP-based by design; confirm it still matches the product decision. |
 | A departed member's RSVP still in `wp_comments` with `comment_approved = trash` | Section 3 leave-group, then inspect the comment rows | Expected. `Leave_Cleanup\cancel_future_rsvps()` uses `wp_delete_comment()` without force, matching GatherPress's `no_status` path (`Rsvp\Storage::save()`), so with trash enabled (default) it trashes. The seat is released either way (RSVP counts read approved comments only). `deleted_comment` doesn't fire, so the recurring-events occurrence mapping is cleaned when the trash is emptied. Past RSVPs kept on purpose (attendance history). |
 | `groups-site` activatable on non-groups-network sites | Not covered (network-admin action) | Try `wp theme activate groups-site --url=<non-groups-network-site>`; it should be blocked. |

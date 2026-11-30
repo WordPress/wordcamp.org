@@ -333,11 +333,13 @@ function lock_templates( array $endpoints ): array {
 				continue;
 			}
 
-			$check     = $handler['permission_callback'];
-			$is_update = 'update_item' === $method;
+			$check = $handler['permission_callback'];
+			// Only the templates controller treats `source=theme` as a reset;
+			// the posts one behind `created-templates` would save the content.
+			$can_reset = 'update_item' === $method && $handler['callback'][0] instanceof \WP_REST_Templates_Controller;
 
-			$endpoints[ $route ][ $key ]['permission_callback'] = static function ( $request ) use ( $check, $is_update ) {
-				$is_reset = $is_update && 'theme' === $request['source'];
+			$endpoints[ $route ][ $key ]['permission_callback'] = static function ( $request ) use ( $check, $can_reset ) {
+				$is_reset = $can_reset && 'theme' === $request['source'];
 
 				if ( ! $is_reset && ! current_user_can( 'manage_network' ) ) {
 					return new \WP_Error(

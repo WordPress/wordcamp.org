@@ -2430,6 +2430,14 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 
 			$this->assertSame( 403, $response->get_status() );
 			$this->assertSame( 'groups_locked_template', $response->get_data()['code'] );
+
+			// The posts controller ignores `source`, so it isn't a reset here.
+			$saved_id = self::factory()->post->create( array( 'post_type' => 'wp_template' ) );
+			$request  = new \WP_REST_Request( 'POST', "/wp/v2/created-templates/$saved_id" );
+			$request->set_param( 'source', 'theme' );
+			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+
+			$this->assertSame( 403, rest_do_request( $request )->get_status(), 'reset' );
 		} finally {
 			register_post_type( 'wp_template', $original ); // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Restores the core type.
 			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Don't leak the changed routes into the next test.

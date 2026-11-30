@@ -17,6 +17,7 @@ const VERSION = '0.2.0';
 require_once __DIR__ . '/inc/capabilities.php';
 require_once __DIR__ . '/inc/defaults.php';
 require_once __DIR__ . '/inc/group-location.php';
+require_once __DIR__ . '/inc/site-language.php';
 require_once __DIR__ . '/inc/groups-directory.php';
 require_once __DIR__ . '/inc/event-date-format.php';
 require_once __DIR__ . '/inc/event-timezone.php';
@@ -40,6 +41,7 @@ require_once __DIR__ . '/inc/my-events.php';
 require_once __DIR__ . '/inc/check-in.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
+require_once __DIR__ . '/inc/member-bans.php';
 require_once __DIR__ . '/inc/class-members-controller.php';
 require_once __DIR__ . '/inc/class-ownership-transfer-controller.php';
 require_once __DIR__ . '/inc/notifications.php';
@@ -62,6 +64,7 @@ function bootstrap(): void {
 	// The Meetup import adds members from the network root site, which
 	// doesn't run GatherPress either.
 	Member_Joined\bootstrap();
+	Member_Bans\bootstrap();
 
 	// The list of groups is served from the network root, which may not run GatherPress.
 	Groups_Directory\bootstrap();
@@ -78,6 +81,7 @@ function bootstrap(): void {
 	Post_Titles\bootstrap();
 	Export\bootstrap();
 	RSVP_Questions\bootstrap();
+	Member_Bans\bootstrap_rsvp_guards();
 	Check_In\bootstrap();
 	Event_Date_Format\bootstrap();
 	Event_Language\bootstrap();

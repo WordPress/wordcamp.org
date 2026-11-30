@@ -208,12 +208,6 @@ add_filter(
 const GROUP_SITE_THEME = 'groups-site';
 
 /**
- * Template parts every group shares, so each one keeps the same header, local
- * nav, breadcrumbs, and footer (#2368).
- */
-const LOCKED_TEMPLATE_PARTS = array( 'header', 'footer' );
-
-/**
  * Keep theme switching to network admins.
  *
  * `groups-site` isn't network-enabled, so once an organizer switches away
@@ -313,36 +307,75 @@ function keep_locked_blocks_visible( array $parsed_block ): array {
 add_filter( 'render_block_data', __NAMESPACE__ . '\keep_locked_blocks_visible' );
 
 /**
- * Reject saves to the shared header and footer parts from anyone but network
- * admins.
+ * Keep templates and template parts read-only for everyone but network admins.
  *
- * Other templates and global styles stay editable. Resetting a part to the
- * theme's version is still allowed, since that restores the shared one.
+ * A saved copy stops getting theme updates and translations, and most broke
+ * something (#2446). Organizers can still reset a template to the theme's or
+ * delete their copy. Wrapping the permission check drops the write methods
+ * from the REST `Allow` header too, which the editors read to hide template
+ * editing.
  *
- * @param \stdClass|\WP_Error $changes Template part about to be saved.
- * @param \WP_REST_Request    $request Request saving it.
- * @return \stdClass|\WP_Error
+ * @param array $endpoints REST routes and their handlers.
+ * @return array
  */
-function protect_locked_template_parts( $changes, $request ) {
-	if ( is_wp_error( $changes ) || current_user_can( 'manage_network' ) ) {
-		return $changes;
+function lock_templates( array $endpoints ): array {
+	foreach ( $endpoints as $route => $handlers ) {
+		// Templates, template parts, and their autosaves.
+		if ( ! str_starts_with( $route, '/wp/v2/template' ) ) {
+			continue;
+		}
+
+		foreach ( $handlers as $key => $handler ) {
+			$method = is_int( $key ) && is_array( $handler['callback'] ?? null ) ? $handler['callback'][1] : '';
+
+			if ( ! in_array( $method, array( 'create_item', 'update_item' ), true ) ) {
+				continue;
+			}
+
+			$check     = $handler['permission_callback'];
+			$is_update = 'update_item' === $method;
+
+			$endpoints[ $route ][ $key ]['permission_callback'] = static function ( $request ) use ( $check, $is_update ) {
+				$is_reset = $is_update && 'theme' === $request['source'];
+
+				if ( ! $is_reset && ! current_user_can( 'manage_network' ) ) {
+					return new \WP_Error(
+						'groups_locked_template',
+						__( 'Every group uses the templates from the Groups theme, so they can\'t be changed here.', 'wordcamporg' ),
+						array( 'status' => rest_authorization_required_code() )
+					);
+				}
+
+				return call_user_func( $check, $request );
+			};
+		}
 	}
 
-	// A new part only gets its slug from the request, after this filter, and
-	// `wp_insert_post()` sanitizes it then, so `HEADER` would save as `header`.
-	$slug = sanitize_title( $changes->post_name ?? $request['slug'] ?? '' );
-
-	if ( in_array( $slug, LOCKED_TEMPLATE_PARTS, true ) ) {
-		return new \WP_Error(
-			'groups_locked_template_part',
-			__( 'Every group shares this header and footer, so they can\'t be changed here.', 'wordcamporg' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
-	}
-
-	return $changes;
+	return $endpoints;
 }
-add_filter( 'rest_pre_insert_wp_template_part', __NAMESPACE__ . '\protect_locked_template_parts', 10, 2 );
+add_filter( 'rest_endpoints', __NAMESPACE__ . '\lock_templates' );
+
+/**
+ * Keep organizers out of the Site Editor's Templates section.
+ *
+ * Template links, including the admin bar's "Edit site", go to the Site Editor
+ * home instead. Core turns older URLs into `p` ones before this runs again.
+ */
+function hide_site_editor_templates(): void {
+	if ( current_user_can( 'manage_network' ) ) {
+		return;
+	}
+
+	$path = sanitize_text_field( wp_unslash( $_GET['p'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing.
+
+	if ( '/template' === $path || str_starts_with( $path, '/wp_template/' ) ) {
+		wp_safe_redirect( admin_url( 'site-editor.php' ) );
+		exit;
+	}
+
+	wp_add_inline_style( 'wp-edit-site', '#template-navigation-item { display: none; }' );
+}
+add_action( 'load-site-editor.php', __NAMESPACE__ . '\hide_site_editor_templates' );
 
 /**
  * When searching on the events archive, keep the archive template active

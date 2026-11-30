@@ -164,6 +164,35 @@ function wcorg_set_per_camp_tagregator_end_date( $end_date ) {
 add_filter( 'tggr_end_date', 'wcorg_set_per_camp_tagregator_end_date' );
 
 /**
+ * Reject Tagregator item requests where `hashtags` isn't a list of strings.
+ *
+ * The plugin registers the route without an args schema, so `hashtags[0][0]=x` reaches its `trim()` call and fatals.
+ *
+ * @param array $endpoints
+ *
+ * @return array
+ */
+function wcorg_validate_tagregator_hashtags( $endpoints ) {
+	$route = '/tagregator/v1/items';
+
+	foreach ( $endpoints[ $route ] ?? array() as $index => $handler ) {
+		// String keys are route options like `namespace`, not handlers.
+		if ( ! is_int( $index ) ) {
+			continue;
+		}
+
+		$endpoints[ $route ][ $index ]['args']['hashtags'] = array(
+			'type'  => 'array',
+			'items' => array( 'type' => 'string' ),
+		);
+	}
+
+	return $endpoints;
+}
+
+add_filter( 'rest_endpoints', 'wcorg_validate_tagregator_hashtags' );
+
+/**
  * Modify the space allocation on a per-size basis.
  *
  * @param int $size

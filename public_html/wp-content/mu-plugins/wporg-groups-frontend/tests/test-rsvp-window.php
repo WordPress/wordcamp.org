@@ -3,6 +3,10 @@
 namespace WordCamp\Groups\Tests;
 
 use GatherPress\Core\Rsvp\Rsvp;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
+use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
+use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
+use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WP_REST_Request;
 
 use function WordCamp\Groups\Frontend\REST\save_rsvp;
@@ -139,6 +143,84 @@ class Test_Groups_RSVP_Window extends Groups_TestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'wporg_groups_rsvp_closed', $result->get_error_code() );
+	}
+
+	/**
+	 * Joining the waiting list is a new RSVP too: GatherPress moves people on
+	 * it to attending when there's room.
+	 */
+	public function test_waiting_list_is_held_to_the_window() {
+		$event_id = $this->create_event( '+12 hours' );
+		update_post_meta( $event_id, CLOSES_META, DAY_IN_SECONDS );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$result = check_rsvp( $event_id, 'waiting_list' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'wporg_groups_rsvp_closed', $result->get_error_code() );
+	}
+
+	/**
+	 * The recurring events route holds each date to its own window, through
+	 * a real request.
+	 */
+	public function test_recurring_route_is_held_to_the_window() {
+		Recurring_Events_Database::maybe_install();
+
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'post_status' => 'draft',
+			)
+		);
+		$start    = new \DateTimeImmutable( '+1 day', new \DateTimeZone( 'UTC' ) );
+
+		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => $start->format( 'Y-m-d H:00:00' ),
+				'datetime_end'   => $start->modify( '+1 hour' )->format( 'Y-m-d H:00:00' ),
+				'timezone'       => 'UTC',
+			)
+		);
+
+		update_post_meta( $event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'interval', 1 );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'weekdays', array( strtoupper( substr( $start->format( 'D' ), 0, 2 ) ) ) );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'end_type', 'count' );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'count', 2 );
+		wp_update_post(
+			array(
+				'ID'          => $event_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		// Closes 3 days before each date: the first is tomorrow, so it's closed;
+		// the second is in 8 days, so it's open.
+		update_post_meta( $event_id, CLOSES_META, 3 * DAY_IN_SECONDS );
+		list( $first, $second ) = Occurrences::all( $event_id, 'upcoming' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$rsvp = static function ( $occurrence ) use ( $event_id ) {
+			$request = new WP_REST_Request( 'POST', "/gpre/v1/event/{$occurrence->recurrence_id}/rsvp" );
+			$request->set_param( 'post_id', $event_id );
+			$request->set_param( 'status', 'attending' );
+
+			return rest_do_request( $request );
+		};
+
+		$closed = $rsvp( $first );
+		$this->assertSame( 400, $closed->get_status() );
+		$this->assertSame( 'wporg_groups_rsvp_closed', $closed->get_data()['code'] );
+
+		$open = $rsvp( $second );
+		$this->assertSame( 200, $open->get_status() );
+		$this->assertSame( 'attending', $open->get_data()['status'] );
+
+		Context::set( null );
 	}
 
 	/**

@@ -19,6 +19,7 @@ use function WordCamp\Groups\Frontend\RSVP_Questions\get_labelled_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_questions;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_user_answers;
 use function WordCamp\Groups\Frontend\RSVP_Window\get_state as get_rsvp_window_state;
+use function WordCamp\Groups\Frontend\RSVP_Window\get_window as get_rsvp_window;
 use function WordCamp\Groups\Frontend\RSVP_Window\get_unavailable_message;
 
 use const WordCamp\Groups\Frontend\RSVP_Questions\MAX_ANSWER_LENGTH;
@@ -235,6 +236,7 @@ $context = array(
 	'questionsError'    => '',
 	'rsvpWindow'        => $rsvp_window,
 	'rsvpUnavailable'   => $window_message,
+	'rsvpOpensAt'       => 'not_yet' === $rsvp_window ? (int) get_rsvp_window( $event_post_id )['opens'] * 1000 : 0,
 	'labels'            => $rsvp_labels,
 );
 
@@ -295,6 +297,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 	array(
 		'data-wp-interactive' => 'wporg/event-rsvp',
 		'data-wp-context'     => wp_json_encode( $context ),
+		'data-wp-init'        => 'callbacks.openWhenRsvpsOpen',
 	)
 );
 ?>

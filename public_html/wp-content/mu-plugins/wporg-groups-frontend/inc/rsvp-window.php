@@ -153,13 +153,16 @@ function get_unavailable_message( int $event_id ): string {
 /**
  * Refuse a new RSVP outside the event's window.
  *
+ * Joining the waiting list counts as a new RSVP: GatherPress moves people on
+ * it to attending when there's room.
+ *
  * @param int    $event_id Event post ID.
  * @param string $status   The RSVP status being requested.
  * @param int    $user_id  Who is RSVPing. Defaults to the current user.
  * @return true|WP_Error True when the RSVP may be saved.
  */
 function check_rsvp( int $event_id, string $status, int $user_id = 0 ) {
-	if ( 'attending' !== $status ) {
+	if ( ! in_array( $status, array( 'attending', 'waiting_list' ), true ) ) {
 		return true;
 	}
 

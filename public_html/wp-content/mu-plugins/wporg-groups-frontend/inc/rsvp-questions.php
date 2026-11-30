@@ -147,7 +147,7 @@ function guard_gatherpress_rsvp_route( array $endpoints ): array {
  * @return true|\WP_Error True when the request is fine to proceed.
  */
 function rsvp_answers_satisfied( $request ) {
-	if ( 'attending' !== sanitize_key( (string) $request->get_param( 'status' ) ) ) {
+	if ( ! in_array( sanitize_key( (string) $request->get_param( 'status' ) ), array( 'attending', 'waiting_list' ), true ) ) {
 		return true;
 	}
 

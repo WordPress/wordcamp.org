@@ -177,6 +177,24 @@ class Test_Groups_RSVP_Window_Form extends Groups_TestCase {
 	}
 
 	/**
+	 * A draft can't keep a window that publishing would refuse.
+	 */
+	public function test_draft_refuses_a_window_that_closes_before_it_opens() {
+		$response = save_draft(
+			$this->event_request(
+				$this->base_event_params() + array(
+					'rsvp_opens_before'  => DAY_IN_SECONDS,
+					'rsvp_closes_before' => WEEK_IN_SECONDS,
+				),
+				'/wporg-groups/v1/draft'
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_invalid_rsvp_window', $response->get_data()['code'] );
+	}
+
+	/**
 	 * A draft keeps the window, so publishing it doesn't lose it.
 	 */
 	public function test_draft_keeps_the_window() {

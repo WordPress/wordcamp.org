@@ -5,7 +5,9 @@
  * and attendee list display.
  */
 
-import { getContext, getElement, store } from '@wordpress/interactivity';
+import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
+
+const MAX_TIMEOUT = 2147483647;
 
 let cachedNonce = null;
 let activeModalState = null;
@@ -230,6 +232,32 @@ store( 'wporg/event-rsvp', {
 		async saveAnswers() {
 			const ctx = getContext();
 			return doSaveAnswers( ctx, getElement().ref );
+		},
+	},
+
+	callbacks: {
+		openWhenRsvpsOpen() {
+			const ctx = getContext();
+
+			if ( ctx.rsvpWindow !== 'not_yet' || ! ctx.rsvpOpensAt ) {
+				return;
+			}
+
+			const delay = Math.max( 0, ctx.rsvpOpensAt - Date.now() );
+
+			if ( delay > MAX_TIMEOUT ) {
+				return;
+			}
+
+			const timer = setTimeout(
+				withScope( () => {
+					ctx.rsvpWindow = 'open';
+					ctx.rsvpUnavailable = '';
+				} ),
+				delay
+			);
+
+			return () => clearTimeout( timer );
 		},
 	},
 } );

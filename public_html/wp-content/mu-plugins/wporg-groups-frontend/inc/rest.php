@@ -1377,6 +1377,11 @@ function list_drafts(): WP_REST_Response {
 function save_draft( WP_REST_Request $request ): WP_REST_Response {
 	$draft_id = (int) $request->get_param( 'id' );
 
+	$window_error = RSVP_Window\validate_settings( $draft_id, $request );
+	if ( is_wp_error( $window_error ) ) {
+		return rest_convert_error_to_response( $window_error );
+	}
+
 	$title       = trim( (string) $request->get_param( 'title' ) );
 	$description = (string) $request->get_param( 'description' );
 	$date        = (string) $request->get_param( 'date' );

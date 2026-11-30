@@ -13,6 +13,7 @@ jest.mock(
 		} ),
 		getContext: jest.fn( () => mockContext ),
 		getElement: jest.fn( () => ( { ref: mockElement } ) ),
+		withScope: jest.fn( ( callback ) => callback ),
 	} ),
 	{ virtual: true }
 );
@@ -1024,5 +1025,59 @@ describe( 'event RSVP window', () => {
 		expect( mockContext.rsvpNotice ).toBe( 'RSVPs for this event are closed.' );
 		expect( mockContext.modalOpen ).toBe( false );
 		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+	} );
+} );
+
+describe( 'event RSVP window opening while the page is open', () => {
+	beforeEach( () => {
+		jest.useFakeTimers();
+		jest.setSystemTime( new Date( '2026-12-01T10:00:00Z' ) );
+		mockContext = createContext();
+		mockContext.labels = {
+			...mockContext.labels,
+			rsvp: 'RSVP',
+			rsvpNotOpen: 'RSVPs not open yet',
+		};
+		mockContext.rsvpWindow = 'not_yet';
+		mockContext.rsvpUnavailable = 'RSVPs open on Dec 1, 2026 at 11:00 AM UTC.';
+		mockContext.rsvpOpensAt = Date.parse( '2026-12-01T11:00:00Z' );
+	} );
+
+	afterEach( () => {
+		jest.useRealTimers();
+	} );
+
+	test( 'enables the button when RSVPs open', () => {
+		const { callbacks, state } = loadStore();
+
+		callbacks.openWhenRsvpsOpen();
+		expect( state.isButtonDisabled ).toBe( true );
+
+		jest.advanceTimersByTime( 60 * 60 * 1000 );
+
+		expect( mockContext.rsvpWindow ).toBe( 'open' );
+		expect( state.isUnavailable ).toBe( false );
+		expect( state.isButtonDisabled ).toBe( false );
+	} );
+
+	test( 'opens straight away if the time has already passed', () => {
+		mockContext.rsvpOpensAt = Date.parse( '2026-12-01T09:00:00Z' );
+		const { callbacks, state } = loadStore();
+
+		callbacks.openWhenRsvpsOpen();
+		jest.advanceTimersByTime( 0 );
+
+		expect( state.isUnavailable ).toBe( false );
+	} );
+
+	test( 'does nothing once RSVPs are open or closed', () => {
+		mockContext.rsvpWindow = 'closed';
+		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+		const { callbacks, state } = loadStore();
+
+		expect( callbacks.openWhenRsvpsOpen() ).toBeUndefined();
+		jest.runAllTimers();
+
+		expect( state.isUnavailable ).toBe( true );
 	} );
 } );

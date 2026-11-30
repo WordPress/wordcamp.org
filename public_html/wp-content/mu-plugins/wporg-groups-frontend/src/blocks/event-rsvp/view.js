@@ -5,7 +5,9 @@
  * and attendee list display.
  */
 
-import { getContext, getElement, store } from '@wordpress/interactivity';
+import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
+
+const MAX_TIMEOUT = 2147483647;
 
 let cachedNonce = null;
 let activeModalState = null;
@@ -60,6 +62,9 @@ store( 'wporg/event-rsvp', {
 			if ( ctx.rsvpLoading ) {
 				return label( 'loading' );
 			}
+			if ( isUnavailable( ctx ) ) {
+				return label( unavailableLabelKey( ctx ) );
+			}
 			if ( isFull( ctx ) ) {
 				return label( 'joinWaitingList' );
 			}
@@ -108,7 +113,19 @@ store( 'wporg/event-rsvp', {
 			if ( ctx.rsvpLoading ) {
 				return label( 'loading' );
 			}
+			if ( isUnavailable( ctx ) ) {
+				return label( unavailableLabelKey( ctx ) );
+			}
 			return isFull( ctx ) ? label( 'joinWaitingList' ) : label( 'attend' );
+		},
+
+		get isUnavailable() {
+			return isUnavailable( getContext() );
+		},
+
+		get isButtonDisabled() {
+			const ctx = getContext();
+			return ctx.rsvpLoading || isUnavailable( ctx );
 		},
 
 		get cancelLabel() {
@@ -215,6 +232,32 @@ store( 'wporg/event-rsvp', {
 		async saveAnswers() {
 			const ctx = getContext();
 			return doSaveAnswers( ctx, getElement().ref );
+		},
+	},
+
+	callbacks: {
+		openWhenRsvpsOpen() {
+			const ctx = getContext();
+
+			if ( ctx.rsvpWindow !== 'not_yet' || ! ctx.rsvpOpensAt ) {
+				return;
+			}
+
+			const delay = Math.max( 0, ctx.rsvpOpensAt - Date.now() );
+
+			if ( delay > MAX_TIMEOUT ) {
+				return;
+			}
+
+			const timer = setTimeout(
+				withScope( () => {
+					ctx.rsvpWindow = 'open';
+					ctx.rsvpUnavailable = '';
+				} ),
+				delay
+			);
+
+			return () => clearTimeout( timer );
 		},
 	},
 } );
@@ -401,6 +444,10 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 		return;
 	}
 
+	if ( newStatus === 'attending' && isUnavailable( ctx ) ) {
+		return;
+	}
+
 	ctx.rsvpNotice = '';
 	ctx.rsvpNoticeSuccess = false;
 	ctx.rsvpNoticeError = false;
@@ -499,7 +546,16 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 		const ours = error?.code?.startsWith?.( 'wporg_groups_' ) && error.message;
 		ctx.rsvpNotice = ours ? error.message : labelFromContext( ctx, 'rsvpError' );
 		ctx.rsvpNoticeError = true;
-		if ( ours ) {
+		const windowStates = { wporg_groups_rsvp_not_open: 'not_yet', wporg_groups_rsvp_closed: 'closed' };
+		if ( ours && windowStates[ error.code ] ) {
+			// The window moved while the page was open. Show the button as
+			// the next page load would, rather than asking for answers.
+			ctx.rsvpWindow = windowStates[ error.code ];
+			ctx.rsvpUnavailable = error.message;
+			if ( ctx.modalOpen ) {
+				ctx.questionsError = error.message;
+			}
+		} else if ( ours ) {
 			ctx.questionsError = error.message;
 			openRsvpModal( ctx, actionElement );
 		} else if ( ctx.modalOpen ) {
@@ -728,6 +784,16 @@ function hasResponse( ctx ) {
 
 function isWaiting( ctx ) {
 	return ctx.currentUserStatus === 'waiting_list';
+}
+
+// Outside the event's RSVP window, someone without an RSVP can't make one.
+// Cancelling stays possible (#2397).
+function isUnavailable( ctx ) {
+	return ! hasResponse( ctx ) && !! ctx.rsvpUnavailable;
+}
+
+function unavailableLabelKey( ctx ) {
+	return ctx.rsvpWindow === 'not_yet' ? 'rsvpNotOpen' : 'rsvpClosed';
 }
 
 function isFull( ctx ) {

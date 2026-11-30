@@ -630,6 +630,10 @@ class Test_Groups_RSVP_Questions extends Groups_TestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'wporg_groups_missing_answers', $result->get_error_code() );
 
+		// Nor can the waiting list be, which GatherPress moves to attending.
+		$request->set_param( 'status', 'waiting_list' );
+		$this->assertWPError( \WordCamp\Groups\Frontend\RSVP_Questions\rsvp_answers_satisfied( $request ) );
+
 		// Cancelling is never blocked.
 		$cancel = new WP_REST_Request( 'POST', '/gatherpress/v1/event/rsvp' );
 		$cancel->set_param( 'post_id', $event_id );

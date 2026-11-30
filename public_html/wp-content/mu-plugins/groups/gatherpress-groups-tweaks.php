@@ -320,8 +320,9 @@ add_filter( 'render_block_data', __NAMESPACE__ . '\keep_locked_blocks_visible' )
  */
 function lock_templates( array $endpoints ): array {
 	foreach ( $endpoints as $route => $handlers ) {
-		// Templates, template parts, and their autosaves.
-		if ( ! str_starts_with( $route, '/wp/v2/template' ) ) {
+		// Templates, template parts, and their autosaves. Gutenberg's Template
+		// Activation experiment moves template saves to `created-templates`.
+		if ( ! str_starts_with( $route, '/wp/v2/template' ) && ! str_starts_with( $route, '/wp/v2/created-templates' ) ) {
 			continue;
 		}
 

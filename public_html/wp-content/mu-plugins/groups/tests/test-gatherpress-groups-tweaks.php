@@ -2390,4 +2390,49 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 			$this->assertSame( 200, rest_do_request( $request )->get_status(), $route );
 		}
 	}
+
+	/**
+	 * Gutenberg's Template Activation experiment, which site admins can turn on,
+	 * moves template saves to `created-templates`. Organizers can't save there either.
+	 */
+	public function test_created_templates_locked_for_organizers() {
+		global $wp_rest_server;
+
+		// What the experiment does to the post type.
+		$original = (array) get_post_type_object( 'wp_template' );
+		register_post_type(
+			'wp_template', // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Re-registers the core type as the experiment does.
+			array_merge(
+				$original,
+				array(
+					'rest_base'                       => 'created-templates',
+					'rest_controller_class'           => 'WP_REST_Posts_Controller',
+					'autosave_rest_controller_class'  => null,
+					'revisions_rest_controller_class' => null,
+					// Drop the controllers an earlier test cached.
+					'rest_controller'                 => null,
+					'autosave_rest_controller'        => null,
+					'revisions_rest_controller'       => null,
+				)
+			)
+		);
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Rebuilds the routes for the changed post type.
+
+		try {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+			$request = new \WP_REST_Request( 'POST', '/wp/v2/created-templates' );
+			$request->set_param( 'slug', 'front-page' );
+			$request->set_param( 'status', 'publish' );
+			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+
+			$response = rest_do_request( $request );
+
+			$this->assertSame( 403, $response->get_status() );
+			$this->assertSame( 'groups_locked_template', $response->get_data()['code'] );
+		} finally {
+			register_post_type( 'wp_template', $original ); // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Restores the core type.
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Don't leak the changed routes into the next test.
+		}
+	}
 }

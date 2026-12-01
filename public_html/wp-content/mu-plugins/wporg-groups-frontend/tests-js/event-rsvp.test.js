@@ -31,7 +31,7 @@ function createContext() {
 		currentUserStatus: 'no_status',
 		isLoggedIn: true,
 		isMember: true,
-		isPastEvent: false,
+		isRsvpClosed: false,
 		labels: {
 			rsvpError: 'Your RSVP could not be updated. Please try again.',
 			rsvpSuccessAttending: 'You are now attending this event.',

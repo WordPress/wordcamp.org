@@ -6,6 +6,7 @@
  */
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 
 use function WordCamp\Groups\Frontend\Member_Bans\get_message as get_banned_message;
@@ -51,9 +52,13 @@ $is_login  = is_user_logged_in();
 $is_member = $is_login && is_user_member_of_blog();
 $is_banned = $is_login && ! $is_member && is_banned( get_current_user_id() );
 
+// A canceled event takes no RSVPs either; both RSVP routes refuse them.
+$is_canceled = ( new Event_Status( $event_post_id ) )->is_canceled();
+$is_closed   = $is_past || $is_canceled;
+
 // Outside the event's RSVP window, attending is refused but cancelling isn't (#2397).
-$rsvp_window    = $is_past ? '' : get_rsvp_window_state( $event_post_id );
-$window_message = $is_past ? '' : get_unavailable_message( $event_post_id );
+$rsvp_window    = $is_closed ? '' : get_rsvp_window_state( $event_post_id );
+$window_message = $is_closed ? '' : get_unavailable_message( $event_post_id );
 
 $responses = $rsvp->responses();
 $attending = $responses['attending'] ?? array(
@@ -214,7 +219,7 @@ $context = array(
 	'postId'            => (int) $event_post_id,
 	'isLoggedIn'        => $is_login,
 	'isMember'          => $is_member,
-	'isPastEvent'       => $is_past,
+	'isRsvpClosed'      => $is_closed,
 	'currentUserStatus' => $current_status,
 	'attendingCount'    => $count,
 	'waitingCount'      => $waiting_count,
@@ -306,9 +311,9 @@ $wrapper_attributes = get_block_wrapper_attributes(
 ?>
 <div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes escapes. ?>>
 
-	<?php if ( ! $is_past && $is_banned ) : ?>
+	<?php if ( ! $is_closed && $is_banned ) : ?>
 		<p class="wporg-event-rsvp__banned"><?php echo esc_html( get_banned_message() ); ?></p>
-	<?php elseif ( ! $is_past ) : ?>
+	<?php elseif ( ! $is_closed ) : ?>
 		<?php // Only an offer to RSVP. Once you have, the status panel below takes its place. ?>
 		<div
 			class="wp-block-button<?php echo $has_response ? ' is-hidden' : ''; ?><?php echo $is_unavailable ? ' is-style-outline' : ''; ?>"
@@ -337,12 +342,12 @@ $wrapper_attributes = get_block_wrapper_attributes(
 	<?php else : ?>
 		<div class="wp-block-button is-style-outline">
 			<button type="button" class="wp-block-button__link wp-element-button is-past" disabled>
-				<?php esc_html_e( 'Past Event', 'wordcamporg' ); ?>
+				<?php echo $is_canceled ? esc_html__( 'Canceled', 'wordcamporg' ) : esc_html__( 'Past Event', 'wordcamporg' ); ?>
 			</button>
 		</div>
 	<?php endif; ?>
 
-	<?php if ( ! $is_past && $is_login ) : ?>
+	<?php if ( ! $is_closed && $is_login ) : ?>
 		<?php
 		/*
 		 * Your RSVP as a status, with the ways to change it beside it. Being
@@ -522,7 +527,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 				>&times;</button>
 			</div>
 
-			<?php if ( ! $is_past ) : ?>
+			<?php if ( ! $is_closed ) : ?>
 				<div class="wporg-event-rsvp__modal-action">
 					<?php if ( $is_login ) : ?>
 						<p class="wporg-event-rsvp__modal-status" data-wp-text="state.statusText">

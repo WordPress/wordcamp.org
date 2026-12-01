@@ -7,7 +7,8 @@
 
 namespace WordPressdotorg\GatherPress_Recurring_Events;
 
-use GatherPress\Core\Calendar\Calendar;
+use GatherPress\Core\Calendar\External\External;
+use GatherPress\Core\Event\Email;
 
 defined( 'WPINC' ) || die();
 
@@ -177,8 +178,9 @@ final class Plugin {
 		add_action( 'deleted_comment', array( Database::class, 'delete_comment' ) );
 
 		add_filter( 'render_block_gatherpress/rsvp', array( Context::class, 'render_rsvp_block' ), 50 );
-		add_filter( 'gatherpress_calendar_url', array( $this, 'calendar_url' ), 10, 2 );
-		add_filter( 'gatherpress_calendar_max_age', array( $this, 'calendar_max_age' ) );
+		add_filter( 'gatherpress_calendar_external_url', array( $this, 'calendar_url' ), 10, 2 );
+		add_filter( 'gatherpress_calendar_external_max_age', array( $this, 'calendar_max_age' ) );
+		add_filter( 'gatherpress_email_recipients', array( $this, 'skip_series_reminders' ), 10, 3 );
 		add_filter( 'posts_clauses', array( Query::class, 'clauses' ), 30, 2 );
 		add_filter( 'the_posts', array( Query::class, 'posts' ), 20, 2 );
 		add_action( 'the_post', array( Query::class, 'activate' ), 10, 2 );
@@ -367,6 +369,24 @@ final class Plugin {
 	}
 
 	/**
+	 * Holds back GatherPress's event reminders for a recurring series.
+	 *
+	 * GatherPress reminds per post, and every occurrence shares the series post.
+	 *
+	 * @param array  $recipients Recipient rows in this batch.
+	 * @param string $type       GatherPress mail type.
+	 * @param array  $payload    Data the email was queued with.
+	 * @return array No recipients for a series reminder, otherwise unchanged.
+	 */
+	public function skip_series_reminders( $recipients, $type, $payload ) {
+		if ( Email::REMINDER_TYPE === $type && Rule::is_recurring( (int) ( $payload['post_id'] ?? 0 ) ) ) {
+			return array();
+		}
+
+		return $recipients;
+	}
+
+	/**
 	 * Blocks schedule updates and deletions after publishing a recurring series.
 	 *
 	 * Ending and cancelling remain available through their dedicated controls.
@@ -419,7 +439,7 @@ final class Plugin {
 		}
 
 		Context::set( null );
-		$event = ( new Calendar( $post_id ) )->get_ical_event_string();
+		$event = ( new External( $post_id ) )->get_ical_event_string();
 
 		return Ical::recur( "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//WordPress.org//GatherPress Recurring Events//EN\r\n" . $event . "\r\nEND:VCALENDAR\r\n" );
 	}

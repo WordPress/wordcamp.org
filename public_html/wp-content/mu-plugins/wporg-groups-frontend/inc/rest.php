@@ -37,6 +37,7 @@ namespace WordCamp\Groups\Frontend\REST;
 defined( 'WPINC' ) || die();
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 use GatherPress\Core\Venue\Setup as Venue_Setup;
 use GatherPress\Core\Venue\Venue;
@@ -664,6 +665,11 @@ function save_rsvp( WP_REST_Request $request ) {
 	// `Rsvp::save()` is a no-op that would otherwise look like success.
 	if ( ! $rsvp->is_enabled() ) {
 		return new WP_Error( 'wporg_groups_rsvp_unavailable', 'RSVP is not available for this event.', array( 'status' => 400 ) );
+	}
+
+	// GatherPress closes RSVPs to a canceled event in its own route; this one bypasses that.
+	if ( ( new Event_Status( $event_id ) )->is_canceled() ) {
+		return new WP_Error( 'wporg_groups_event_canceled', 'This event has been canceled.', array( 'status' => 400 ) );
 	}
 
 	if ( $event->has_event_past() ) {

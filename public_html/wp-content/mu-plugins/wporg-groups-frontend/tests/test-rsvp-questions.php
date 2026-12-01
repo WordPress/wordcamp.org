@@ -574,6 +574,20 @@ class Test_Groups_RSVP_Questions extends Groups_TestCase {
 		$this->assertSame( array( 'company' => 'Second' ), get_answers( (int) $rsvp['comment_id'] ) );
 	}
 
+	/** A canceled event takes no RSVPs, as GatherPress's own route refuses them. */
+	public function test_canceled_event_refuses_rsvp() {
+		$event_id = $this->create_event();
+		( new \GatherPress\Core\Event\Status( $event_id ) )->set( \GatherPress\Core\Event\Status::STATUS_CANCELED );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$response = save_rsvp( $this->rsvp_request( $event_id, 'attending' ) );
+
+		$this->assertWPError( $response );
+		$this->assertSame( 'wporg_groups_event_canceled', $response->get_error_code() );
+		$this->assertSame( 0, ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->responses()['attending']['count'] );
+	}
+
 	/**
 	 * An event with RSVP switched off reports the failure instead of
 	 * returning a 200 that the client can only read as "OK".

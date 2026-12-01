@@ -2012,7 +2012,13 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		wp_set_current_user( 0 );
 
 		// The arguments GatherPress's iCal feed passes.
-		$listed = \GatherPress\Core\Event\Query::get_instance()->get_events_list( 'upcoming', 10, array(), array(), false )->posts;
+		$listed = \GatherPress\Core\Event\Query::get_instance()->get_events_list(
+			array(
+				'event_list_type' => 'upcoming',
+				'number'          => 10,
+				'has_password'    => false,
+			)
+		)->posts;
 
 		$this->assertContains( $public_id, $listed );
 		$this->assertNotContains( $protected_id, $listed );

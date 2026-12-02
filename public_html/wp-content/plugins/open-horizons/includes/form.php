@@ -97,7 +97,7 @@ function render_closed_message(): string {
 					<?php
 					printf(
 						/* translators: 1: Event name. 2: Date applications open. 3: Last day to apply. */
-						esc_html__( '%1$s: %2$s to %3$s', 'wordcamporg' ),
+						esc_html__( '%1$s: %2$s to %3$s UTC', 'wordcamporg' ),
 						esc_html( $event['name'] ),
 						esc_html( format_day( $event['opens'] ) ),
 						esc_html( format_day( $event['closes'] ) )
@@ -357,7 +357,7 @@ function render_form( array $events, array $input, ?\WP_Error $errors ): string 
 						<?php
 						printf(
 							/* translators: 1: Event name. 2: Last day to apply. */
-							esc_html__( '%1$s (apply by %2$s)', 'wordcamporg' ),
+							esc_html__( '%1$s (apply by %2$s UTC)', 'wordcamporg' ),
 							esc_html( $event['name'] ),
 							esc_html( format_day( $event['closes'] ) )
 						);

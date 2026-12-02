@@ -96,6 +96,16 @@ function get_report_rows(): array {
 }
 
 /**
+ * Keeps a spreadsheet from running a cell as a formula: one that starts like a formula gets an apostrophe.
+ *
+ * @param string $value The cell.
+ * @return string
+ */
+function esc_csv_cell( string $value ): string {
+	return in_array( mb_substr( ltrim( $value ), 0, 1 ), array( '=', '+', '-', '@' ), true ) ? "'" . $value : $value;
+}
+
+/**
  * Adds the report's screen.
  */
 function add_report_page(): void {
@@ -166,10 +176,8 @@ function download_report(): void {
 	$file = fopen( 'php://output', 'w' );
 
 	foreach ( get_report_rows() as $row ) {
-		// An event's name that starts like a formula would run as one in a spreadsheet.
-		if ( in_array( mb_substr( ltrim( $row[0] ), 0, 1 ), array( '=', '+', '-', '@' ), true ) ) {
-			$row[0] = "'" . $row[0];
-		}
+		// Only the event's name: the other cells are numbers, which may start with a minus.
+		$row[0] = esc_csv_cell( $row[0] );
 
 		fputcsv( $file, $row, ',', '"', '' );
 	}

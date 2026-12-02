@@ -182,13 +182,14 @@ class Test_Application extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A visitor learns that applications are closed, and when they open, before being asked to log in.
+	 * A visitor learns that applications are closed, and when they open, before being asked to log in. The days are
+	 * counted in UTC, and say so.
 	 */
 	public function test_closed_message_comes_before_the_login_prompt(): void {
 		update_post_meta( $this->event_id, 'Start Date (YYYY-mm-dd)', strtotime( '2099-07-01' ) );
 		wp_set_current_user( 0 );
 
-		$this->assertStringContainsString( 'WordCamp Asia 2027: March 1, 2099 to April 30, 2099', do_shortcode( '[open-horizons-application]' ) );
+		$this->assertStringContainsString( 'WordCamp Asia 2027: March 1, 2099 to April 30, 2099 UTC', do_shortcode( '[open-horizons-application]' ) );
 	}
 
 	/**
@@ -199,7 +200,7 @@ class Test_Application extends WP_UnitTestCase {
 
 		$closes = gmdate( 'F j, Y', get_application_window( $this->event_id )['closes'] );
 
-		$this->assertStringContainsString( "WordCamp Asia 2027 (apply by $closes)", do_shortcode( '[open-horizons-application]' ) );
+		$this->assertStringContainsString( "WordCamp Asia 2027 (apply by $closes UTC)", do_shortcode( '[open-horizons-application]' ) );
 	}
 
 	/**

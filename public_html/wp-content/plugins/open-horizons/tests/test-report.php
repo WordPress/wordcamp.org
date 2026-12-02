@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace WordCamp\Open_Horizons\Tests;
 
 use WP_UnitTestCase;
+use function WordCamp\Open_Horizons\esc_csv_cell;
 use function WordCamp\Open_Horizons\get_report_rows;
 use const WordCamp\Open_Horizons\POST_TYPE;
 
@@ -66,6 +67,31 @@ class Test_Report extends WP_UnitTestCase {
 				array( 'WordCamp Asia 2027', '4', '1', '0', '1', '0', '1', '1', '3500.50' ),
 			),
 			get_report_rows()
+		);
+	}
+
+	/**
+	 * An event's name that starts like a formula can't run as one in the downloaded report.
+	 *
+	 * @dataProvider data_csv_cells
+	 *
+	 * @param string $cell     The cell.
+	 * @param string $expected The cell as the file holds it.
+	 */
+	public function test_csv_cells_cannot_run_as_formulas( string $cell, string $expected ): void {
+		$this->assertSame( $expected, esc_csv_cell( $cell ) );
+	}
+
+	/**
+	 * Cells of the report's file.
+	 *
+	 * @return array[]
+	 */
+	public function data_csv_cells(): array {
+		return array(
+			'a formula'                 => array( '=HYPERLINK("https://example.org")', '\'=HYPERLINK("https://example.org")' ),
+			'a formula behind a space'  => array( ' +1+1', '\' +1+1' ),
+			'a name with a dash inside' => array( 'WordCamp Asia - 2027', 'WordCamp Asia - 2027' ),
 		);
 	}
 }

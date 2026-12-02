@@ -65,11 +65,11 @@ function format_day( int $timestamp ): string {
 }
 
 /**
- * Gets the events reviewers can pick: the upcoming flagship WordCamps, and the past ones still picked.
+ * Gets the events reviewers can pick: the upcoming flagship WordCamps, and whatever else is still picked.
  *
  * WordCamps aren't marked as flagships, so they're told apart by the site they're held on.
  *
- * @return \WP_Post[] `wordcamp` posts, soonest first.
+ * @return \WP_Post[] `wordcamp` posts: the other picked ones, then the upcoming flagships, each soonest first.
  */
 function get_pickable_events(): array {
 	$post_type = defined( 'WCPT_POST_TYPE_ID' ) ? WCPT_POST_TYPE_ID : 'wordcamp';
@@ -95,10 +95,14 @@ function get_pickable_events(): array {
 		)
 	);
 
-	// Past flagships stay listed, or saving the form would unpick them while their applications are still processed.
-	$past = array_diff( get_flagship_event_ids(), wp_list_pluck( $upcoming, 'ID' ) );
+	/*
+	 * Whatever else is picked stays listed, or saving the form would unpick it unseen: a past flagship while its
+	 * applications are still processed, or an event that isn't a flagship, which takes applications until it's
+	 * unpicked here.
+	 */
+	$picked = array_diff( get_flagship_event_ids(), wp_list_pluck( $upcoming, 'ID' ) );
 
-	if ( ! $past ) {
+	if ( ! $picked ) {
 		return $upcoming;
 	}
 
@@ -107,8 +111,8 @@ function get_pickable_events(): array {
 			array(
 				'post_type'      => $post_type,
 				'post_status'    => 'any',
-				'post__in'       => $past,
-				'posts_per_page' => count( $past ),
+				'post__in'       => $picked,
+				'posts_per_page' => count( $picked ),
 				'meta_key'       => 'Start Date (YYYY-mm-dd)', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin screen, few rows.
 				'orderby'        => 'meta_value_num',
 				'order'          => 'ASC',

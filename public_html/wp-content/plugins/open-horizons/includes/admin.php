@@ -422,8 +422,8 @@ add_action( 'admin_init', __NAMESPACE__ . '\register_settings' );
 add_filter( 'option_page_capability_oh_settings', static fn(): string => CAPABILITY );
 
 /**
- * Renders the flagship events screen: upcoming flagship WordCamps, plus past ones still picked, with the picked ones
- * checked.
+ * Renders the flagship events screen: upcoming flagship WordCamps, plus whatever else is still picked, with the
+ * picked ones checked.
  */
 function render_settings_page(): void {
 	$selected  = get_flagship_event_ids();

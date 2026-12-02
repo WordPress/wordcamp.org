@@ -35,7 +35,7 @@ function get_report(): array {
 	$event_ids    = array_unique(
 		array_merge(
 			get_flagship_event_ids(),
-			array_map( static fn( \WP_Post $application ): int => (int) $application->_oh_event_id, $applications )
+			array_map( static fn( \WP_Post $application ): int => (int) get_post_meta( $application->ID, '_oh_event_id', true ), $applications )
 		)
 	);
 
@@ -52,13 +52,13 @@ function get_report(): array {
 	}
 
 	foreach ( $applications as $application ) {
-		$event_id = (int) $application->_oh_event_id;
+		$event_id = (int) get_post_meta( $application->ID, '_oh_event_id', true );
 
 		++$report[ $event_id ]['total'];
 		++$report[ $event_id ]['statuses'][ $application->post_status ];
 
 		if ( in_array( $application->post_status, AWARDED_STATUSES, true ) ) {
-			$report[ $event_id ]['awarded'] += (float) $application->_oh_awarded_amount;
+			$report[ $event_id ]['awarded'] += (float) get_post_meta( $application->ID, '_oh_awarded_amount', true );
 		}
 	}
 
@@ -166,6 +166,11 @@ function download_report(): void {
 	$file = fopen( 'php://output', 'w' );
 
 	foreach ( get_report_rows() as $row ) {
+		// An event's name that starts like a formula would run as one in a spreadsheet.
+		if ( in_array( mb_substr( ltrim( $row[0] ), 0, 1 ), array( '=', '+', '-', '@' ), true ) ) {
+			$row[0] = "'" . $row[0];
+		}
+
 		fputcsv( $file, $row, ',', '"', '' );
 	}
 

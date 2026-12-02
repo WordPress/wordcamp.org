@@ -2,6 +2,7 @@
 
 namespace WordCamp\Groups\Tests;
 
+use GatherPress\Core\Event\Event;
 use WordCamp\Groups\Profile_Activity;
 use WP_REST_Request;
 
@@ -42,6 +43,7 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	 */
 	protected function tearDown(): void {
 		wp_unschedule_hook( Profile_Activity\SYNC_HOOK );
+		wp_unschedule_hook( Profile_Activity\END_SYNC_HOOK );
 		wp_unschedule_hook( Profile_Activity\RETRACT_HOOK );
 
 		parent::tearDown();
@@ -72,7 +74,7 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 
 	/**
 	 * Run the queued sync and retract jobs, as cron would once they're due.
-	 * Retries, an hour out, are left alone.
+	 * Retries, an hour out, and end jobs of upcoming events are left alone.
 	 */
 	protected function run_cron(): void {
 		foreach ( (array) _get_cron_array() as $timestamp => $hooks ) {
@@ -80,7 +82,7 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 				continue;
 			}
 
-			foreach ( array( Profile_Activity\SYNC_HOOK, Profile_Activity\RETRACT_HOOK ) as $hook ) {
+			foreach ( array( Profile_Activity\SYNC_HOOK, Profile_Activity\END_SYNC_HOOK, Profile_Activity\RETRACT_HOOK ) as $hook ) {
 				foreach ( $hooks[ $hook ] ?? array() as $job ) {
 					wp_unschedule_event( $timestamp, $hook, $job['args'] );
 					do_action_ref_array( $hook, $job['args'] );
@@ -92,10 +94,11 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	/**
 	 * Publish an event with the given speakers.
 	 *
-	 * @param int[] $speakers User IDs.
+	 * @param int[]    $speakers User IDs.
+	 * @param int|null $end      When it ends. Defaults to an hour ago.
 	 * @return int Event post ID.
 	 */
-	protected function create_event( array $speakers ): int {
+	protected function create_event( array $speakers, ?int $end = null ): int {
 		$event_id = self::factory()->post->create(
 			array(
 				'post_type'   => 'gatherpress_event',
@@ -104,9 +107,45 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 			)
 		);
 
+		$this->set_end( $event_id, $end ?? time() - HOUR_IN_SECONDS );
 		update_post_meta( $event_id, Profile_Activity\SPEAKERS_META, $speakers );
 
 		return $event_id;
+	}
+
+	/**
+	 * Schedule an event to end at the given time, as an organizer would.
+	 *
+	 * @param int $event_id Event post ID.
+	 * @param int $end      Unix timestamp.
+	 */
+	protected function set_end( int $event_id, int $end ): void {
+		( new Event( $event_id ) )->save_datetimes(
+			array(
+				'datetime_start' => gmdate( 'Y-m-d H:i:s', $end - HOUR_IN_SECONDS ),
+				'datetime_end'   => gmdate( 'Y-m-d H:i:s', $end ),
+				'timezone'       => 'UTC',
+			)
+		);
+	}
+
+	/**
+	 * Let an upcoming event end with nothing else changing, as time passing
+	 * would, then run its end job the way cron does.
+	 *
+	 * @param int $event_id Event post ID.
+	 */
+	protected function end_event( int $event_id ): void {
+		$args = array( $event_id );
+
+		$this->assertNotFalse( wp_next_scheduled( Profile_Activity\END_SYNC_HOOK, $args ), 'The end job is queued.' );
+
+		remove_action( 'updated_post_meta', 'WordCamp\Groups\Profile_Activity\on_meta_change' );
+		update_post_meta( $event_id, Profile_Activity\END_META, gmdate( 'Y-m-d H:i:s', time() - MINUTE_IN_SECONDS ) );
+		add_action( 'updated_post_meta', 'WordCamp\Groups\Profile_Activity\on_meta_change', 10, 3 );
+
+		wp_clear_scheduled_hook( Profile_Activity\END_SYNC_HOOK, $args );
+		do_action_ref_array( Profile_Activity\END_SYNC_HOOK, $args );
 	}
 
 	/**
@@ -159,6 +198,7 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 					'url'         => get_permalink( $event_id ),
 					'group_name'  => get_bloginfo( 'name' ),
 					'group_url'   => home_url( '/' ),
+					'recurring'   => 0,
 				),
 			),
 			$this->requests
@@ -316,5 +356,117 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 		$this->run_cron();
 
 		$this->assertSame( array( 'remove ' . $speaker ), $this->sent() );
+	}
+
+	/**
+	 * An upcoming event sends nothing, and credits its speakers once it ends.
+	 */
+	public function test_upcoming_events_are_credited_once_they_end() {
+		$speaker  = self::factory()->user->create();
+		$end      = time() + DAY_IN_SECONDS;
+		$event_id = $this->create_event( array( $speaker ), $end );
+		$this->run_cron();
+
+		$this->assertSame( array(), $this->sent(), 'Nothing is sent before the event ends.' );
+		$this->assertSame( $end, wp_next_scheduled( Profile_Activity\END_SYNC_HOOK, array( $event_id ) ) );
+
+		$this->end_event( $event_id );
+
+		$this->assertSame( array( 'add ' . $speaker ), $this->sent() );
+		$this->assertArrayHasKey( $speaker, Profile_Activity\get_synced( $event_id ) );
+		$this->assertFalse( wp_next_scheduled( Profile_Activity\END_SYNC_HOOK, array( $event_id ) ) );
+	}
+
+	/**
+	 * Rescheduling an event moves its end job, and moving it into the past
+	 * credits its speakers right away.
+	 */
+	public function test_rescheduling_moves_the_end_job() {
+		$speaker  = self::factory()->user->create();
+		$event_id = $this->create_event( array( $speaker ), time() + DAY_IN_SECONDS );
+		$this->run_cron();
+
+		$later = time() + 2 * DAY_IN_SECONDS;
+		$this->set_end( $event_id, $later );
+		$this->run_cron();
+
+		$this->assertSame( array(), $this->sent() );
+		$this->assertSame( $later, wp_next_scheduled( Profile_Activity\END_SYNC_HOOK, array( $event_id ) ) );
+
+		$this->set_end( $event_id, time() - HOUR_IN_SECONDS );
+		$this->run_cron();
+
+		$this->assertSame( array( 'add ' . $speaker ), $this->sent() );
+		$this->assertFalse( wp_next_scheduled( Profile_Activity\END_SYNC_HOOK, array( $event_id ) ) );
+	}
+
+	/**
+	 * An upcoming event that's unpublished, loses its speakers or is deleted
+	 * has no end job left.
+	 */
+	public function test_end_job_is_dropped_when_there_is_nothing_to_credit() {
+		$speaker = self::factory()->user->create();
+		$first   = $this->create_event( array( $speaker ), time() + DAY_IN_SECONDS );
+		$second  = $this->create_event( array( $speaker ), time() + DAY_IN_SECONDS );
+		$third   = $this->create_event( array( $speaker ), time() + DAY_IN_SECONDS );
+		$this->run_cron();
+
+		$this->update_event( $first, array( 'post_status' => 'draft' ) );
+		update_post_meta( $second, Profile_Activity\SPEAKERS_META, array() );
+		$this->run_cron();
+		wp_delete_post( $third, true );
+
+		foreach ( array( $first, $second, $third ) as $event_id ) {
+			$this->assertFalse( wp_next_scheduled( Profile_Activity\END_SYNC_HOOK, array( $event_id ) ) );
+		}
+
+		$this->assertSame( array(), $this->sent() );
+	}
+
+	/**
+	 * Activity sent before an event ends, as it was before #2481, is taken
+	 * back until the event ends, so Profiles dates it after the talk.
+	 */
+	public function test_activity_sent_before_the_event_ends_is_taken_back_until_then() {
+		$speaker  = self::factory()->user->create();
+		$event_id = $this->create_event( array( $speaker ), time() + DAY_IN_SECONDS );
+		$this->run_cron();
+
+		$post = get_post( $event_id );
+		update_post_meta( $event_id, Profile_Activity\ACTIVITY_META, array( $speaker => md5( $post->post_title . get_permalink( $post ) ) ) );
+
+		Profile_Activity\schedule_sync( $event_id );
+		$this->run_cron();
+
+		$this->assertSame( array( 'remove ' . $speaker ), $this->sent() );
+		$this->assertSame( array(), Profile_Activity\get_synced( $event_id ) );
+
+		$this->end_event( $event_id );
+
+		$this->assertSame( array( 'add ' . $speaker ), $this->sent() );
+	}
+
+	/**
+	 * A series' speakers are sent flagged as recurring, and an event that
+	 * becomes a series is sent again. A published series can't stop being
+	 * one: the recurring-events plugin locks its schedule.
+	 */
+	public function test_series_speakers_are_sent_as_recurring() {
+		$speaker  = self::factory()->user->create();
+		$event_id = $this->create_event( array( $speaker ) );
+		$this->run_cron();
+
+		$this->assertSame( 0, $this->requests[0]['recurring'] );
+		$this->sent();
+
+		update_post_meta( $event_id, Profile_Activity\SERIES_META, 'weekly' );
+		$this->run_cron();
+
+		$this->assertSame( 1, $this->requests[0]['recurring'] );
+		$this->assertSame( array( 'add ' . $speaker ), $this->sent() );
+
+		Profile_Activity\sync( $event_id );
+
+		$this->assertSame( array(), $this->sent(), 'A series with nothing changed sends nothing.' );
 	}
 }

@@ -17,11 +17,6 @@ defined( 'WPINC' ) || die();
 const EVENTS_OPTION = 'oh_flagship_events';
 
 /**
- * The sites flagship WordCamps are held on, as the first part of their domain.
- */
-const FLAGSHIP_SITES = array( 'asia', 'europe', 'us' );
-
-/**
  * Gets the flagship WordCamps reviewers picked.
  *
  * @return int[] `wordcamp` post IDs.
@@ -67,12 +62,19 @@ function format_day( int $timestamp ): string {
 /**
  * Gets the events reviewers can pick: the upcoming flagship WordCamps, and whatever else is still picked.
  *
- * WordCamps aren't marked as flagships, so they're told apart by the site they're held on.
+ * WordCamps aren't marked as flagships, so they're told apart by the site they're held on, from the list of sites
+ * Multi-Event Sponsors keeps. Without that plugin, every upcoming event can be picked.
  *
  * @return \WP_Post[] `wordcamp` posts: the other picked ones, then the upcoming flagships, each soonest first.
  */
 function get_pickable_events(): array {
 	$post_type = defined( 'WCPT_POST_TYPE_ID' ) ? WCPT_POST_TYPE_ID : 'wordcamp';
+	$sites     = class_exists( '\MES_Flagships' ) ? \MES_Flagships::default_domains() : array();
+	$flagships = array(
+		'key'     => 'URL',
+		'value'   => '^https?://(' . implode( '|', array_map( 'preg_quote', $sites ) ) . ')\\.wordcamp\\.',
+		'compare' => 'REGEXP',
+	);
 	$upcoming  = get_posts(
 		array(
 			'post_type'      => $post_type,
@@ -85,13 +87,7 @@ function get_pickable_events(): array {
 			'orderby'        => 'meta_value_num',
 			'order'          => 'ASC',
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Admin screen, few rows.
-			'meta_query'     => array(
-				array(
-					'key'     => 'URL',
-					'value'   => '^https?://(' . implode( '|', FLAGSHIP_SITES ) . ')\\.wordcamp\\.',
-					'compare' => 'REGEXP',
-				),
-			),
+			'meta_query'     => $sites ? array( $flagships ) : array(),
 		)
 	);
 

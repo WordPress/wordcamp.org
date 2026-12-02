@@ -39,6 +39,11 @@ add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\register_styles' );
 function render_shortcode(): string {
 	wp_enqueue_style( 'open-horizons-form' );
 
+	// Whether applications are open changes over time, so a cached page would show logged-out visitors a stale state.
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true );
+	}
+
 	$events = get_open_events();
 
 	// Before the login prompt, so no one logs in only to learn there's nothing to apply for.

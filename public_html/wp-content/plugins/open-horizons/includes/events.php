@@ -17,6 +17,11 @@ defined( 'WPINC' ) || die();
 const EVENTS_OPTION = 'oh_flagship_events';
 
 /**
+ * The sites flagship WordCamps are held on, as the first part of their domain.
+ */
+const FLAGSHIP_SITES = array( 'asia', 'europe', 'us' );
+
+/**
  * Gets the flagship WordCamps reviewers picked.
  *
  * @return int[] `wordcamp` post IDs.
@@ -50,6 +55,70 @@ function get_application_window( int $wordcamp_id ): ?array {
 }
 
 /**
+ * Formats a day of an application window, which is counted in UTC.
+ *
+ * @param int $timestamp A timestamp within the day.
+ * @return string
+ */
+function format_day( int $timestamp ): string {
+	return wp_date( get_option( 'date_format' ), $timestamp, new \DateTimeZone( 'UTC' ) );
+}
+
+/**
+ * Gets the events reviewers can pick: the upcoming flagship WordCamps, and the past ones still picked.
+ *
+ * WordCamps aren't marked as flagships, so they're told apart by the site they're held on.
+ *
+ * @return \WP_Post[] `wordcamp` posts, soonest first.
+ */
+function get_pickable_events(): array {
+	$post_type = defined( 'WCPT_POST_TYPE_ID' ) ? WCPT_POST_TYPE_ID : 'wordcamp';
+	$upcoming  = get_posts(
+		array(
+			'post_type'      => $post_type,
+			'post_status'    => 'any',
+			'posts_per_page' => 100,
+			'meta_key'       => 'Start Date (YYYY-mm-dd)', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin screen, few rows.
+			'meta_value'     => time(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Admin screen, few rows.
+			'meta_compare'   => '>',
+			'meta_type'      => 'NUMERIC',
+			'orderby'        => 'meta_value_num',
+			'order'          => 'ASC',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Admin screen, few rows.
+			'meta_query'     => array(
+				array(
+					'key'     => 'URL',
+					'value'   => '^https?://(' . implode( '|', FLAGSHIP_SITES ) . ')\\.wordcamp\\.',
+					'compare' => 'REGEXP',
+				),
+			),
+		)
+	);
+
+	// Past flagships stay listed, or saving the form would unpick them while their applications are still processed.
+	$past = array_diff( get_flagship_event_ids(), wp_list_pluck( $upcoming, 'ID' ) );
+
+	if ( ! $past ) {
+		return $upcoming;
+	}
+
+	return array_merge(
+		get_posts(
+			array(
+				'post_type'      => $post_type,
+				'post_status'    => 'any',
+				'post__in'       => $past,
+				'posts_per_page' => count( $past ),
+				'meta_key'       => 'Start Date (YYYY-mm-dd)', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin screen, few rows.
+				'orderby'        => 'meta_value_num',
+				'order'          => 'ASC',
+			)
+		),
+		$upcoming
+	);
+}
+
+/**
  * Gets the flagship events taking applications now.
  *
  * @return array[] `name` and `closes`, keyed by `wordcamp` post ID.
@@ -68,6 +137,32 @@ function get_open_events(): array {
 			);
 		}
 	}
+
+	return $events;
+}
+
+/**
+ * Gets the flagship events that will take applications later, soonest first.
+ *
+ * @return array[] `name`, `opens` and `closes`, keyed by `wordcamp` post ID.
+ */
+function get_upcoming_events(): array {
+	$events = array();
+	$now    = time();
+
+	foreach ( get_flagship_event_ids() as $wordcamp_id ) {
+		$window = get_application_window( $wordcamp_id );
+
+		if ( $window && $now < $window['opens'] ) {
+			$events[ $wordcamp_id ] = array(
+				'name'   => get_the_title( $wordcamp_id ),
+				'opens'  => $window['opens'],
+				'closes' => $window['closes'],
+			);
+		}
+	}
+
+	uasort( $events, static fn( array $a, array $b ): int => $a['opens'] <=> $b['opens'] );
 
 	return $events;
 }

@@ -11,6 +11,7 @@ namespace WordCamp\Open_Horizons\Tests;
 
 use WP_UnitTestCase;
 use function WordCamp\Open_Horizons\get_application_window;
+use function WordCamp\Open_Horizons\get_pickable_events;
 use function WordCamp\Open_Horizons\submit_application;
 use const WordCamp\Open_Horizons\EVENTS_OPTION;
 
@@ -178,6 +179,39 @@ class Test_Application extends WP_UnitTestCase {
 
 		$this->assertSame( '2027-01-29', wp_date( 'Y-m-d', $closes ) );
 		$this->assertSame( '2027-01-30', wp_date( 'Y-m-d', $closes + 1 ) );
+	}
+
+	/**
+	 * A visitor learns that applications are closed, and when they open, before being asked to log in.
+	 */
+	public function test_closed_message_comes_before_the_login_prompt(): void {
+		update_post_meta( $this->event_id, 'Start Date (YYYY-mm-dd)', strtotime( '2099-07-01' ) );
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( 'WordCamp Asia 2027: March 1, 2099 to April 30, 2099', do_shortcode( '[open-horizons-application]' ) );
+	}
+
+	/**
+	 * The form tells applicants the last day they can apply for each event.
+	 */
+	public function test_form_shows_the_last_day_to_apply(): void {
+		wp_set_current_user( $this->applicant->ID );
+
+		$closes = gmdate( 'F j, Y', get_application_window( $this->event_id )['closes'] );
+
+		$this->assertStringContainsString( "WordCamp Asia 2027 (apply by $closes)", do_shortcode( '[open-horizons-application]' ) );
+	}
+
+	/**
+	 * Reviewers pick from the flagship WordCamps, not from every upcoming event.
+	 */
+	public function test_picker_lists_only_flagship_events(): void {
+		// Unpicked, or it would be listed for that alone.
+		update_option( EVENTS_OPTION, array() );
+		update_post_meta( $this->event_id, 'URL', 'https://asia.wordcamp.org/2027/' );
+		update_post_meta( $this->create_flagship( '+5 months' ), 'URL', 'https://vienna.wordcamp.org/2027/' );
+
+		$this->assertSame( array( $this->event_id ), wp_list_pluck( get_pickable_events(), 'ID' ) );
 	}
 
 	/**

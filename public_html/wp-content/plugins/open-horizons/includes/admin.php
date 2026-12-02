@@ -422,44 +422,12 @@ add_action( 'admin_init', __NAMESPACE__ . '\register_settings' );
 add_filter( 'option_page_capability_oh_settings', static fn(): string => CAPABILITY );
 
 /**
- * Renders the flagship events screen: upcoming WordCamps, plus past ones still picked, with the picked ones checked.
+ * Renders the flagship events screen: upcoming flagship WordCamps, plus past ones still picked, with the picked ones
+ * checked.
  */
 function render_settings_page(): void {
-	$post_type = defined( 'WCPT_POST_TYPE_ID' ) ? WCPT_POST_TYPE_ID : 'wordcamp';
 	$selected  = get_flagship_event_ids();
-	$wordcamps = get_posts(
-		array(
-			'post_type'      => $post_type,
-			'post_status'    => 'any',
-			'posts_per_page' => 100,
-			'meta_key'       => 'Start Date (YYYY-mm-dd)', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin screen, few rows.
-			'meta_value'     => time(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Admin screen, few rows.
-			'meta_compare'   => '>',
-			'meta_type'      => 'NUMERIC',
-			'orderby'        => 'meta_value_num',
-			'order'          => 'ASC',
-		)
-	);
-
-	// Past flagships stay listed, or saving the form would unpick them while their applications are still processed.
-	$past = array_diff( $selected, wp_list_pluck( $wordcamps, 'ID' ) );
-
-	if ( $past ) {
-		$wordcamps = array_merge(
-			get_posts(
-				array(
-					'post_type'      => $post_type,
-					'post_status'    => 'any',
-					'post__in'       => $past,
-					'posts_per_page' => count( $past ),
-					'meta_key'       => 'Start Date (YYYY-mm-dd)', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin screen, few rows.
-					'orderby'        => 'meta_value_num',
-					'order'          => 'ASC',
-				)
-			),
-			$wordcamps
-		);
-	}
+	$wordcamps = get_pickable_events();
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'Flagship Events', 'wordcamporg' ); ?></h1>

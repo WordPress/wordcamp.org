@@ -39,6 +39,11 @@ function get_fields(): array {
 			'type'     => 'country',
 			'required' => true,
 		),
+		'social_profiles'    => array(
+			'label'    => __( 'Links to your social media profiles', 'wordcamporg' ),
+			'type'     => 'textarea',
+			'required' => false,
+		),
 		'role'               => array(
 			'label'    => __( 'Your role at the event', 'wordcamporg' ),
 			'type'     => 'select',

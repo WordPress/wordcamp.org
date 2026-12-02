@@ -39,14 +39,20 @@ add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\register_styles' );
 function render_shortcode(): string {
 	wp_enqueue_style( 'open-horizons-form' );
 
-	if ( ! is_user_logged_in() ) {
-		return wcorg_login_message( __( 'Please log in with your <strong>WordPress.org</strong> account to apply.', 'wordcamporg' ), get_permalink() );
+	// Whether applications are open changes over time, so a cached page would show logged-out visitors a stale state.
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true );
 	}
 
 	$events = get_open_events();
 
+	// Before the login prompt, so no one logs in only to learn there's nothing to apply for.
 	if ( ! $events ) {
-		return '<p>' . esc_html__( 'Applications are closed. They open four months before each flagship WordCamp; please check back then.', 'wordcamporg' ) . '</p>';
+		return render_closed_message();
+	}
+
+	if ( ! is_user_logged_in() ) {
+		return wcorg_login_message( __( 'Please log in with your <strong>WordPress.org</strong> account to apply.', 'wordcamporg' ), get_permalink() );
 	}
 
 	$input  = array();
@@ -69,6 +75,42 @@ function render_shortcode(): string {
 	return render_form( $events, $input, $errors );
 }
 add_shortcode( 'open-horizons-application', __NAMESPACE__ . '\render_shortcode' );
+
+/**
+ * Renders what's shown while no event takes applications, with when the next ones will.
+ *
+ * @return string
+ */
+function render_closed_message(): string {
+	$upcoming = get_upcoming_events();
+
+	ob_start();
+	?>
+
+	<p><?php esc_html_e( 'Applications are closed. They open four months before each flagship WordCamp; please check back then.', 'wordcamporg' ); ?></p>
+
+	<?php if ( $upcoming ) : ?>
+		<p><?php esc_html_e( 'Upcoming application windows:', 'wordcamporg' ); ?></p>
+		<ul>
+			<?php foreach ( $upcoming as $event ) : ?>
+				<li>
+					<?php
+					printf(
+						/* translators: 1: Event name. 2: Date applications open. 3: Last day to apply. */
+						esc_html__( '%1$s: %2$s to %3$s UTC', 'wordcamporg' ),
+						esc_html( $event['name'] ),
+						esc_html( format_day( $event['opens'] ) ),
+						esc_html( format_day( $event['closes'] ) )
+					);
+					?>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+	<?php endif; ?>
+
+	<?php
+	return (string) ob_get_clean();
+}
 
 /**
  * Submits an application for the user.
@@ -241,7 +283,7 @@ function send_confirmation( int $post_id, \WP_User $user, array $answers, array 
 		),
 		$answers['name'],
 		$event_name,
-		wp_date( get_option( 'date_format' ), $event['closes'], new \DateTimeZone( 'UTC' ) )
+		format_day( $event['closes'] )
 	);
 
 	$conversation = FreeScout::send(
@@ -312,7 +354,14 @@ function render_form( array $events, array $input, ?\WP_Error $errors ): string 
 				<option value=""></option>
 				<?php foreach ( $events as $event_id => $event ) : ?>
 					<option value="<?php echo esc_attr( (string) $event_id ); ?>" <?php selected( (string) ( $input['event'] ?? '' ), (string) $event_id ); ?>>
-						<?php echo esc_html( $event['name'] ); ?>
+						<?php
+						printf(
+							/* translators: 1: Event name. 2: Last day to apply. */
+							esc_html__( '%1$s (apply by %2$s UTC)', 'wordcamporg' ),
+							esc_html( $event['name'] ),
+							esc_html( format_day( $event['closes'] ) )
+						);
+						?>
 					</option>
 				<?php endforeach; ?>
 			</select>

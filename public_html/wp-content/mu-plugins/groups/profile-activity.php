@@ -6,11 +6,15 @@
  * `ACTIVITY_META` records what Profiles was last told, and each run sends only
  * the difference.
  *
+ * A talk is credited once the event has ended, so the profile shows when it
+ * happened rather than when the organizer added the speaker (#2481).
+ *
  * @package WordCamp\Groups
  */
 
 namespace WordCamp\Groups\Profile_Activity;
 
+use GatherPress\Core\Event\Event;
 use WP_Post;
 use WordPressdotorg\Profiles;
 
@@ -21,9 +25,22 @@ defined( 'WPINC' ) || die();
 const SPEAKERS_META   = '_event_speakers';
 const ACTIVITY_META   = '_wporg_profile_activity';
 const SYNC_HOOK       = 'wporg_groups_sync_profile_activity';
+const END_SYNC_HOOK   = 'wporg_groups_sync_profile_activity_at_end';
 const RETRACT_HOOK    = 'wporg_groups_retract_profile_activity';
 const MAX_ATTEMPTS    = 5;
 const PROFILE_HELPERS = WP_CONTENT_DIR . '/mu-plugins-private/wporg-mu-plugins/pub/profile-helpers.php';
+
+/**
+ * Post meta GatherPress writes whenever an event's end changes, from any
+ * editor.
+ */
+const END_META = 'gatherpress_datetime_end_gmt';
+
+/**
+ * Post meta holding a recurring series' frequency. See
+ * `WordPressdotorg\GatherPress_Recurring_Events\Rule::is_recurring()`.
+ */
+const SERIES_META = '_gpre_frequency';
 
 /**
  * How long a sync waits before running.
@@ -49,17 +66,19 @@ add_action( 'transition_post_status', __NAMESPACE__ . '\on_status_change', 10, 3
 add_action( 'post_updated', __NAMESPACE__ . '\on_post_updated', 10, 3 );
 add_action( 'before_delete_post', __NAMESPACE__ . '\on_delete', 10, 2 );
 add_action( SYNC_HOOK, __NAMESPACE__ . '\sync', 10, 2 );
+add_action( END_SYNC_HOOK, __NAMESPACE__ . '\sync' );
 add_action( RETRACT_HOOK, __NAMESPACE__ . '\retract', 10, 3 );
 
 /**
- * Queue a sync when an event's speakers change.
+ * Queue a sync when an event's speakers or end change, or it becomes or stops
+ * being a series.
  *
  * @param int|int[] $meta_id   Meta ID(s), unused.
  * @param int       $object_id Post ID.
  * @param string    $meta_key  Meta key.
  */
 function on_meta_change( $meta_id, $object_id, $meta_key ): void {
-	if ( SPEAKERS_META === $meta_key ) {
+	if ( in_array( $meta_key, array( SPEAKERS_META, END_META, SERIES_META ), true ) ) {
 		schedule_sync( (int) $object_id );
 	}
 }
@@ -105,6 +124,8 @@ function on_delete( $post_id, $post ): void {
 		return;
 	}
 
+	schedule_end_sync( (int) $post_id, 0 );
+
 	$user_ids = array_keys( get_synced( (int) $post_id ) );
 
 	if ( $user_ids ) {
@@ -115,8 +136,8 @@ function on_delete( $post_id, $post ): void {
 /**
  * Queue a sync for an event, unless one is already queued.
  *
- * Events with no speakers and nothing sent are skipped, so most saves queue
- * nothing.
+ * Events with no speakers, nothing sent and no end job are skipped, so most
+ * saves queue nothing.
  *
  * @param int $event_id Event post ID.
  */
@@ -127,7 +148,11 @@ function schedule_sync( int $event_id ): void {
 		return;
 	}
 
-	if ( ! get_post_meta( $event_id, SPEAKERS_META, true ) && ! get_synced( $event_id ) ) {
+	if (
+		! get_post_meta( $event_id, SPEAKERS_META, true )
+		&& ! get_synced( $event_id )
+		&& ! wp_next_scheduled( END_SYNC_HOOK, array( $event_id ) )
+	) {
 		return;
 	}
 
@@ -137,24 +162,68 @@ function schedule_sync( int $event_id ): void {
 }
 
 /**
+ * Queue the sync that credits an event's speakers once it ends, replacing one
+ * queued for an earlier schedule.
+ *
+ * @param int $event_id Event post ID.
+ * @param int $end      When the event ends, or 0 to queue nothing.
+ */
+function schedule_end_sync( int $event_id, int $end ): void {
+	if ( (int) wp_next_scheduled( END_SYNC_HOOK, array( $event_id ) ) === $end ) {
+		return;
+	}
+
+	wp_clear_scheduled_hook( END_SYNC_HOOK, array( $event_id ) );
+
+	if ( $end ) {
+		wp_schedule_single_event( $end, END_SYNC_HOOK, array( $event_id ) );
+	}
+}
+
+/**
+ * When an event ends. A recurring series stores its first date, so it's
+ * credited once, after that.
+ *
+ * @param int $event_id Event post ID.
+ * @return int Unix timestamp, or 0 if the event has no schedule yet.
+ */
+function get_end_time( int $event_id ): int {
+	$end = ( new Event( $event_id ) )->get_datetime()['datetime_end_gmt'];
+
+	return $end ? (int) strtotime( $end . ' UTC' ) : 0;
+}
+
+/**
  * Bring Profiles in line with the event's current speakers.
+ *
+ * Nobody is credited before the event ends, and anything sent earlier is
+ * taken back until then. Profiles dates an activity when it's added, or
+ * restored, so this keeps the date on the profile after the talk.
  *
  * @param int $event_id Event post ID.
  * @param int $attempt  Which try this is.
  */
 function sync( int $event_id, int $attempt = 1 ): void {
-	$post    = get_post( $event_id );
-	$synced  = get_synced( $event_id );
-	$targets = get_target_user_ids( $post, $synced );
-	$sig     = $targets ? md5( $post->post_title . get_permalink( $post ) ) : '';
-	$retry   = false;
+	$post     = get_post( $event_id );
+	$synced   = get_synced( $event_id );
+	$speakers = get_target_user_ids( $post, $synced );
+	$end      = get_end_time( $event_id );
+	$ended    = $end && $end <= time();
+	$targets  = $ended ? $speakers : array();
+	$series   = (bool) apply_filters( 'wporg_groups_frontend_is_recurring_event', false, $event_id );
+	$retry    = false;
+
+	// Only a series adds to it, so activity sent for single events isn't sent again.
+	$sig = $targets ? md5( $post->post_title . get_permalink( $post ) . ( $series ? '|series' : '' ) ) : '';
+
+	schedule_end_sync( $event_id, $speakers && ! $ended ? $end : 0 );
 
 	foreach ( $targets as $user_id ) {
 		if ( isset( $synced[ $user_id ] ) && $sig === $synced[ $user_id ] ) {
 			continue;
 		}
 
-		$result = send( 'add', $event_id, $user_id, $post );
+		$result = send( 'add', $event_id, $user_id, $post, $series );
 
 		if ( 'sent' === $result ) {
 			$synced[ $user_id ] = $sig;
@@ -208,7 +277,7 @@ function retract( int $event_id, array $user_ids, int $attempt = 1 ): void {
 }
 
 /**
- * The speakers who should have profile activity for an event right now.
+ * The speakers who should have profile activity for an event, once it ends.
  *
  * Only group members are added. Someone already sent stays after leaving the
  * group, since they still spoke.
@@ -275,9 +344,12 @@ function save_synced( int $event_id, array $synced ): void {
  * @param int          $event_id Event post ID.
  * @param int          $user_id  The speaker.
  * @param WP_Post|null $post     The event, needed for `add`.
+ * @param bool         $series   Whether the event is a recurring series. Its
+ *                               one activity stands in for every date, so
+ *                               Profiles words it differently.
  * @return string `sent`, `rejected` (a 400, not worth retrying) or `failed`.
  */
-function send( string $command, int $event_id, int $user_id, ?WP_Post $post = null ): string {
+function send( string $command, int $event_id, int $user_id, ?WP_Post $post = null, bool $series = false ): string {
 	$payload = array(
 		'action'   => 'wporg_handle_activity',
 		'source'   => 'groups',
@@ -293,6 +365,7 @@ function send( string $command, int $event_id, int $user_id, ?WP_Post $post = nu
 		$payload['url']         = get_permalink( $post );
 		$payload['group_name']  = html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$payload['group_url']   = home_url( '/' );
+		$payload['recurring']   = (int) $series;
 	}
 
 	$response = Profiles\api( $payload );

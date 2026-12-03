@@ -11,8 +11,8 @@ namespace WordPressdotorg\GatherPress_Recurring_Events;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use GatherPress\Core\Calendar\Cache;
-use GatherPress\Core\Calendar\Setup;
+use GatherPress\Core\Calendar\External\Cache;
+use GatherPress\Core\Calendar\External\Setup;
 
 defined( 'WPINC' ) || die();
 

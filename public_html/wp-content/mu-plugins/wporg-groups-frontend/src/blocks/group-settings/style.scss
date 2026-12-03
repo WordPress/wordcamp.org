@@ -208,6 +208,19 @@
 		}
 	}
 
+	&__rsvp-window-row {
+		display: grid;
+		grid-template-columns: minmax(0, 8em) minmax(0, 16em);
+		gap: 8px;
+		align-items: end;
+	}
+
+	&__rsvp-window-error {
+		margin: 0;
+		font-size: 13px;
+		color: #cc1818;
+	}
+
 	&__editor {
 		border: 1px solid #d9d9d9;
 		border-radius: 2px;
@@ -465,6 +478,27 @@
 		select {
 			min-height: 32px;
 		}
+	}
+
+	&__banned {
+		margin-top: 32px;
+	}
+
+	&__banned-heading {
+		margin: 0 0 4px;
+		font-size: 16px;
+	}
+
+	&__banned-help {
+		margin: 0 0 12px;
+		font-size: 13px;
+		color: #757575;
+	}
+
+	&__banned-meta {
+		display: block;
+		font-size: 13px;
+		color: #757575;
 	}
 
 	&__actions {

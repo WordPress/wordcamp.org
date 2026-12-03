@@ -11,7 +11,9 @@
 namespace WordCamp\Groups\Frontend\Members;
 
 use WordCamp\Groups\Frontend\Leave_Cleanup;
+use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
+use const WordCamp\Groups\Frontend\Capabilities\EVENT_MANAGER_ROLES;
 use const WordCamp\Groups\Frontend\Capabilities\ORGANIZER_ROLES;
 
 defined( 'WPINC' ) || die();
@@ -22,6 +24,9 @@ defined( 'WPINC' ) || die();
  * Routes:
  *   GET    /wporg-groups/v1/members       — list group members (logged in)
  *   GET    /wporg-groups/v1/members/{id}  — single member (logged in)
+ *   DELETE /wporg-groups/v1/members/{id}  — remove a member, optionally banning them (organizers)
+ *   GET    /wporg-groups/v1/members/banned      — people banned from the group (organizers)
+ *   DELETE /wporg-groups/v1/members/banned/{id} — lift a ban (organizers)
  *   POST   /wporg-groups/v1/members/me/role — step down to Member; any role change on beta groups
  *   POST   /wporg-groups/v1/members/join  — join group
  *   DELETE /wporg-groups/v1/members/leave — leave group
@@ -122,6 +127,40 @@ class Members_Controller extends \WP_REST_Users_Controller {
 				array(
 					'methods'             => \WP_REST_Server::DELETABLE,
 					'callback'            => array( $this, 'remove_member' ),
+					'permission_callback' => array( $this, 'update_member_role_permissions_check' ),
+					'args'                => array(
+						'id'  => array(
+							'sanitize_callback' => 'absint',
+						),
+						'ban' => array(
+							'type'    => 'boolean',
+							'default' => false,
+						),
+					),
+				),
+			)
+		);
+
+		// Bans: GET /members/banned, and DELETE /members/banned/{id} to lift one.
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/banned',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_banned' ),
+					'permission_callback' => array( $this, 'update_member_role_permissions_check' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/banned/(?P<id>[\d]+)',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'unban_member' ),
 					'permission_callback' => array( $this, 'update_member_role_permissions_check' ),
 					'args'                => array(
 						'id' => array(
@@ -273,13 +312,33 @@ class Members_Controller extends \WP_REST_Users_Controller {
 		$page     = max( 1, (int) $request->get_param( 'page' ) );
 		$search   = trim( (string) $request->get_param( 'search' ) );
 
+		list( $users, $total ) = self::query_members( $per_page, $page, $search );
+
+		$data = array();
+		foreach ( $users as $user ) {
+			$data[] = $this->prepare_member( $user );
+		}
+
+		$response = rest_ensure_response( $data );
+		$response->header( 'X-WP-Total', $total );
+		$response->header( 'X-WP-TotalPages', (int) ceil( $total / $per_page ) );
+
+		return $response;
+	}
+
+	/**
+	 * One page of the group's members, organizers first, and the total.
+	 *
+	 * @param int    $per_page Members per page.
+	 * @param int    $page     1-based page number.
+	 * @param string $search   Optional name search.
+	 * @return array{0: \WP_User[], 1: int}
+	 */
+	public static function query_members( int $per_page, int $page = 1, string $search = '' ): array {
 		$query_args = array(
-			'blog_id'     => get_current_blog_id(),
-			'number'      => $per_page,
-			'paged'       => $page,
-			'orderby'     => 'display_name',
-			'order'       => 'ASC',
-			'count_total' => true,
+			'blog_id' => get_current_blog_id(),
+			'orderby' => 'display_name',
+			'order'   => 'ASC',
 		);
 
 		if ( '' !== $search ) {
@@ -287,24 +346,33 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			$query_args['search_columns'] = array( 'display_name', 'user_login', 'user_nicename' );
 		}
 
-		$query = new \WP_User_Query( $query_args );
-		$users = $query->get_results();
+		// Organizers come first across every page, so page them together with members by hand.
+		$leaders = get_users( $query_args + array( 'role__in' => EVENT_MANAGER_ROLES ) );
+		usort( $leaders, array( self::class, 'sort_by_role' ) );
 
-		// Sort: organizers first, then event organizers, then members.
-		usort( $users, array( $this, 'sort_by_role' ) );
+		$leader_count = count( $leaders );
+		$start        = ( $page - 1 ) * $per_page;
+		$users        = array_slice( $leaders, $start, $per_page );
+		$remaining    = $per_page - count( $users );
 
-		$data = array();
-		foreach ( $users as $user ) {
-			$data[] = $this->prepare_member( $user );
+		// A page full of organizers still needs the members total, so only count then.
+		$members_query = new \WP_User_Query(
+			$query_args + array(
+				'exclude'     => wp_list_pluck( $leaders, 'ID' ),
+				'number'      => max( 1, $remaining ),
+				'offset'      => max( 0, $start - $leader_count ),
+				'count_total' => true,
+				'fields'      => $remaining > 0 ? 'all' : 'ID',
+			)
+		);
+
+		if ( $remaining > 0 ) {
+			$members = $members_query->get_results();
+			usort( $members, array( self::class, 'sort_by_role' ) );
+			$users = array_merge( $users, $members );
 		}
 
-		$total = (int) $query->get_total();
-
-		$response = rest_ensure_response( $data );
-		$response->header( 'X-WP-Total', $total );
-		$response->header( 'X-WP-TotalPages', (int) ceil( $total / $per_page ) );
-
-		return $response;
+		return array( $users, $leader_count + (int) $members_query->get_total() );
 	}
 
 	/**
@@ -571,6 +639,8 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	/**
 	 * Remove a member from the current group, cancelling their upcoming RSVPs like leaving does.
 	 *
+	 * With `ban`, they're also banned from joining or RSVPing again (#2395).
+	 *
 	 * @param \WP_REST_Request $request Full details about the request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -596,6 +666,21 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
+		$banned = (bool) $request->get_param( 'ban' );
+
+		// Banned first, so the ban is in place before they stop being a member.
+		if ( $banned ) {
+			Member_Bans\ban( $user_id, get_current_user_id() );
+
+			/**
+			 * Fires after an organizer bans a member from a group.
+			 *
+			 * @param int $blog_id Group site ID.
+			 * @param int $user_id The banned member.
+			 */
+			do_action( 'wporg_groups_member_banned', $blog_id, $user_id );
+		}
+
 		$cancelled = Leave_Cleanup\remove_from_group( $user_id );
 
 		/**
@@ -611,8 +696,47 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			array(
 				'success'         => true,
 				'rsvps_cancelled' => $cancelled,
+				'banned'          => $banned,
 			)
 		);
+	}
+
+	/**
+	 * List the people banned from the current group.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_banned() {
+		return rest_ensure_response( Member_Bans\get_banned_users() );
+	}
+
+	/**
+	 * Lift a ban. The person isn't added back; they can join again themselves.
+	 *
+	 * @param \WP_REST_Request $request Full details about the request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function unban_member( $request ) {
+		$user_id = (int) $request->get_param( 'id' );
+		$blog_id = get_current_blog_id();
+
+		if ( ! Member_Bans\unban( $user_id ) ) {
+			return new \WP_Error(
+				'wporg_groups_not_banned',
+				__( "This person isn't banned from this group.", 'wordcamporg' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		/**
+		 * Fires after an organizer lifts a member's ban from a group.
+		 *
+		 * @param int $blog_id Group site ID.
+		 * @param int $user_id The person whose ban was lifted.
+		 */
+		do_action( 'wporg_groups_member_unbanned', $blog_id, $user_id );
+
+		return rest_ensure_response( array( 'success' => true ) );
 	}
 
 	/**
@@ -738,32 +862,33 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	}
 
 	/**
-	 * Sort users by role weight (organizers first).
+	 * Sort users by role weight (organizers first), then by name.
 	 *
 	 * @param \WP_User $a First user.
 	 * @param \WP_User $b Second user.
 	 * @return int
 	 */
-	private function sort_by_role( \WP_User $a, \WP_User $b ): int {
-		$weights = array(
-			'administrator' => 0,
-			'editor'        => 1,
-			'author'        => 2,
-			'contributor'   => 3,
-			'subscriber'    => 4,
-		);
-
-		$role_a = reset( $a->roles ) ?: 'subscriber';
-		$role_b = reset( $b->roles ) ?: 'subscriber';
-
-		$weight_a = $weights[ $role_a ] ?? 5;
-		$weight_b = $weights[ $role_b ] ?? 5;
+	private static function sort_by_role( \WP_User $a, \WP_User $b ): int {
+		$weight_a = self::role_weight( $a );
+		$weight_b = self::role_weight( $b );
 
 		if ( $weight_a !== $weight_b ) {
 			return $weight_a - $weight_b;
 		}
 
 		return strcasecmp( self::member_name( $a ), self::member_name( $b ) );
+	}
+
+	/**
+	 * A user's position in EVENT_MANAGER_ROLES; everyone else ties after them.
+	 *
+	 * @param \WP_User $user User object.
+	 * @return int
+	 */
+	private static function role_weight( \WP_User $user ): int {
+		$weights = array_intersect( EVENT_MANAGER_ROLES, $user->roles );
+
+		return $weights ? (int) array_key_first( $weights ) : count( EVENT_MANAGER_ROLES );
 	}
 
 	/**

@@ -6,8 +6,11 @@
  */
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 
+use function WordCamp\Groups\Frontend\Member_Bans\get_message as get_banned_message;
+use function WordCamp\Groups\Frontend\Member_Bans\is_banned;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_count_formats;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_count_label;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_modal_title_formats;
@@ -18,6 +21,9 @@ use function WordCamp\Groups\Frontend\RSVP_Questions\current_user_can_view_answe
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_labelled_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_questions;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_user_answers;
+use function WordCamp\Groups\Frontend\RSVP_Window\get_state as get_rsvp_window_state;
+use function WordCamp\Groups\Frontend\RSVP_Window\get_window as get_rsvp_window;
+use function WordCamp\Groups\Frontend\RSVP_Window\get_unavailable_message;
 
 use const WordCamp\Groups\Frontend\RSVP_Questions\MAX_ANSWER_LENGTH;
 
@@ -44,6 +50,15 @@ $rsvp      = new Rsvp( $event_post_id );
 $is_past   = $event->has_event_past();
 $is_login  = is_user_logged_in();
 $is_member = $is_login && is_user_member_of_blog();
+$is_banned = $is_login && ! $is_member && is_banned( get_current_user_id() );
+
+// A canceled event takes no RSVPs either; both RSVP routes refuse them.
+$is_canceled = ( new Event_Status( $event_post_id ) )->is_canceled();
+$is_closed   = $is_past || $is_canceled;
+
+// Outside the event's RSVP window, attending is refused but cancelling isn't (#2397).
+$rsvp_window    = $is_closed ? '' : get_rsvp_window_state( $event_post_id );
+$window_message = $is_closed ? '' : get_unavailable_message( $event_post_id );
 
 $responses = $rsvp->responses();
 $attending = $responses['attending'] ?? array(
@@ -155,6 +170,8 @@ $rsvp_labels = array_merge(
 		'joinWaitingList'            => __( 'Join waiting list', 'wordcamporg' ),
 		'leaveWaitingList'           => _x( 'Leave waiting list', 'button to give up a place on an event waiting list', 'wordcamporg' ),
 		'rsvp'                       => __( 'RSVP', 'wordcamporg' ),
+		'rsvpNotOpen'                => __( 'RSVPs not open yet', 'wordcamporg' ),
+		'rsvpClosed'                 => __( 'RSVPs closed', 'wordcamporg' ),
 		'joinRsvp'                   => __( 'Join & RSVP', 'wordcamporg' ),
 		'statusAttending'            => __( 'You are attending this event.', 'wordcamporg' ),
 		'statusWaiting'              => __( "You're on the waiting list. If a spot opens up, you'll move to attending automatically.", 'wordcamporg' ),
@@ -192,11 +209,17 @@ $cancel_label   = $rsvp_labels[ $is_waiting ? 'leaveWaitingList' : 'cancelRsvp' 
 $keep_label     = $rsvp_labels[ $is_waiting ? 'stayOnList' : 'keepSpot' ];
 $confirm_prompt = $rsvp_labels[ $is_waiting ? 'confirmLeaveWaiting' : 'confirmCancelAttending' ];
 
+$is_unavailable = ! $has_response && '' !== $window_message;
+if ( $is_unavailable ) {
+	$rsvp_button_label = $rsvp_labels[ 'not_yet' === $rsvp_window ? 'rsvpNotOpen' : 'rsvpClosed' ];
+	$modal_rsvp_label  = $rsvp_button_label;
+}
+
 $context = array(
 	'postId'            => (int) $event_post_id,
 	'isLoggedIn'        => $is_login,
 	'isMember'          => $is_member,
-	'isPastEvent'       => $is_past,
+	'isRsvpClosed'      => $is_closed,
 	'currentUserStatus' => $current_status,
 	'attendingCount'    => $count,
 	'waitingCount'      => $waiting_count,
@@ -219,6 +242,9 @@ $context = array(
 	'rsvpNoticeSuccess' => false,
 	'rsvpNoticeError'   => false,
 	'questionsError'    => '',
+	'rsvpWindow'        => $rsvp_window,
+	'rsvpUnavailable'   => $window_message,
+	'rsvpOpensAt'       => 'not_yet' === $rsvp_window ? (int) get_rsvp_window( $event_post_id )['opens'] * 1000 : 0,
 	'labels'            => $rsvp_labels,
 );
 
@@ -242,6 +268,8 @@ wp_interactivity_state(
 		'cancelLabel'       => $cancel_label,
 		'keepLabel'         => $keep_label,
 		'confirmPrompt'     => $confirm_prompt,
+		'isUnavailable'     => $is_unavailable,
+		'isButtonDisabled'  => $is_unavailable,
 	)
 );
 
@@ -277,16 +305,20 @@ $wrapper_attributes = get_block_wrapper_attributes(
 	array(
 		'data-wp-interactive' => 'wporg/event-rsvp',
 		'data-wp-context'     => wp_json_encode( $context ),
+		'data-wp-init'        => 'callbacks.openWhenRsvpsOpen',
 	)
 );
 ?>
 <div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes escapes. ?>>
 
-	<?php if ( ! $is_past ) : ?>
+	<?php if ( ! $is_closed && $is_banned ) : ?>
+		<p class="wporg-event-rsvp__banned"><?php echo esc_html( get_banned_message() ); ?></p>
+	<?php elseif ( ! $is_closed ) : ?>
 		<?php // Only an offer to RSVP. Once you have, the status panel below takes its place. ?>
 		<div
-			class="wp-block-button<?php echo $has_response ? ' is-hidden' : ''; ?>"
+			class="wp-block-button<?php echo $has_response ? ' is-hidden' : ''; ?><?php echo $is_unavailable ? ' is-style-outline' : ''; ?>"
 			data-wp-class--is-hidden="state.hasResponse"
+			data-wp-class--is-style-outline="state.isUnavailable"
 		>
 			<?php
 			/*
@@ -300,8 +332,9 @@ $wrapper_attributes = get_block_wrapper_attributes(
 				class="wp-block-button__link wp-element-button wporg-event-rsvp__button"
 				data-wp-on--click="actions.handleRsvpButton"
 				data-wp-text="state.rsvpButtonLabel"
-				data-wp-bind--disabled="context.rsvpLoading"
+				data-wp-bind--disabled="state.isButtonDisabled"
 				data-wp-bind--aria-busy="context.rsvpLoading"
+				<?php disabled( $is_unavailable ); ?>
 			>
 				<?php echo esc_html( $rsvp_button_label ); ?>
 			</button>
@@ -309,12 +342,12 @@ $wrapper_attributes = get_block_wrapper_attributes(
 	<?php else : ?>
 		<div class="wp-block-button is-style-outline">
 			<button type="button" class="wp-block-button__link wp-element-button is-past" disabled>
-				<?php esc_html_e( 'Past Event', 'wordcamporg' ); ?>
+				<?php echo $is_canceled ? esc_html__( 'Canceled', 'wordcamporg' ) : esc_html__( 'Past Event', 'wordcamporg' ); ?>
 			</button>
 		</div>
 	<?php endif; ?>
 
-	<?php if ( ! $is_past && $is_login ) : ?>
+	<?php if ( ! $is_closed && $is_login ) : ?>
 		<?php
 		/*
 		 * Your RSVP as a status, with the ways to change it beside it. Being
@@ -406,6 +439,13 @@ $wrapper_attributes = get_block_wrapper_attributes(
 		</div>
 	<?php endif; ?>
 
+	<?php if ( $window_message ) : ?>
+		<p
+			class="wporg-event-rsvp__window<?php echo $is_unavailable ? '' : ' is-hidden'; ?>"
+			data-wp-class--is-hidden="!state.isUnavailable"
+		><?php echo esc_html( $window_message ); ?></p>
+	<?php endif; ?>
+
 	<button
 		type="button"
 		class="wporg-event-rsvp__summary<?php echo $has_no_attendees ? ' has-no-attendees' : ''; ?>"
@@ -487,7 +527,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 				>&times;</button>
 			</div>
 
-			<?php if ( ! $is_past ) : ?>
+			<?php if ( ! $is_closed ) : ?>
 				<div class="wporg-event-rsvp__modal-action">
 					<?php if ( $is_login ) : ?>
 						<p class="wporg-event-rsvp__modal-status" data-wp-text="state.statusText">
@@ -545,17 +585,20 @@ $wrapper_attributes = get_block_wrapper_attributes(
 							<?php endif; ?>
 
 							<?php // Cancelling lives in the status panel on the page, so this only RSVPs. ?>
-							<button
-								type="button"
-								class="wporg-event-rsvp__modal-rsvp-btn wp-element-button<?php echo $has_response ? ' is-hidden' : ''; ?>"
-								data-wp-on--click="actions.toggleRsvp"
-								data-wp-text="state.modalRsvpLabel"
-								data-wp-class--is-hidden="state.hasResponse"
-								data-wp-bind--disabled="context.rsvpLoading"
-								data-wp-bind--aria-busy="context.rsvpLoading"
-							>
-								<?php echo esc_html( $modal_rsvp_label ); ?>
-							</button>
+							<?php if ( ! $is_banned ) : ?>
+								<button
+									type="button"
+									class="wporg-event-rsvp__modal-rsvp-btn wp-element-button<?php echo $has_response ? ' is-hidden' : ''; ?>"
+									data-wp-on--click="actions.toggleRsvp"
+									data-wp-text="state.modalRsvpLabel"
+									data-wp-class--is-hidden="state.hasResponse"
+									data-wp-bind--disabled="state.isButtonDisabled"
+									<?php disabled( $is_unavailable ); ?>
+									data-wp-bind--aria-busy="context.rsvpLoading"
+								>
+									<?php echo esc_html( $modal_rsvp_label ); ?>
+								</button>
+							<?php endif; ?>
 						</div>
 					<?php else : ?>
 						<p class="wporg-event-rsvp__modal-status">

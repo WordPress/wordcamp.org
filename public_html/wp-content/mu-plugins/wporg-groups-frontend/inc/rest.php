@@ -37,6 +37,7 @@ namespace WordCamp\Groups\Frontend\REST;
 defined( 'WPINC' ) || die();
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 use GatherPress\Core\Venue\Setup as Venue_Setup;
 use GatherPress\Core\Venue\Venue;
@@ -46,7 +47,9 @@ use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
+use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
+use WordCamp\Groups\Frontend\RSVP_Window;
 
 use const WordCamp\Groups\Frontend\Defaults\DESCRIPTION_BLOCK_NAMES;
 
@@ -82,6 +85,10 @@ use function WordCamp\Groups\Frontend\Group_Location\get_country_options;
 use function WordCamp\Groups\Frontend\Group_Location\get_location;
 use function WordCamp\Groups\Frontend\Group_Location\normalize_location;
 use function WordCamp\Groups\Frontend\Group_Location\save_location;
+use function WordCamp\Groups\Frontend\Site_Language\get_options as get_site_language_options;
+use function WordCamp\Groups\Frontend\Site_Language\get_site_language;
+use function WordCamp\Groups\Frontend\Site_Language\save_site_language;
+use function WordCamp\Groups\Frontend\Site_Language\validate_locale as validate_site_language;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_missing_required;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_questions;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_user_answers;
@@ -338,6 +345,22 @@ function register_routes(): void {
 						'required'          => false,
 						'sanitize_callback' => static fn( $format ): string => sanitize_group_time_format( $format ),
 					),
+					'site_language' => array(
+						'type'              => 'string',
+						'required'          => false,
+						'validate_callback' => 'rest_validate_request_arg',
+						'sanitize_callback' => static function ( $value ) {
+							if ( ! is_string( $value ) ) {
+								return new WP_Error(
+									'wporg_groups_invalid_site_language',
+									__( 'Choose a valid site language.', 'wordcamporg' ),
+									array( 'status' => 400 )
+								);
+							}
+
+							return sanitize_text_field( $value );
+						},
+					),
 				),
 			),
 		)
@@ -357,17 +380,19 @@ function manage_group_settings_permissions_check(): bool {
 function get_group_info(): WP_REST_Response {
 	return new WP_REST_Response(
 		array(
-			'title'       => get_option( 'blogname', '' ),
-			'description' => get_option( 'blogdescription', '' ),
-			'location'    => get_location(),
-			'countries'   => get_country_options(),
-			'dateFormat'  => get_date_format(),
-			'timeFormat'  => get_time_format(),
+			'title'         => get_option( 'blogname', '' ),
+			'description'   => get_option( 'blogdescription', '' ),
+			'location'      => get_location(),
+			'countries'     => get_country_options(),
+			'siteLanguage'  => get_site_language(),
+			'siteLanguages' => get_site_language_options(),
+			'dateFormat'    => get_date_format(),
+			'timeFormat'    => get_time_format(),
 			// Each choice ships with the example it renders, so the form can
 			// offer "Tuesday, September 29" instead of `l, F j`. That is the
 			// whole point of the setting (#2033).
-			'dateChoices' => build_choices( get_date_formats() ),
-			'timeChoices' => build_choices( get_time_formats() ),
+			'dateChoices'   => build_choices( get_date_formats() ),
+			'timeChoices'   => build_choices( get_time_formats() ),
 		)
 	);
 }
@@ -396,10 +421,12 @@ function sanitize_group_time_format( $format ): string {
  * @return WP_Error|WP_REST_Response
  */
 function update_group_info( WP_REST_Request $request ) {
-	$title        = $request->get_param( 'title' );
-	$description  = $request->get_param( 'description' );
-	$has_location = $request->has_param( 'location' );
-	$location     = null;
+	$title             = $request->get_param( 'title' );
+	$description       = $request->get_param( 'description' );
+	$has_location      = $request->has_param( 'location' );
+	$has_site_language = $request->has_param( 'site_language' );
+	$location          = null;
+	$site_language     = null;
 
 	// An empty group name is not recoverable from this UI: the next load
 	// returns the blank value, so there is nothing left to restore it from.
@@ -421,12 +448,34 @@ function update_group_info( WP_REST_Request $request ) {
 		}
 	}
 
+	if ( $has_site_language ) {
+		$raw_site_language = $request->get_param( 'site_language' );
+
+		if ( ! is_string( $raw_site_language ) ) {
+			return new WP_Error(
+				'wporg_groups_invalid_site_language',
+				__( 'Choose a valid site language.', 'wordcamporg' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$site_language = validate_site_language( $raw_site_language );
+
+		if ( is_wp_error( $site_language ) ) {
+			return $site_language;
+		}
+	}
+
 	if ( null !== $title ) {
 		update_option( 'blogname', $title );
 	}
 
 	if ( null !== $description ) {
 		update_option( 'blogdescription', $description );
+	}
+
+	if ( $has_site_language ) {
+		save_site_language( $site_language );
 	}
 
 	if ( $request->has_param( 'date_format' ) ) {
@@ -603,6 +652,12 @@ function save_rsvp( WP_REST_Request $request ) {
 		return $context_error;
 	}
 
+	// The join below fails for a banned person, but the RSVP would still be saved.
+	$ban_error = Member_Bans\check_rsvp( get_current_user_id(), $status );
+	if ( is_wp_error( $ban_error ) ) {
+		return $ban_error;
+	}
+
 	$event = new Event( $event_id );
 	$rsvp  = new Rsvp( $event_id );
 
@@ -612,8 +667,18 @@ function save_rsvp( WP_REST_Request $request ) {
 		return new WP_Error( 'wporg_groups_rsvp_unavailable', 'RSVP is not available for this event.', array( 'status' => 400 ) );
 	}
 
+	// GatherPress closes RSVPs to a canceled event in its own route; this one bypasses that.
+	if ( ( new Event_Status( $event_id ) )->is_canceled() ) {
+		return new WP_Error( 'wporg_groups_event_canceled', 'This event has been canceled.', array( 'status' => 400 ) );
+	}
+
 	if ( $event->has_event_past() ) {
 		return new WP_Error( 'wporg_groups_event_past', 'This event has already happened.', array( 'status' => 400 ) );
+	}
+
+	$window_error = RSVP_Window\check_rsvp( $event_id, $status );
+	if ( is_wp_error( $window_error ) ) {
+		return $window_error;
 	}
 
 	$user_id   = get_current_user_id();
@@ -882,6 +947,20 @@ function event_args_schema(): array {
 			'minimum'           => 0,
 			'sanitize_callback' => 'absint',
 		),
+		// When RSVPs open and close, in seconds before the start (#2397).
+		// Null clears the setting; an absent parameter leaves it alone.
+		'rsvp_opens_before'  => array(
+			'type'     => array( 'integer', 'null' ),
+			'required' => false,
+			'minimum'  => 0,
+			'maximum'  => RSVP_Window\MAX_BEFORE,
+		),
+		'rsvp_closes_before' => array(
+			'type'     => array( 'integer', 'null' ),
+			'required' => false,
+			'minimum'  => 0,
+			'maximum'  => RSVP_Window\MAX_BEFORE,
+		),
 		// Custom registration questions. Deliberately has no `default` — an
 		// absent parameter means "leave the existing questions alone", which
 		// an empty-array default would turn into "delete them all".
@@ -1080,6 +1159,9 @@ function get_existing_event_fields( int $event_id ): array {
 	// Carried into a new event started from this one too: a group's venue
 	// holds the same number of people next month.
 	$fields['capacity'] = (int) get_post_meta( $event_id, 'gatherpress_capacity', true );
+
+	// So is when RSVPs open and close, which is set relative to the start.
+	$fields = array_merge( $fields, RSVP_Window\get_settings( $event_id ) );
 
 	$thumb_id = (int) get_post_thumbnail_id( $event_id );
 	if ( $thumb_id ) {
@@ -1354,6 +1436,11 @@ function list_drafts(): WP_REST_Response {
 function save_draft( WP_REST_Request $request ): WP_REST_Response {
 	$draft_id = (int) $request->get_param( 'id' );
 
+	$window_error = RSVP_Window\validate_settings( $draft_id, $request );
+	if ( is_wp_error( $window_error ) ) {
+		return rest_convert_error_to_response( $window_error );
+	}
+
 	$title       = trim( (string) $request->get_param( 'title' ) );
 	$description = (string) $request->get_param( 'description' );
 	$date        = (string) $request->get_param( 'date' );
@@ -1437,6 +1524,7 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
+	RSVP_Window\save_settings( $saved_id, $request );
 
 	// Featured image.
 	$featured_image_id = (int) $request->get_param( 'featured_image_id' );
@@ -1631,6 +1719,11 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 		return $validation_error;
 	}
 
+	$window_error = RSVP_Window\validate_settings( $event_id, $request );
+	if ( is_wp_error( $window_error ) ) {
+		return $window_error;
+	}
+
 	if ( '' === trim( $fields['title'] ) ) {
 		return new WP_Error( 'wporg_groups_missing_title', 'Title is required.', array( 'status' => 400 ) );
 	}
@@ -1699,6 +1792,7 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
+	RSVP_Window\save_settings( $saved_id, $request );
 
 	// Featured image — only if the current user is actually allowed to see
 	// it (public/inherited attachments, or their own private uploads).

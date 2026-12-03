@@ -77,8 +77,8 @@ class Test_Groups_Notifications extends Groups_TestCase {
 	/**
 	 * Whether the "all members" notification has been sent for the given event.
 	 *
-	 * `send_pending_new_event_notifications()` calls `Rest_Api::send_emails()`
-	 * directly and synchronously (no cron hand-off — see its own docblock),
+	 * `send_pending_new_event_notifications()` sends synchronously (no cron
+	 * hand-off — see its own docblock),
 	 * so the post meta flag it sets on success is the authoritative signal,
 	 * same as before.
 	 */
@@ -275,25 +275,26 @@ class Test_Groups_Notifications extends Groups_TestCase {
 	}
 
 	/**
-	 * WordPress core's `wp_schedule_single_event()` cron store is an
-	 * unsynchronized read-modify-write of a single `cron` option -- two
-	 * events publishing close together can silently clobber each other's
-	 * scheduled job, at any point up until wp-cron actually gets around to
-	 * running it (see `send_pending_new_event_notifications()`'s own docblock).
-	 * This is why that path calls `Rest_Api::send_emails()` directly and
-	 * synchronously instead: confirm nothing in the enqueue-plus-drain flow
-	 * goes through `wp_schedule_single_event()` / the `gatherpress_send_emails`
-	 * cron hook for this at all, since a regression back to that dispatch
-	 * path would silently reintroduce the race.
+	 * Every batch GatherPress would queue on WP-Cron is sent in the drain
+	 * instead, since core's single cron option can lose a job to a
+	 * concurrent write (see `send_pending_new_event_notifications()`).
 	 */
-	public function test_does_not_use_wp_cron() {
+	public function test_sends_every_batch_without_wp_cron() {
+		$members = array( $this->create_member(), $this->create_member(), $this->create_member() );
 		$this->create_dated_event();
-		send_pending_new_event_notifications();
 
-		$this->assertFalse(
-			wp_next_scheduled( 'gatherpress_send_emails' ),
-			'The notification must be sent synchronously, not handed off to wp-cron.'
-		);
+		$one_per_batch = static fn() => 1;
+		add_filter( 'gatherpress_email_batch_size', $one_per_batch );
+		send_pending_new_event_notifications();
+		remove_filter( 'gatherpress_email_batch_size', $one_per_batch );
+
+		$recipients = array_column( $this->sent_mail, 'to' );
+		foreach ( $members as $member_id ) {
+			$this->assertContains( get_userdata( $member_id )->user_email, $recipients );
+		}
+
+		$jobs = array_filter( array_column( _get_cron_array(), \GatherPress\Core\Mailer::JOB_HOOK ) );
+		$this->assertSame( array(), $jobs, 'The notification must be sent synchronously, not handed off to wp-cron.' );
 	}
 
 	/**

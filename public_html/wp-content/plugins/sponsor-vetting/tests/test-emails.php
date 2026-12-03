@@ -206,7 +206,11 @@ class Test_Emails extends Database_TestCase {
 			),
 			array_diff_key( $email, array( 'body' => true ) )
 		);
-		$this->assertStringContainsString( '<p>Thanks so much for offering to sponsor WordCamp Seattle 2026! We’re excited to have you on board.</p>', $email['body'] );
+		// The fixture's camp starts a month out, so its year rolls over in December.
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		$year = gmdate( 'Y', (int) get_post_meta( $this->event_id, 'Start Date (YYYY-mm-dd)', true ) );
+		restore_current_blog();
+		$this->assertStringContainsString( "<p>Thanks so much for offering to sponsor WordCamp Seattle {$year}! We’re excited to have you on board.</p>", $email['body'] );
 		$this->assertStringContainsString( '<p><strong>GPL:</strong></p><p>The <strong>theme shop</strong> sells themes under a non-GPL license.</p>', $email['body'] );
 		$this->assertStringContainsString( '<th style="border-right:1px solid #dcdcde;border-bottom:1px solid #dcdcde;padding:6px 10px;text-align:left;background-color:#f6f7f7">Page</th>', $email['body'] );
 		$this->assertStringContainsString( '<table cellspacing="0" style="border-top:1px solid #dcdcde;border-left:1px solid #dcdcde;margin:0 0 1.6em 0">', $email['body'] );

@@ -250,6 +250,28 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$this->assertLessThan( $summary_position, $action_position );
 	}
 
+	/** A canceled event offers no RSVP, only a disabled "Canceled" button. */
+	public function test_event_rsvp_closes_on_a_canceled_event() {
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'post_status' => 'publish',
+			)
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+
+		$this->assertStringContainsString( 'wporg-event-rsvp__button', do_blocks( '<!-- wp:wporg/event-rsvp /-->' ) );
+
+		( new \GatherPress\Core\Event\Status( $event_id ) )->set( \GatherPress\Core\Event\Status::STATUS_CANCELED );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__button', $output );
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__modal-action', $output );
+		$this->assertMatchesRegularExpression( '/<button[^>]*disabled>\s*Canceled\s*<\/button>/', $output );
+	}
+
 	/**
 	 * RSVP success and failure messages need an always-present live region;
 	 * the modal itself is hidden for the main RSVP-button flow.

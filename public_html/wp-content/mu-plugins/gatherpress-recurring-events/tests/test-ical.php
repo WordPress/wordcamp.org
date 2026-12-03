@@ -9,9 +9,9 @@ namespace WordPressdotorg\GatherPress_Recurring_Events\Tests;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use GatherPress\Core\Calendar\Cache;
-use GatherPress\Core\Calendar\Endpoint;
-use GatherPress\Core\Calendar\Setup;
+use GatherPress\Core\Calendar\External\Cache;
+use GatherPress\Core\Calendar\External\Endpoint;
+use GatherPress\Core\Calendar\External\Setup;
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Event\Query as Event_Query;
 use WordPressdotorg\GatherPress_Recurring_Events\Ical;
@@ -141,14 +141,19 @@ final class Test_Ical extends WP_UnitTestCase {
 	public function test_id_lists_name_a_series_once(): void {
 		$series  = $this->create_series();
 		$one_off = $this->create_event( '+3 days' );
-		$query   = Event_Query::get_instance();
+		$list    = static fn( string $type ): array => Event_Query::get_instance()->get_events_list(
+			array(
+				'event_list_type' => $type,
+				'number'          => -1,
+			)
+		)->posts;
 
-		$this->assertEqualsCanonicalizing( array( $series, $one_off ), $query->get_events_list( 'upcoming', -1 )->posts );
-		$this->assertSame( array( $series ), $query->get_events_list( 'past', -1 )->posts );
+		$this->assertEqualsCanonicalizing( array( $series, $one_off ), $list( 'upcoming' ) );
+		$this->assertSame( array( $series ), $list( 'past' ) );
 
 		set_current_screen( 'edit-gatherpress_event' );
 
-		$this->assertSame( array( $one_off ), $query->get_events_list( 'upcoming', -1 )->posts );
+		$this->assertSame( array( $one_off ), $list( 'upcoming' ) );
 	}
 
 	/** Output printed while the feed is built is dropped: a notice ahead of the calendar cut its end off. */
@@ -172,7 +177,7 @@ final class Test_Ical extends WP_UnitTestCase {
 		$this->create_series();
 		$this->request_feed();
 
-		add_filter( 'gatherpress_calendar_max_age', '__return_zero' );
+		add_filter( 'gatherpress_calendar_external_max_age', '__return_zero' );
 
 		$this->assertStringContainsString( 'RRULE:', Ical::feed_body() );
 	}

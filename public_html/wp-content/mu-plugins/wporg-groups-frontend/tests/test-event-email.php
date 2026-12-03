@@ -266,15 +266,20 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 
 		add_filter( 'pre_wp_mail', $grab, 10, 2 );
 
-		\GatherPress\Core\Event\Rest_Api::get_instance()->send_emails(
-			$event_id,
+		// The first batch of the job `Event\Email::send_emails()` queues, run here instead of on cron.
+		\GatherPress\Core\Mailer::get_instance()->process_job(
+			\GatherPress\Core\Event\Email::EVENT_TYPE,
 			array(
-				'all'           => true,
-				'attending'     => false,
-				'waiting_list'  => false,
-				'not_attending' => false,
-			),
-			'Hello'
+				'post_id' => $event_id,
+				'send'    => array(
+					'all'           => true,
+					'attending'     => false,
+					'waiting_list'  => false,
+					'not_attending' => false,
+				),
+				'message' => 'Hello',
+				'subject' => '',
+			)
 		);
 
 		remove_filter( 'pre_wp_mail', $grab, 10 );
@@ -418,8 +423,8 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 
 		$scheduled = array();
 		foreach ( _get_cron_array() as $hooks ) {
-			foreach ( $hooks['gatherpress_send_emails'] ?? array() as $job ) {
-				$scheduled[] = $job['args'][2];
+			foreach ( $hooks[ \GatherPress\Core\Mailer::JOB_HOOK ] ?? array() as $job ) {
+				$scheduled[] = $job['args'][1]['message'] ?? null;
 			}
 		}
 

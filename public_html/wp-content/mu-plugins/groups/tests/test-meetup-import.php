@@ -2237,6 +2237,35 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
+	 * Someone banned from the group isn't RSVPed by the import, however they answered on Meetup.com (#2395).
+	 */
+	public function test_import_skips_banned_people() {
+		list( $raw, $users ) = $this->setup_rsvps();
+
+		\WordCamp\Groups\Frontend\Member_Bans\ban( $users['yes'], 1, $this->site_id );
+
+		add_filter(
+			'wcorg_meetup_import_pre_fetch_rsvps',
+			static function () use ( $raw ) {
+				return $raw;
+			}
+		);
+
+		$results = Meetup_Import\import_events( $this->site_id, array( Meetup_Import\normalize_event( $this->raw_past_event() ) ), true );
+
+		$this->assertSame( 2, $results[0]['rsvps']['saved'] );
+		$this->assertSame( 3, $results[0]['rsvps']['skipped'] );
+
+		$post = $this->find_event( '300000001' );
+
+		$this->on_site(
+			function () use ( $post, $users ) {
+				$this->assertNull( ( new \GatherPress\Core\Rsvp\Rsvp( $post->ID ) )->get( $users['yes'] )['status'] ?? null );
+			}
+		);
+	}
+
+	/**
 	 * Everyone who went on Meetup is attending here too, past GatherPress's default capacity of 50.
 	 */
 	public function test_imported_rsvps_are_not_capped() {

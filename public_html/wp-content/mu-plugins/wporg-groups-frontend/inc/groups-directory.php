@@ -140,7 +140,9 @@ function get_events_site_url( string $path = '/' ): string {
  * Every active, named group in alphabetical order, each with an `id`, `name`, `url`, `location` and `coordinates`.
  */
 function get_groups(): array {
-	$groups = wp_cache_get( CACHE_KEY, CACHE_GROUP );
+	// Per language: locations are labeled in the visitor's.
+	$cache_key = CACHE_KEY . '-' . determine_locale();
+	$groups    = wp_cache_get( $cache_key, CACHE_GROUP );
 
 	if ( is_array( $groups ) ) {
 		return $groups;
@@ -149,22 +151,26 @@ function get_groups(): array {
 	$groups = array();
 
 	foreach ( get_group_sites() as $site ) {
-		switch_to_blog( (int) $site->blog_id );
+		$site_id = (int) $site->blog_id;
+
+		switch_to_blog( $site_id );
 
 		// Stored escaped; decoded so it's searched and sorted as it reads.
 		$name = trim( html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$url  = home_url( '/' );
+
+		// Before building the label: switching sites also switches to that site's language.
+		restore_current_blog();
 
 		if ( '' !== $name ) {
 			$groups[] = array(
-				'id'          => (int) $site->blog_id,
+				'id'          => $site_id,
 				'name'        => $name,
-				'url'         => home_url( '/' ),
-				'location'    => get_location_label(),
-				'coordinates' => get_coordinates(),
+				'url'         => $url,
+				'location'    => get_location_label( $site_id ),
+				'coordinates' => get_coordinates( $site_id ),
 			);
 		}
-
-		restore_current_blog();
 	}
 
 	usort(
@@ -174,7 +180,7 @@ function get_groups(): array {
 		}
 	);
 
-	wp_cache_set( CACHE_KEY, $groups, CACHE_GROUP, CACHE_TTL );
+	wp_cache_set( $cache_key, $groups, CACHE_GROUP, CACHE_TTL );
 
 	return $groups;
 }

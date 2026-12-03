@@ -40,46 +40,12 @@ endif;
 
 $role_labels = Members_Controller::ROLE_LABELS;
 
-$users = get_users(
-	array(
-		'blog_id' => get_current_blog_id(),
-		'orderby' => 'display_name',
-		'order'   => 'ASC',
-		// Bound the worst case for large groups — mirrors the REST
-		// endpoint's own cap (Members_Controller::MAX_PER_PAGE) rather
-		// than loading every member of the site unconditionally.
-		'number'  => Members_Controller::MAX_PER_PAGE,
-	)
-);
+// Organizers first, then everyone else, capped like the REST endpoint (Members_Controller::MAX_PER_PAGE).
+list( $users, $total_count ) = Members_Controller::query_members( Members_Controller::MAX_PER_PAGE );
 
 // Prime the usermeta cache for all of them in one query instead of one
 // `get_the_author_meta( 'description', ... )` call per user below.
 update_meta_cache( 'user', wp_list_pluck( $users, 'ID' ) );
-
-// Sort: organizers first, then event organizers, then members.
-$weights = array(
-	'administrator' => 0,
-	'editor'        => 1,
-	'author'        => 2,
-	'contributor'   => 3,
-	'subscriber'    => 4,
-);
-
-usort(
-	$users,
-	function ( $a, $b ) use ( $weights ) {
-		$role_a   = reset( $a->roles ) ?: 'subscriber';
-		$role_b   = reset( $b->roles ) ?: 'subscriber';
-		$weight_a = $weights[ $role_a ] ?? 5;
-		$weight_b = $weights[ $role_b ] ?? 5;
-
-		if ( $weight_a !== $weight_b ) {
-			return $weight_a - $weight_b;
-		}
-
-		return strcasecmp( Members_Controller::member_name( $a ), Members_Controller::member_name( $b ) );
-	}
-);
 
 /*
  * Self-serve role switching is a beta-testing affordance, limited to the
@@ -121,8 +87,6 @@ if ( $renders_role_switcher ) {
 		'errorLabel'  => __( 'Your role could not be changed. Please try again.', 'wordcamporg' ),
 	);
 }
-
-$total_count = count( $users );
 
 // When and how each member joined is for the group's organizers, like the
 // rest of member management; members only see who's in the group.

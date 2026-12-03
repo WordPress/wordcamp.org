@@ -10,7 +10,10 @@ namespace WordPressdotorg\GatherPress_Recurring_Events\Tests;
 use DateTimeImmutable;
 use DateTimeZone;
 use GatherPress\Core\Blocks\Rsvp_Template;
+use GatherPress\Core\Event\Email;
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Scheduler;
+use GatherPress\Core\Mailer;
 use GatherPress\Core\Rsvp\Cache;
 use GatherPress\Core\Rsvp\Rsvp;
 use WordPressdotorg\GatherPress_Recurring_Events\Context;
@@ -433,6 +436,38 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $this->responses( $post_id )['attending']['count'] );
 		$this->assertNotNull( Cache::get( $post_id ) );
+	}
+
+	/** GatherPress's reminder goes out for a one-off event but not for a series, whose dates share one post. */
+	public function test_reminders_skip_a_series(): void {
+		$series  = $this->create_series_with_rsvps()['post_id'];
+		$one_off = $this->create_event();
+		( new Rsvp( $one_off ) )->save( self::factory()->user->create(), 'attending' );
+
+		$sent     = array();
+		$sent_for = array();
+		$grab     = static function ( $short_circuit, $atts ) use ( &$sent ) {
+			$sent[] = $atts;
+			return true;
+		};
+
+		add_filter( 'pre_wp_mail', $grab, 10, 2 );
+
+		foreach ( array( $series, $one_off ) as $post_id ) {
+			Mailer::get_instance()->process_job(
+				Email::REMINDER_TYPE,
+				array(
+					'post_id' => $post_id,
+					'start'   => get_post_meta( $post_id, Scheduler::START_META_KEY, true ),
+				)
+			);
+			$sent_for[ $post_id ] = count( $sent ) - array_sum( $sent_for );
+		}
+
+		remove_filter( 'pre_wp_mail', $grab, 10 );
+
+		$this->assertSame( 0, $sent_for[ $series ], 'A series reminder went out.' );
+		$this->assertSame( 1, $sent_for[ $one_off ], 'The one-off reminder did not go out.' );
 	}
 
 	/**

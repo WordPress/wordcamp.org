@@ -37,4 +37,5 @@ require_once __DIR__ . '/includes/privacy.php';
 
 if ( is_admin() ) {
 	require_once __DIR__ . '/includes/admin.php';
+	require_once __DIR__ . '/includes/report.php';
 }

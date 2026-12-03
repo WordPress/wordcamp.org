@@ -13,6 +13,7 @@ jest.mock(
 		} ),
 		getContext: jest.fn( () => mockContext ),
 		getElement: jest.fn( () => ( { ref: mockElement } ) ),
+		withScope: jest.fn( ( callback ) => callback ),
 	} ),
 	{ virtual: true }
 );
@@ -30,7 +31,7 @@ function createContext() {
 		currentUserStatus: 'no_status',
 		isLoggedIn: true,
 		isMember: true,
-		isPastEvent: false,
+		isRsvpClosed: false,
 		labels: {
 			rsvpError: 'Your RSVP could not be updated. Please try again.',
 			rsvpSuccessAttending: 'You are now attending this event.',
@@ -938,5 +939,145 @@ describe( 'event RSVP waiting list', () => {
 		expect( mockContext.rsvpNotice ).toBe( 'You have joined the event waiting list.' );
 		expect( state.statusTitle ).toBe( "You're on the waiting list" );
 		expect( state.waitingLabel ).toBe( 'Full, 1 on the waiting list' );
+	} );
+} );
+
+/**
+ * Outside the event's RSVP window, a new RSVP can't be made but an existing
+ * one can still be cancelled. #2397.
+ */
+describe( 'event RSVP window', () => {
+	beforeEach( () => {
+		mockContext = createContext();
+		mockContext.postId = 12;
+		mockContext.rsvpApi = '/wp-json/wporg-groups/v1/event/12/rsvp';
+		mockContext.labels = {
+			...mockContext.labels,
+			rsvp: 'RSVP',
+			rsvpNotOpen: 'RSVPs not open yet',
+			rsvpClosed: 'RSVPs closed',
+			attending: 'Attending',
+			cancelRsvp: 'Cancel RSVP',
+		};
+		mockElement = null;
+		mockStoreConfig = null;
+		global.fetch = jest.fn();
+	} );
+
+	afterEach( () => {
+		jest.restoreAllMocks();
+	} );
+
+	test( 'says RSVPs are not open yet and disables the button', () => {
+		const { state } = loadStore();
+		mockContext.rsvpWindow = 'not_yet';
+		mockContext.rsvpUnavailable = 'RSVPs open on Nov 30, 2026 at 6:00 PM IST.';
+
+		expect( state.rsvpButtonLabel ).toBe( 'RSVPs not open yet' );
+		expect( state.isButtonDisabled ).toBe( true );
+		expect( state.isUnavailable ).toBe( true );
+	} );
+
+	test( 'does not send a new RSVP once RSVPs are closed', async () => {
+		const { actions, state } = loadStore();
+		mockContext.rsvpWindow = 'closed';
+		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+
+		await actions.toggleRsvp();
+
+		expect( global.fetch ).not.toHaveBeenCalled();
+		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+	} );
+
+	test( 'keeps an attendee able to cancel after RSVPs close', () => {
+		const { state } = loadStore();
+		mockContext.currentUserStatus = 'attending';
+		mockContext.rsvpWindow = 'closed';
+		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+
+		expect( state.hasResponse ).toBe( true );
+		expect( state.cancelLabel ).toBe( 'Cancel RSVP' );
+		expect( state.isUnavailable ).toBe( false );
+
+		mockContext.currentUserStatus = 'not_attending';
+
+		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+		expect( state.isButtonDisabled ).toBe( true );
+	} );
+
+	test( 'shows the closed state when the server says RSVPs just closed', async () => {
+		const { actions, state } = loadStore();
+
+		global.fetch
+			.mockResolvedValueOnce( { ok: true, json: async () => ( { nonce: 'nonce' } ) } )
+			.mockResolvedValueOnce( {
+				ok: false,
+				status: 400,
+				json: async () => ( {
+					code: 'wporg_groups_rsvp_closed',
+					message: 'RSVPs for this event are closed.',
+				} ),
+			} );
+
+		await actions.toggleRsvp();
+
+		expect( mockContext.currentUserStatus ).toBe( 'no_status' );
+		expect( mockContext.rsvpNotice ).toBe( 'RSVPs for this event are closed.' );
+		expect( mockContext.modalOpen ).toBe( false );
+		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+	} );
+} );
+
+describe( 'event RSVP window opening while the page is open', () => {
+	beforeEach( () => {
+		jest.useFakeTimers();
+		jest.setSystemTime( new Date( '2026-12-01T10:00:00Z' ) );
+		mockContext = createContext();
+		mockContext.labels = {
+			...mockContext.labels,
+			rsvp: 'RSVP',
+			rsvpNotOpen: 'RSVPs not open yet',
+		};
+		mockContext.rsvpWindow = 'not_yet';
+		mockContext.rsvpUnavailable = 'RSVPs open on Dec 1, 2026 at 11:00 AM UTC.';
+		mockContext.rsvpOpensAt = Date.parse( '2026-12-01T11:00:00Z' );
+	} );
+
+	afterEach( () => {
+		jest.useRealTimers();
+	} );
+
+	test( 'enables the button when RSVPs open', () => {
+		const { callbacks, state } = loadStore();
+
+		callbacks.openWhenRsvpsOpen();
+		expect( state.isButtonDisabled ).toBe( true );
+
+		jest.advanceTimersByTime( 60 * 60 * 1000 );
+
+		expect( mockContext.rsvpWindow ).toBe( 'open' );
+		expect( state.isUnavailable ).toBe( false );
+		expect( state.isButtonDisabled ).toBe( false );
+	} );
+
+	test( 'opens straight away if the time has already passed', () => {
+		mockContext.rsvpOpensAt = Date.parse( '2026-12-01T09:00:00Z' );
+		const { callbacks, state } = loadStore();
+
+		callbacks.openWhenRsvpsOpen();
+		jest.advanceTimersByTime( 0 );
+
+		expect( state.isUnavailable ).toBe( false );
+	} );
+
+	test( 'does nothing once RSVPs are open or closed', () => {
+		mockContext.rsvpWindow = 'closed';
+		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+		const { callbacks, state } = loadStore();
+
+		expect( callbacks.openWhenRsvpsOpen() ).toBeUndefined();
+		jest.runAllTimers();
+
+		expect( state.isUnavailable ).toBe( true );
 	} );
 } );

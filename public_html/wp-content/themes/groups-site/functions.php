@@ -701,7 +701,8 @@ function add_local_navigation_menus( $menus ) {
 	$items[] = is_user_logged_in()
 		? array(
 			'label' => __( 'Log out', 'wordcamporg' ),
-			'url'   => wp_logout_url( $current_url ),
+			// The attended-events page needs a login, so logging out there would land on the login form.
+			'url'   => wp_logout_url( is_attended_events() ? home_url( '/' ) : $current_url ),
 		)
 		: array(
 			'label' => __( 'Log in', 'wordcamporg' ),

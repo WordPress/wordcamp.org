@@ -181,6 +181,7 @@ $wporg_wrapper_attributes = get_block_wrapper_attributes( $wporg_wrapper_args );
  */
 $wporg_date_format = ( get_date_format() ?: 'M j, Y' ) . ' \· ' . ( get_time_format() ?: 'g:i A' ) . ' T';
 $wporg_heading_tag = $wporg_is_history ? 'h1' : 'h2';
+$wporg_title_tag   = $wporg_is_history ? 'h2' : 'h3';
 ?>
 <section <?php echo $wporg_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 	<?php foreach ( $wporg_sections as $wporg_section ) : ?>
@@ -239,11 +240,11 @@ $wporg_heading_tag = $wporg_is_history ? 'h1' : 'h2';
 							<?php endif; ?>
 						</p>
 					<?php endif; ?>
-					<h3 class="wporg-my-events__title">
+					<<?php echo tag_escape( $wporg_title_tag ); ?> class="wporg-my-events__title">
 						<a href="<?php echo esc_url( get_entry_url( $wporg_entry['event_id'], $wporg_entry['recurrence_id'] ) ); ?>">
 							<?php echo esc_html( get_the_title( $wporg_event_post->ID ) ); ?>
 						</a>
-					</h3>
+					</<?php echo tag_escape( $wporg_title_tag ); ?>>
 					<?php if ( 'waiting_list' === ( $wporg_entry['status'] ?? '' ) ) : ?>
 						<p class="wporg-my-events__status"><?php esc_html_e( 'Waiting list', 'wordcamporg' ); ?></p>
 					<?php endif; ?>

@@ -54,7 +54,7 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Organizer tools | Organizer-only actions on a page: a small uppercase label above a wrapping row of 20px icon + Inter 14px `charcoal-3` text buttons, `blueberry-1` with underline on hover. Not full buttons, so they don't compete with visitor actions such as RSVP |
 | Group home hero | Split layout on the plain page background: group details on the left; on the right, the 16:9 featured image in a white card with a share row, set on an 8px-radius color mat. The mat is a block background color (`pomegranate-3` by default), so it can be retinted without CSS |
 | Event hero | The same split on a `light-grey-2` band with a `light-grey-1` bottom border: title, host row, and “Part of {group}” on the left; the bare 16:9 image on the right |
-| Inner-page header | News posts, the events archive, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band |
+| Inner-page header | News posts, the events archive, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members and Events I attended are the exception: their block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
 | Search button | An icon-only search button takes the field's `light-grey-2` fill. Only a labelled “Search” button is primary blueberry |
 | Footer callout | A ruled list of links, not a row of buttons |

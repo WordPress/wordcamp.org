@@ -20,6 +20,7 @@ const PATH      = 'attended-events';
 function bootstrap(): void {
 	add_action( 'init', __NAMESPACE__ . '\register_rewrite_rule' );
 	add_filter( 'query_vars', __NAMESPACE__ . '\add_query_var' );
+	add_filter( 'request', __NAMESPACE__ . '\filter_request' );
 	add_action( 'template_redirect', __NAMESPACE__ . '\prepare_request' );
 	add_filter( 'redirect_canonical', __NAMESPACE__ . '\keep_url' );
 	add_filter( 'document_title_parts', __NAMESPACE__ . '\filter_title' );
@@ -32,7 +33,7 @@ function bootstrap(): void {
  * no manual flush on each group's site.
  */
 function register_rewrite_rule(): void {
-	$pattern = '^' . PATH . '/?$';
+	$pattern = get_rewrite_pattern();
 	$query   = 'index.php?' . QUERY_VAR . '=1';
 
 	add_rewrite_rule( $pattern, $query, 'top' );
@@ -55,9 +56,33 @@ function add_query_var( array $query_vars ): array {
 	return $query_vars;
 }
 
+/**
+ * Drops the query var unless the request came through the route.
+ *
+ * It has to be public for the rewrite rule to set it, but
+ * `?wporg_attended_events=1` on another page shouldn't make it act like this one.
+ *
+ * @param array<string, mixed> $query_vars Parsed query variables.
+ * @return array<string, mixed>
+ */
+function filter_request( array $query_vars ): array {
+	global $wp;
+
+	if ( isset( $query_vars[ QUERY_VAR ] ) && get_rewrite_pattern() !== ( $wp->matched_rule ?? null ) ) {
+		unset( $query_vars[ QUERY_VAR ] );
+	}
+
+	return $query_vars;
+}
+
 /** Whether this request is for the attended-events page. */
 function is_attended_events_request(): bool {
-	return '' !== (string) get_query_var( QUERY_VAR );
+	return ! empty( get_query_var( QUERY_VAR ) );
+}
+
+/** The rewrite pattern the page is routed by. */
+function get_rewrite_pattern(): string {
+	return '^' . PATH . '/?$';
 }
 
 /** The page's URL on the current group's site. */
@@ -97,8 +122,10 @@ function keep_url( $redirect_url ) {
  */
 function filter_title( array $parts ): array {
 	if ( is_attended_events_request() ) {
-		$parts['tagline'] = $parts['title'] ?? '';
-		$parts['title']   = __( 'Events I attended', 'wordcamporg' );
+		$parts = array(
+			'title' => __( 'Events I attended', 'wordcamporg' ),
+			'site'  => get_bloginfo( 'name', 'display' ),
+		);
 	}
 
 	return $parts;

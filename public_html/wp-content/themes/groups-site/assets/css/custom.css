@@ -837,6 +837,46 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: pretty;
 }
 
+/* "Subscribe to calendar", on the events archive and the group home: a quiet
+   link-styled disclosure, so it doesn't compete with the event grid. Open, it
+   holds the webcal link and the feed address to copy. */
+
+.groups-site-calendar-subscribe {
+	max-width: 56ch;
+}
+
+.groups-site-calendar-subscribe summary {
+	width: fit-content;
+	color: var(--wp--preset--color--blueberry-1);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.groups-site-calendar-subscribe summary:hover {
+	color: var(--wp--preset--color--deep-blueberry);
+	text-decoration: underline;
+}
+
+.groups-site-calendar-subscribe > * + * {
+	margin-block-start: var(--wp--preset--spacing--10);
+}
+
+.groups-site-calendar-subscribe label {
+	display: block;
+}
+
+.groups-site-calendar-subscribe__url {
+	box-sizing: border-box;
+	width: 100%;
+	margin-block-start: 4px;
+	padding: 8px 12px;
+	border: 1px solid var(--wp--preset--color--light-grey-1);
+	border-radius: 2px;
+	background: var(--wp--preset--color--light-grey-2);
+	color: var(--wp--preset--color--charcoal-1);
+	font: inherit;
+}
+
 .groups-site-events-empty {
 	max-width: 52ch;
 	padding: var(--wp--preset--spacing--40) 0 var(--wp--preset--spacing--30);

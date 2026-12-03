@@ -742,6 +742,20 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 		);
 	}
 
+	// Routed without a post, so it would otherwise read as the front page.
+	if ( is_attended_events() ) {
+		return array(
+			array(
+				'url'   => home_url( '/' ),
+				'title' => get_bloginfo( 'name', 'display' ),
+			),
+			array(
+				'url'   => false,
+				'title' => __( 'Events I attended', 'wordcamporg' ),
+			),
+		);
+	}
+
 	if ( is_front_page() ) {
 		return array(
 			array(
@@ -833,6 +847,33 @@ function directory_template_hierarchy( $templates ) {
 add_filter( 'frontpage_template_hierarchy', __NAMESPACE__ . '\directory_template_hierarchy' );
 add_filter( 'home_template_hierarchy', __NAMESPACE__ . '\directory_template_hierarchy' );
 add_filter( 'index_template_hierarchy', __NAMESPACE__ . '\directory_template_hierarchy' );
+
+/**
+ * Whether this request is for a member's full attended-events list, at `/attended-events/`.
+ */
+function is_attended_events(): bool {
+	return function_exists( '\WordCamp\Groups\Frontend\Attended_Events\is_attended_events_request' )
+		&& \WordCamp\Groups\Frontend\Attended_Events\is_attended_events_request();
+}
+
+/**
+ * Render the attended-events list (routed by `wporg-groups-frontend`) with its own template.
+ *
+ * The route carries no post, so WordPress treats it as the front page.
+ *
+ * @param string[] $templates
+ * @return string[]
+ */
+function attended_events_template_hierarchy( $templates ) {
+	if ( is_attended_events() ) {
+		array_unshift( $templates, 'attended-events' );
+	}
+
+	return $templates;
+}
+add_filter( 'frontpage_template_hierarchy', __NAMESPACE__ . '\attended_events_template_hierarchy' );
+add_filter( 'home_template_hierarchy', __NAMESPACE__ . '\attended_events_template_hierarchy' );
+add_filter( 'index_template_hierarchy', __NAMESPACE__ . '\attended_events_template_hierarchy' );
 
 
 /**

@@ -24,6 +24,7 @@
  * @package WordCamp\Groups\Frontend
  */
 
+use function WordCamp\Groups\Frontend\Attended_Events\get_url as get_attended_events_url;
 use function WordCamp\Groups\Frontend\Event_Date_Format\get_date_format;
 use function WordCamp\Groups\Frontend\Event_Date_Format\get_time_format;
 use function WordCamp\Groups\Frontend\My_Events\get_entry_url;
@@ -31,39 +32,53 @@ use function WordCamp\Groups\Frontend\My_Events\get_timezone as get_event_timezo
 use function WordCamp\Groups\Frontend\My_Events\get_past_events;
 use function WordCamp\Groups\Frontend\My_Events\get_upcoming_events;
 
-if ( ! is_user_logged_in() || ! is_user_member_of_blog() ) {
-	return;
-}
-
-$wporg_member_id = get_current_user_id();
-
 /*
  * `variant` lets the group home show the two lists in different places
  * (#2406): "My upcoming events" at the top, "Events I attended" below the
  * group's own upcoming events. The past variant still loads the upcoming list,
  * to know whether it has to carry the header link's anchor.
+ *
+ * `history` is the full attended list on its own page (#2489), so it is the
+ * page's h1. It skips the membership check: someone who has left the group
+ * can still look back at what they went to.
  */
 $wporg_variant = $attributes['variant'] ?? 'combined';
-if ( ! in_array( $wporg_variant, array( 'combined', 'upcoming', 'past' ), true ) ) {
+if ( ! in_array( $wporg_variant, array( 'combined', 'upcoming', 'past', 'history' ), true ) ) {
 	$wporg_variant = 'combined';
 }
 
-$wporg_shows_upcoming = 'past' !== $wporg_variant;
+$wporg_is_history = 'history' === $wporg_variant;
+
+if ( ! is_user_logged_in() || ( ! $wporg_is_history && ! is_user_member_of_blog() ) ) {
+	return;
+}
+
+$wporg_member_id      = get_current_user_id();
+$wporg_shows_upcoming = in_array( $wporg_variant, array( 'combined', 'upcoming' ), true );
 $wporg_shows_past     = 'upcoming' !== $wporg_variant;
 
-$wporg_upcoming = get_upcoming_events( $wporg_member_id );
+$wporg_upcoming = $wporg_is_history ? array() : get_upcoming_events( $wporg_member_id );
 $wporg_past     = $wporg_shows_past ? get_past_events( $wporg_member_id ) : array();
 
-if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
+if ( ! $wporg_is_history && empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
 	return;
+}
+
+/*
+ * Two past dates on the front page, so a long history doesn't push the rest
+ * of it down; the full list is a link away. Cut before the posts query so a
+ * long history adds no posts to load here.
+ */
+$wporg_has_more_past = false;
+if ( ! $wporg_is_history ) {
+	$wporg_has_more_past = count( $wporg_past ) > 2;
+	$wporg_past          = array_slice( $wporg_past, 0, 2 );
 }
 
 /*
  * Uncapped on purpose, for the upcoming list: the block exists so a member
  * can confirm their event is listed (#1810), and truncating could hide the one
- * they came to check. The past list shows its most recent dates and folds the
- * rest behind a disclosure, so the whole history is there without filling the
- * front page (#2489).
+ * they came to check. The past list is cut above.
  *
  * One query for the posts behind both lists, rather than one per card: a
  * recurring series is several dates on the same post (#2056), and a member who
@@ -78,14 +93,15 @@ $wporg_event_ids = array_values(
 	)
 );
 
-$wporg_event_posts = get_posts(
+// An empty `post__in` would match every event.
+$wporg_event_posts = $wporg_event_ids ? get_posts(
 	array(
 		'post_type'      => 'gatherpress_event',
 		'post_status'    => 'publish',
 		'post__in'       => $wporg_event_ids,
 		'posts_per_page' => count( $wporg_event_ids ),
 	)
-);
+) : array();
 
 $wporg_events_by_id = array();
 foreach ( $wporg_event_posts as $wporg_event_post ) {
@@ -122,11 +138,12 @@ if ( $wporg_shows_upcoming && $wporg_upcoming ) {
 	);
 }
 
-if ( $wporg_past ) {
+// The history page keeps its heading with nothing under it, and says so.
+if ( $wporg_past || $wporg_is_history ) {
 	$wporg_sections[] = array(
-		'heading' => __( 'Events I attended', 'wordcamporg' ),
-		'entries' => $wporg_past,
-		'visible' => 2,
+		'heading'  => __( 'Events I attended', 'wordcamporg' ),
+		'entries'  => $wporg_past,
+		'more_url' => $wporg_has_more_past ? get_attended_events_url() : '',
 	);
 }
 
@@ -146,7 +163,7 @@ if ( empty( $wporg_sections ) ) {
  */
 $wporg_wrapper_args = array( 'class' => 'wporg-my-events' );
 
-if ( $wporg_shows_upcoming || ! $wporg_upcoming ) {
+if ( ! $wporg_is_history && ( $wporg_shows_upcoming || ! $wporg_upcoming ) ) {
 	$wporg_wrapper_args['id'] = 'my-events';
 }
 
@@ -163,89 +180,80 @@ $wporg_wrapper_attributes = get_block_wrapper_attributes( $wporg_wrapper_args );
  * necessarily theirs, so the list has to say which.
  */
 $wporg_date_format = ( get_date_format() ?: 'M j, Y' ) . ' \· ' . ( get_time_format() ?: 'g:i A' ) . ' T';
-
-$wporg_render_entry = static function ( array $wporg_entry ) use ( $wporg_events_by_id, $wporg_date_format ): void {
-	$wporg_event_post = $wporg_events_by_id[ $wporg_entry['event_id'] ];
-	$wporg_start      = $wporg_entry['start'];
-	$wporg_date_label = '';
-	$wporg_date_attr  = '';
-
-	if ( $wporg_start ) {
-		try {
-			/*
-			 * The event's own zone, not PHP's default and not the reader's:
-			 * the stored value is wall-clock time there, so reading it in any
-			 * other zone would move the event. Normalized on the way in
-			 * because the column can hold a spelling `DateTimeZone` rejects
-			 * -- see `My_Events\get_timezone()`.
-			 */
-			$wporg_timezone = get_event_timezone( (string) ( $wporg_entry['timezone'] ?? '' ) );
-			$wporg_datetime = new \DateTimeImmutable( $wporg_start, $wporg_timezone );
-
-			$wporg_date_label = wp_date(
-				$wporg_date_format,
-				$wporg_datetime->getTimestamp(),
-				$wporg_timezone
-			);
-
-			/*
-			 * Local time with no offset. The stored value is already in the
-			 * event's own timezone, and PHP's default timezone — which `c`
-			 * would stamp on it — is not necessarily that one.
-			 */
-			$wporg_date_attr = $wporg_datetime->format( 'Y-m-d\TH:i' );
-		} catch ( \Exception $e ) {
-			$wporg_date_label = $wporg_start;
-		}
-	}
-	?>
-	<div class="wporg-my-events__card">
-		<?php if ( $wporg_date_label ) : ?>
-			<p class="wporg-my-events__date">
-				<?php if ( $wporg_date_attr ) : ?>
-					<time datetime="<?php echo esc_attr( $wporg_date_attr ); ?>"><?php echo esc_html( $wporg_date_label ); ?></time>
-				<?php else : ?>
-					<?php echo esc_html( $wporg_date_label ); ?>
-				<?php endif; ?>
-			</p>
-		<?php endif; ?>
-		<h3 class="wporg-my-events__title">
-			<a href="<?php echo esc_url( get_entry_url( $wporg_entry['event_id'], $wporg_entry['recurrence_id'] ) ); ?>">
-				<?php echo esc_html( get_the_title( $wporg_event_post->ID ) ); ?>
-			</a>
-		</h3>
-		<?php if ( 'waiting_list' === ( $wporg_entry['status'] ?? '' ) ) : ?>
-			<p class="wporg-my-events__status"><?php esc_html_e( 'Waiting list', 'wordcamporg' ); ?></p>
-		<?php endif; ?>
-	</div>
-	<?php
-};
+$wporg_heading_tag = $wporg_is_history ? 'h1' : 'h2';
 ?>
 <section <?php echo $wporg_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
-	<?php
-	foreach ( $wporg_sections as $wporg_section ) :
-		$wporg_count   = count( $wporg_section['entries'] );
-		$wporg_visible = array_slice( $wporg_section['entries'], 0, $wporg_section['visible'] ?? null );
-		$wporg_hidden  = array_slice( $wporg_section['entries'], count( $wporg_visible ) );
-		?>
-		<h2 class="wporg-section-heading wporg-my-events__heading">
+	<?php foreach ( $wporg_sections as $wporg_section ) : ?>
+		<<?php echo tag_escape( $wporg_heading_tag ); ?> class="wporg-section-heading wporg-my-events__heading">
 			<?php echo esc_html( $wporg_section['heading'] ); ?>
-		</h2>
+		</<?php echo tag_escape( $wporg_heading_tag ); ?>>
+		<?php if ( ! $wporg_section['entries'] ) : ?>
+			<p><?php esc_html_e( "You haven't attended any events with this group yet.", 'wordcamporg' ); ?></p>
+		<?php endif; ?>
 		<div class="wporg-my-events__list">
-			<?php array_map( $wporg_render_entry, $wporg_visible ); ?>
-		</div>
-		<?php if ( $wporg_hidden ) : ?>
-			<details class="wporg-my-events__more">
-				<summary class="wporg-my-events__toggle">
-					<?php
-					/* translators: %s: number of events. */
-					echo esc_html( sprintf( _n( 'Show all %s event', 'Show all %s events', $wporg_count, 'wordcamporg' ), number_format_i18n( $wporg_count ) ) );
-					?>
-				</summary>
-				<div class="wporg-my-events__list">
-					<?php array_map( $wporg_render_entry, $wporg_hidden ); ?>
+			<?php
+			foreach ( $wporg_section['entries'] as $wporg_entry ) :
+				$wporg_event_post = $wporg_events_by_id[ $wporg_entry['event_id'] ];
+				$wporg_start      = $wporg_entry['start'];
+				$wporg_date_label = '';
+				$wporg_date_attr  = '';
+
+				if ( $wporg_start ) {
+					try {
+						/*
+						 * The event's own zone, not PHP's default and not the
+						 * reader's: the stored value is wall-clock time there,
+						 * so reading it in any other zone would move the event.
+						 * Normalized on the way in because the column can hold
+						 * a spelling `DateTimeZone` rejects -- see
+						 * `My_Events\get_timezone()`.
+						 */
+						$wporg_timezone = get_event_timezone( (string) ( $wporg_entry['timezone'] ?? '' ) );
+						$wporg_datetime = new \DateTimeImmutable( $wporg_start, $wporg_timezone );
+
+						$wporg_date_label = wp_date(
+							$wporg_date_format,
+							$wporg_datetime->getTimestamp(),
+							$wporg_timezone
+						);
+
+						/*
+						 * Local time with no offset. The stored value is
+						 * already in the event's own timezone, and PHP's
+						 * default timezone — which `c` would stamp on it —
+						 * is not necessarily that one.
+						 */
+						$wporg_date_attr = $wporg_datetime->format( 'Y-m-d\TH:i' );
+					} catch ( \Exception $e ) {
+						$wporg_date_label = $wporg_start;
+					}
+				}
+				?>
+				<div class="wporg-my-events__card">
+					<?php if ( $wporg_date_label ) : ?>
+						<p class="wporg-my-events__date">
+							<?php if ( $wporg_date_attr ) : ?>
+								<time datetime="<?php echo esc_attr( $wporg_date_attr ); ?>"><?php echo esc_html( $wporg_date_label ); ?></time>
+							<?php else : ?>
+								<?php echo esc_html( $wporg_date_label ); ?>
+							<?php endif; ?>
+						</p>
+					<?php endif; ?>
+					<h3 class="wporg-my-events__title">
+						<a href="<?php echo esc_url( get_entry_url( $wporg_entry['event_id'], $wporg_entry['recurrence_id'] ) ); ?>">
+							<?php echo esc_html( get_the_title( $wporg_event_post->ID ) ); ?>
+						</a>
+					</h3>
+					<?php if ( 'waiting_list' === ( $wporg_entry['status'] ?? '' ) ) : ?>
+						<p class="wporg-my-events__status"><?php esc_html_e( 'Waiting list', 'wordcamporg' ); ?></p>
+					<?php endif; ?>
 				</div>
-			</details>
+			<?php endforeach; ?>
+		</div>
+		<?php if ( ! empty( $wporg_section['more_url'] ) ) : ?>
+			<p class="wporg-my-events__more has-small-font-size">
+				<a href="<?php echo esc_url( $wporg_section['more_url'] ); ?>"><?php esc_html_e( 'View all events I attended', 'wordcamporg' ); ?> &rarr;</a>
+			</p>
 		<?php endif; ?>
 	<?php endforeach; ?>
 </section>

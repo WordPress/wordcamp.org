@@ -10,7 +10,7 @@
 	"attributes": {
 		"variant": {
 			"type": "string",
-			"enum": [ "combined", "upcoming", "past" ],
+			"enum": [ "combined", "upcoming", "past", "history" ],
 			"default": "combined"
 		}
 	},

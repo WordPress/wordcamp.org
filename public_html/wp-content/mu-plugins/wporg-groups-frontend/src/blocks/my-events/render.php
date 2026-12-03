@@ -61,7 +61,9 @@ if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
 /*
  * Uncapped on purpose, for the upcoming list: the block exists so a member
  * can confirm their event is listed (#1810), and truncating could hide the one
- * they came to check. The past list caps itself — see `PAST_EVENTS_LIMIT`.
+ * they came to check. The past list shows its most recent dates and folds the
+ * rest behind a disclosure, so the whole history is there without filling the
+ * front page (#2489).
  *
  * One query for the posts behind both lists, rather than one per card: a
  * recurring series is several dates on the same post (#2056), and a member who
@@ -124,6 +126,7 @@ if ( $wporg_past ) {
 	$wporg_sections[] = array(
 		'heading' => __( 'Events I attended', 'wordcamporg' ),
 		'entries' => $wporg_past,
+		'visible' => 2,
 	);
 }
 
@@ -160,71 +163,89 @@ $wporg_wrapper_attributes = get_block_wrapper_attributes( $wporg_wrapper_args );
  * necessarily theirs, so the list has to say which.
  */
 $wporg_date_format = ( get_date_format() ?: 'M j, Y' ) . ' \· ' . ( get_time_format() ?: 'g:i A' ) . ' T';
+
+$wporg_render_entry = static function ( array $wporg_entry ) use ( $wporg_events_by_id, $wporg_date_format ): void {
+	$wporg_event_post = $wporg_events_by_id[ $wporg_entry['event_id'] ];
+	$wporg_start      = $wporg_entry['start'];
+	$wporg_date_label = '';
+	$wporg_date_attr  = '';
+
+	if ( $wporg_start ) {
+		try {
+			/*
+			 * The event's own zone, not PHP's default and not the reader's:
+			 * the stored value is wall-clock time there, so reading it in any
+			 * other zone would move the event. Normalized on the way in
+			 * because the column can hold a spelling `DateTimeZone` rejects
+			 * -- see `My_Events\get_timezone()`.
+			 */
+			$wporg_timezone = get_event_timezone( (string) ( $wporg_entry['timezone'] ?? '' ) );
+			$wporg_datetime = new \DateTimeImmutable( $wporg_start, $wporg_timezone );
+
+			$wporg_date_label = wp_date(
+				$wporg_date_format,
+				$wporg_datetime->getTimestamp(),
+				$wporg_timezone
+			);
+
+			/*
+			 * Local time with no offset. The stored value is already in the
+			 * event's own timezone, and PHP's default timezone — which `c`
+			 * would stamp on it — is not necessarily that one.
+			 */
+			$wporg_date_attr = $wporg_datetime->format( 'Y-m-d\TH:i' );
+		} catch ( \Exception $e ) {
+			$wporg_date_label = $wporg_start;
+		}
+	}
+	?>
+	<div class="wporg-my-events__card">
+		<?php if ( $wporg_date_label ) : ?>
+			<p class="wporg-my-events__date">
+				<?php if ( $wporg_date_attr ) : ?>
+					<time datetime="<?php echo esc_attr( $wporg_date_attr ); ?>"><?php echo esc_html( $wporg_date_label ); ?></time>
+				<?php else : ?>
+					<?php echo esc_html( $wporg_date_label ); ?>
+				<?php endif; ?>
+			</p>
+		<?php endif; ?>
+		<h3 class="wporg-my-events__title">
+			<a href="<?php echo esc_url( get_entry_url( $wporg_entry['event_id'], $wporg_entry['recurrence_id'] ) ); ?>">
+				<?php echo esc_html( get_the_title( $wporg_event_post->ID ) ); ?>
+			</a>
+		</h3>
+		<?php if ( 'waiting_list' === ( $wporg_entry['status'] ?? '' ) ) : ?>
+			<p class="wporg-my-events__status"><?php esc_html_e( 'Waiting list', 'wordcamporg' ); ?></p>
+		<?php endif; ?>
+	</div>
+	<?php
+};
 ?>
 <section <?php echo $wporg_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
-	<?php foreach ( $wporg_sections as $wporg_section ) : ?>
+	<?php
+	foreach ( $wporg_sections as $wporg_section ) :
+		$wporg_count   = count( $wporg_section['entries'] );
+		$wporg_visible = array_slice( $wporg_section['entries'], 0, $wporg_section['visible'] ?? null );
+		$wporg_hidden  = array_slice( $wporg_section['entries'], count( $wporg_visible ) );
+		?>
 		<h2 class="wporg-section-heading wporg-my-events__heading">
 			<?php echo esc_html( $wporg_section['heading'] ); ?>
 		</h2>
 		<div class="wporg-my-events__list">
-			<?php
-			foreach ( $wporg_section['entries'] as $wporg_entry ) :
-				$wporg_event_post = $wporg_events_by_id[ $wporg_entry['event_id'] ];
-				$wporg_start      = $wporg_entry['start'];
-				$wporg_date_label = '';
-				$wporg_date_attr  = '';
-
-				if ( $wporg_start ) {
-					try {
-						/*
-						 * The event's own zone, not PHP's default and not the
-						 * reader's: the stored value is wall-clock time there,
-						 * so reading it in any other zone would move the event.
-						 * Normalized on the way in because the column can hold
-						 * a spelling `DateTimeZone` rejects -- see
-						 * `My_Events\get_timezone()`.
-						 */
-						$wporg_timezone = get_event_timezone( (string) ( $wporg_entry['timezone'] ?? '' ) );
-						$wporg_datetime = new \DateTimeImmutable( $wporg_start, $wporg_timezone );
-
-						$wporg_date_label = wp_date(
-							$wporg_date_format,
-							$wporg_datetime->getTimestamp(),
-							$wporg_timezone
-						);
-
-						/*
-						 * Local time with no offset. The stored value is
-						 * already in the event's own timezone, and PHP's
-						 * default timezone — which `c` would stamp on it —
-						 * is not necessarily that one.
-						 */
-						$wporg_date_attr = $wporg_datetime->format( 'Y-m-d\TH:i' );
-					} catch ( \Exception $e ) {
-						$wporg_date_label = $wporg_start;
-					}
-				}
-				?>
-				<div class="wporg-my-events__card">
-					<?php if ( $wporg_date_label ) : ?>
-						<p class="wporg-my-events__date">
-							<?php if ( $wporg_date_attr ) : ?>
-								<time datetime="<?php echo esc_attr( $wporg_date_attr ); ?>"><?php echo esc_html( $wporg_date_label ); ?></time>
-							<?php else : ?>
-								<?php echo esc_html( $wporg_date_label ); ?>
-							<?php endif; ?>
-						</p>
-					<?php endif; ?>
-					<h3 class="wporg-my-events__title">
-						<a href="<?php echo esc_url( get_entry_url( $wporg_entry['event_id'], $wporg_entry['recurrence_id'] ) ); ?>">
-							<?php echo esc_html( get_the_title( $wporg_event_post->ID ) ); ?>
-						</a>
-					</h3>
-					<?php if ( 'waiting_list' === ( $wporg_entry['status'] ?? '' ) ) : ?>
-						<p class="wporg-my-events__status"><?php esc_html_e( 'Waiting list', 'wordcamporg' ); ?></p>
-					<?php endif; ?>
-				</div>
-			<?php endforeach; ?>
+			<?php array_map( $wporg_render_entry, $wporg_visible ); ?>
 		</div>
+		<?php if ( $wporg_hidden ) : ?>
+			<details class="wporg-my-events__more">
+				<summary class="wporg-my-events__toggle">
+					<?php
+					/* translators: %s: number of events. */
+					echo esc_html( sprintf( _n( 'Show all %s event', 'Show all %s events', $wporg_count, 'wordcamporg' ), number_format_i18n( $wporg_count ) ) );
+					?>
+				</summary>
+				<div class="wporg-my-events__list">
+					<?php array_map( $wporg_render_entry, $wporg_hidden ); ?>
+				</div>
+			</details>
+		<?php endif; ?>
 	<?php endforeach; ?>
 </section>

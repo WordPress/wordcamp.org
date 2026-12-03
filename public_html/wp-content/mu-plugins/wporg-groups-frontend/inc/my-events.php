@@ -15,17 +15,6 @@ defined( 'WPINC' ) || die();
 use WordCamp\Groups\Frontend\Check_In;
 
 /**
- * How many past dates the block lists.
- *
- * The upcoming list is uncapped on purpose (#1810) — a member goes to it to
- * confirm something specific is there. Past attendance is browsing rather
- * than checking, and for a member with nothing booked it's the first thing on
- * the group's front page, ahead of About and the upcoming events. Two keeps
- * those in view.
- */
-const PAST_EVENTS_LIMIT = 2;
-
-/**
  * Upcoming dates for a member, soonest first.
  *
  * "Mine" means either of two things, and an organizer is usually both:
@@ -88,15 +77,14 @@ function get_upcoming_events( int $user_id ): array {
  * `get_past_occurrences()`): a date that did not happen was not attended.
  *
  * @param int $user_id Member to resolve dates for.
- * @param int $limit   Most recent dates to return.
  *
  * @return array<int, array{event_id: int, recurrence_id: string, start: string, timezone: string}>
  *         Past dates ordered by start time descending. `start` is local to
  *         the event, matching what GatherPress stores, and `timezone` is the
  *         zone it is local to.
  */
-function get_past_events( int $user_id, int $limit = PAST_EVENTS_LIMIT ): array {
-	if ( ! $user_id || $limit < 1 ) {
+function get_past_events( int $user_id ): array {
+	if ( ! $user_id ) {
 		return array();
 	}
 
@@ -108,7 +96,7 @@ function get_past_events( int $user_id, int $limit = PAST_EVENTS_LIMIT ): array 
 		return array();
 	}
 
-	return filter_to_past( $candidates, $limit );
+	return filter_to_past( $candidates );
 }
 
 /**
@@ -151,12 +139,11 @@ function filter_to_attended( array $candidates ): array {
  * authored series.
  *
  * @param array<int, array{event_id: int, recurrence_id: string}> $candidates Candidate dates.
- * @param int                                                     $limit      Most recent dates to return.
  *
  * @return array<int, array{event_id: int, recurrence_id: string, start: string, timezone: string}>
  *         Past dates ordered by start time descending.
  */
-function filter_to_past( array $candidates, int $limit ): array {
+function filter_to_past( array $candidates ): array {
 	$unique = array();
 	foreach ( $candidates as $candidate ) {
 		$unique[ $candidate['event_id'] . '|' . $candidate['recurrence_id'] ] = $candidate;
@@ -220,7 +207,7 @@ function filter_to_past( array $candidates, int $limit ): array {
 
 			return $entry;
 		},
-		array_slice( $entries, 0, $limit )
+		$entries
 	);
 }
 

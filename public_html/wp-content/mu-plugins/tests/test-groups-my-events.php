@@ -11,8 +11,6 @@ use WP_UnitTestCase;
 use function WordCamp\Groups\Frontend\My_Events\get_past_events;
 use function WordCamp\Groups\Frontend\My_Events\get_upcoming_events;
 
-use const WordCamp\Groups\Frontend\My_Events\PAST_EVENTS_LIMIT;
-
 defined( 'WPINC' ) || die();
 
 require_once dirname( __DIR__ ) . '/wporg-groups-frontend/inc/my-events.php';
@@ -677,7 +675,7 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Most recent first, the opposite of the upcoming list.
+	 * Most recent first, the opposite of the upcoming list, and uncapped (#2489).
 	 */
 	public function test_past_events_are_ordered_most_recent_first() {
 		$organiser = self::factory()->user->create();
@@ -693,49 +691,9 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array( $newer, $middle, $older ),
-			$this->event_ids( get_past_events( $member, 3 ) ),
+			$this->event_ids( get_past_events( $member ) ),
 			'The most recently attended event should come first.'
 		);
-	}
-
-	/**
-	 * The list stops at its cap, keeping the most recent dates.
-	 */
-	public function test_past_events_are_capped() {
-		$organiser = self::factory()->user->create();
-		$member    = self::factory()->user->create();
-
-		$expected = array();
-		for ( $days = 1; $days <= PAST_EVENTS_LIMIT + 2; $days++ ) {
-			$event_id = $this->make_event( $organiser, sprintf( '-%d days', $days ) );
-			$this->rsvp( $member, $event_id );
-
-			if ( $days <= PAST_EVENTS_LIMIT ) {
-				$expected[] = $event_id;
-			}
-		}
-
-		$this->assertSame(
-			$expected,
-			$this->event_ids( get_past_events( $member ) ),
-			'The cap should drop the oldest dates, not the newest.'
-		);
-	}
-
-	/**
-	 * A smaller cap is honored, and an impossible one returns nothing rather
-	 * than falling through to the default.
-	 */
-	public function test_past_events_honors_an_explicit_limit() {
-		$organiser = self::factory()->user->create();
-		$member    = self::factory()->user->create();
-
-		$newer = $this->make_event( $organiser, '-1 day' );
-		$this->rsvp( $member, $newer );
-		$this->rsvp( $member, $this->make_event( $organiser, '-3 days' ) );
-
-		$this->assertSame( array( $newer ), $this->event_ids( get_past_events( $member, 1 ) ) );
-		$this->assertSame( array(), get_past_events( $member, 0 ) );
 	}
 
 	/**

@@ -151,3 +151,29 @@
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
+
+/* The rest of the attended list, folded away (#2489). Same toggle as
+   `.wporg-event-attendees__toggle`. */
+.wporg-my-events__more {
+	margin-top: var(--wp--preset--spacing--20);
+}
+
+.wporg-my-events__toggle {
+	width: fit-content;
+	cursor: pointer;
+	color: var(--wp--preset--color--blueberry-1);
+	font-weight: 600;
+}
+
+.wporg-my-events__toggle:hover {
+	color: var(--wp--preset--color--deep-blueberry);
+}
+
+.wporg-my-events__toggle:focus-visible {
+	outline: 2px solid var(--wp--preset--color--blueberry-1);
+	outline-offset: 2px;
+}
+
+.wporg-my-events__more[open] .wporg-my-events__toggle {
+	margin-bottom: var(--wp--preset--spacing--20);
+}

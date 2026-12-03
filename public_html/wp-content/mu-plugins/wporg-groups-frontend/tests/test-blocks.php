@@ -926,6 +926,50 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
+	 * The attended list shows the two most recent dates and keeps the rest
+	 * behind a "Show all" disclosure, rather than dropping them (#2489).
+	 */
+	public function test_my_events_block_folds_older_attended_events() {
+		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$author_id = self::factory()->user->create();
+
+		foreach ( array( 'Newest', 'Middle', 'Oldest' ) as $index => $title ) {
+			$event_id = self::factory()->post->create(
+				array(
+					'post_type'   => 'gatherpress_event',
+					'post_status' => 'publish',
+					'post_title'  => "$title meetup",
+					'post_author' => $author_id,
+				)
+			);
+
+			$days_ago = 7 * ( $index + 1 );
+			( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+				array(
+					'post_id'        => $event_id,
+					'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( "-$days_ago days" ) ),
+					'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( "-$days_ago days +2 hours" ) ),
+					'timezone'       => 'UTC',
+				)
+			);
+
+			( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $member_id, 'attending' );
+		}
+
+		wp_set_current_user( $member_id );
+
+		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
+		$folded = strstr( $output, '<details' );
+
+		$this->assertNotFalse( $folded, 'Older events should sit behind a disclosure.' );
+		$this->assertStringContainsString( 'Show all 3 events', $folded );
+		$this->assertStringContainsString( 'Oldest meetup', $folded );
+		$this->assertStringNotContainsString( 'Middle meetup', $folded );
+		$this->assertStringContainsString( 'Newest meetup', $output );
+		$this->assertStringContainsString( 'Middle meetup', $output );
+	}
+
+	/**
 	 * A long-standing member's upcoming event is still listed (#2056).
 	 *
 	 * The candidate query was capped at 100 comments, and `get_comments()`

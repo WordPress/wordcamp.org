@@ -40,8 +40,25 @@ endif;
 
 $role_labels = Members_Controller::ROLE_LABELS;
 
-// Organizers first, then everyone else, capped like the REST endpoint (Members_Controller::MAX_PER_PAGE).
-list( $users, $total_count ) = Members_Controller::query_members( Members_Controller::MAX_PER_PAGE );
+/*
+ * Organizers first, then everyone else, a page at a time. A query arg rather
+ * than /members/2/, which WordPress redirects back to the page.
+ */
+$page_size    = Members_Controller::PAGE_SIZE;
+$current_page = max( 1, absint( $_GET['members-page'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only paging.
+
+list( $users, $total_count ) = Members_Controller::query_members( $page_size, $current_page );
+
+$pagination = paginate_links(
+	array(
+		'base'      => add_query_arg( 'members-page', '%#%' ),
+		'format'    => '',
+		'current'   => $current_page,
+		'total'     => ceil( $total_count / $page_size ),
+		'prev_text' => __( 'Previous', 'wordcamporg' ),
+		'next_text' => __( 'Next', 'wordcamporg' ),
+	)
+);
 
 // Prime the usermeta cache for all of them in one query instead of one
 // `get_the_author_meta( 'description', ... )` call per user below.
@@ -186,4 +203,10 @@ $wrapper_attributes = get_block_wrapper_attributes(
 			</a>
 		<?php endforeach; ?>
 	</div>
+
+	<?php if ( $pagination ) : ?>
+		<nav class="wporg-group-members__pagination" aria-label="<?php esc_attr_e( 'Members pages', 'wordcamporg' ); ?>">
+			<?php echo $pagination; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- paginate_links() escapes its output. ?>
+		</nav>
+	<?php endif; ?>
 </div>

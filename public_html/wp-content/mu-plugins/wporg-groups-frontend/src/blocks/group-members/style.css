@@ -93,6 +93,16 @@
 	-webkit-box-orient: vertical;
 }
 
+/* The links take the theme's pagination styles in custom.css. */
+.wporg-group-members__pagination {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--wp--preset--spacing--10);
+	margin-top: var(--wp--preset--spacing--50);
+	font-size: var(--wp--preset--font-size--small);
+}
+
 /*
  * Self-serve role switcher — beta groups only (see
  * `Capabilities\SELF_SERVE_ROLE_GROUPS`). Framed as a bordered panel above

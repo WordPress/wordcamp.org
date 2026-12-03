@@ -1593,17 +1593,20 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
    Pagination
    ========================================================================== */
 
-.wp-block-query-pagination-numbers .page-numbers {
+.wp-block-query-pagination-numbers .page-numbers,
+.wporg-group-members__pagination .page-numbers {
 	color: var(--wp--preset--color--charcoal-3);
 	text-decoration: none;
 	padding: 4px 8px;
 }
 
-.wp-block-query-pagination-numbers .page-numbers:hover {
+.wp-block-query-pagination-numbers .page-numbers:hover,
+.wporg-group-members__pagination .page-numbers:hover {
 	color: var(--wp--preset--color--blueberry-1);
 }
 
-.wp-block-query-pagination-numbers .page-numbers.current {
+.wp-block-query-pagination-numbers .page-numbers.current,
+.wporg-group-members__pagination .page-numbers.current {
 	color: var(--wp--preset--color--blueberry-1);
 	font-weight: 600;
 }

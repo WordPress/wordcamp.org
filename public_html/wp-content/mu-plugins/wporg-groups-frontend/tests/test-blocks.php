@@ -2,6 +2,8 @@
 
 namespace WordCamp\Groups\Tests;
 
+use WordCamp\Groups\Frontend\Members\Members_Controller;
+
 defined( 'WPINC' ) || die();
 
 require_once __DIR__ . '/class-groups-testcase.php';
@@ -487,6 +489,36 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$this->assertStringContainsString( '<h1 class="wporg-section-heading wporg-group-members__heading">', $output );
 		$this->assertStringContainsString( 'Listed Member Name', $output );
 		$this->assertStringNotContainsString( 'wporg-group-members__login', $output );
+	}
+
+	/**
+	 * Groups bigger than one page link to the rest, and the heading counts everyone (#2488).
+	 */
+	public function test_group_members_block_pages_large_groups() {
+		$existing = count( get_users( array( 'blog_id' => get_current_blog_id() ) ) );
+		self::factory()->user->create_many( Members_Controller::PAGE_SIZE - $existing );
+		self::factory()->user->create(
+			array(
+				'role'         => 'subscriber',
+				'display_name' => 'Zz Last Member',
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$total = Members_Controller::PAGE_SIZE + 2;
+
+		$first_page = do_blocks( '<!-- wp:wporg/group-members /-->' );
+
+		$this->assertStringContainsString( "$total Members", $first_page );
+		$this->assertStringContainsString( 'members-page=2', $first_page );
+		$this->assertStringNotContainsString( 'Zz Last Member', $first_page );
+
+		$_GET['members-page'] = '2';
+		$second_page          = do_blocks( '<!-- wp:wporg/group-members /-->' );
+		unset( $_GET['members-page'] );
+
+		$this->assertStringContainsString( "$total Members", $second_page );
+		$this->assertStringContainsString( 'Zz Last Member', $second_page );
+		$this->assertSame( 2, substr_count( $second_page, 'wporg-group-members__card' ) );
 	}
 
 	/**

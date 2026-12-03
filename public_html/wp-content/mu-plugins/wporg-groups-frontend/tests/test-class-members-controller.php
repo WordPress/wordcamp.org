@@ -249,6 +249,21 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
+	 * How many people on this site the members list puts first.
+	 */
+	private function organizer_count(): int {
+		return count(
+			get_users(
+				array(
+					'blog_id'  => get_current_blog_id(),
+					'role__in' => EVENT_MANAGER_ROLES,
+					'fields'   => 'ID',
+				)
+			)
+		);
+	}
+
+	/**
 	 * Some older w.org accounts have an empty `display_name`. `wp_insert_user()`
 	 * always fills one in, so blank it directly to reproduce them.
 	 */
@@ -282,8 +297,8 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
-	 * The fallback name is also what members sort by, so a nameless member
-	 * doesn't jump to the top of their role tier.
+	 * The fallback name is also what members are paged by, so a nameless
+	 * member doesn't jump onto an earlier page.
 	 */
 	public function test_member_without_display_name_sorts_by_login() {
 		self::factory()->user->create(
@@ -294,12 +309,18 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 		);
 		$this->create_member_without_display_name( 'zzz-nameless' );
 
+		// Room for the organizers and one member.
 		$request = $this->request( 'GET', '/members' );
-		$request->set_param( 'per_page', Members_Controller::MAX_PER_PAGE );
-		$names = wp_list_pluck( self::$controller->get_items( $request )->get_data(), 'name' );
+		$request->set_param( 'per_page', $this->organizer_count() + 1 );
 
-		$this->assertNotContains( '', $names );
-		$this->assertLessThan( array_search( 'zzz-nameless', $names, true ), array_search( 'Aaron Early', $names, true ) );
+		$request->set_param( 'page', 1 );
+		$first_page = wp_list_pluck( self::$controller->get_items( $request )->get_data(), 'name' );
+
+		$request->set_param( 'page', 2 );
+		$second_page = wp_list_pluck( self::$controller->get_items( $request )->get_data(), 'name' );
+
+		$this->assertSame( 'Aaron Early', end( $first_page ) );
+		$this->assertSame( 'zzz-nameless', $second_page[0] );
 	}
 
 	/**
@@ -320,17 +341,8 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 			)
 		);
 
-		$leaders = count(
-			get_users(
-				array(
-					'blog_id'  => get_current_blog_id(),
-					'role__in' => EVENT_MANAGER_ROLES,
-				)
-			)
-		);
-
 		$request = $this->request( 'GET', '/members' );
-		$request->set_param( 'per_page', $leaders );
+		$request->set_param( 'per_page', $this->organizer_count() );
 
 		$request->set_param( 'page', 1 );
 		$first_page = wp_list_pluck( self::$controller->get_items( $request )->get_data(), 'role' );

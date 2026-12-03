@@ -335,11 +335,9 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	 * @return array{0: \WP_User[], 1: int}
 	 */
 	public static function query_members( int $per_page, int $page = 1, string $search = '' ): array {
-		$query_args = array(
-			'blog_id' => get_current_blog_id(),
-			'orderby' => 'display_name',
-			'order'   => 'ASC',
-		);
+		global $wpdb;
+
+		$query_args = array( 'blog_id' => get_current_blog_id() );
 
 		if ( '' !== $search ) {
 			$query_args['search']         = '*' . $search . '*';
@@ -356,7 +354,8 @@ class Members_Controller extends \WP_REST_Users_Controller {
 		$remaining    = $per_page - count( $users );
 
 		// A page full of organizers still needs the members total, so only count then.
-		$members_query = new \WP_User_Query(
+		$members_query = new \WP_User_Query();
+		$members_query->prepare_query(
 			$query_args + array(
 				'exclude'     => wp_list_pluck( $leaders, 'ID' ),
 				'number'      => max( 1, $remaining ),
@@ -366,10 +365,12 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			)
 		);
 
+		// Page members by the name they're shown with (see member_name()), so nameless accounts don't all land on page 1.
+		$members_query->query_orderby = "ORDER BY COALESCE( NULLIF( TRIM( {$wpdb->users}.display_name ), '' ), {$wpdb->users}.user_login ) ASC, {$wpdb->users}.ID ASC";
+		$members_query->query();
+
 		if ( $remaining > 0 ) {
-			$members = $members_query->get_results();
-			usort( $members, array( self::class, 'sort_by_role' ) );
-			$users = array_merge( $users, $members );
+			$users = array_merge( $users, $members_query->get_results() );
 		}
 
 		return array( $users, $leader_count + (int) $members_query->get_total() );

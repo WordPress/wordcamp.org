@@ -486,6 +486,88 @@ class Test_Groups_Notifications extends Groups_TestCase {
 	}
 
 	/**
+	 * Send one email through GatherPress's mailer, so its consent check runs.
+	 *
+	 * @param int    $user_id Recipient.
+	 * @param string $context Mail path.
+	 * @return bool Whether it was delivered.
+	 */
+	private function send_through_mailer( int $user_id, string $context ): bool {
+		$user = get_userdata( $user_id );
+
+		return \GatherPress\Core\Mailer::get_instance()->send(
+			array(
+				'is_user'    => true,
+				'user_id'    => $user_id,
+				'comment_id' => 0,
+				'email'      => $user->user_email,
+				'name'       => $user->display_name,
+			),
+			static fn() => array(
+				'subject' => 'Reminder',
+				'body'    => 'Body',
+			),
+			$context
+		);
+	}
+
+	/**
+	 * A member who turned a group's event emails off gets no reminders from it (#2479).
+	 */
+	public function test_reminders_follow_the_group_email_preference() {
+		$user_id = self::factory()->user->create();
+
+		$this->assertTrue( $this->send_through_mailer( $user_id, 'reminder' ), 'Members with the default preference get reminders.' );
+
+		update_user_meta( $user_id, GATHERPRESS_OPT_IN_META_KEY, 0 );
+
+		$this->assertFalse( $this->send_through_mailer( $user_id, 'reminder' ), "Turning the group's emails off must stop reminders." );
+		$this->assertTrue( $this->send_through_mailer( $user_id, 'rsvp' ), 'RSVP emails are not affected.' );
+
+		update_user_meta( $user_id, GATHERPRESS_OPT_IN_META_KEY, 1 );
+
+		$this->assertTrue( $this->send_through_mailer( $user_id, 'reminder' ) );
+	}
+
+	/**
+	 * GatherPress's own reminder opt-out still applies.
+	 */
+	public function test_reminder_opt_out_on_the_profile_still_applies() {
+		$user_id = self::factory()->user->create();
+
+		update_user_meta( $user_id, GATHERPRESS_OPT_IN_META_KEY, 1 );
+		update_user_meta( $user_id, 'gatherpress_event_reminders_opt_in', '0' );
+
+		$this->assertFalse( $this->send_through_mailer( $user_id, 'reminder' ) );
+	}
+
+	/**
+	 * The preference is per group: opting out of one group doesn't stop another group's reminders.
+	 */
+	public function test_reminder_preference_is_per_group() {
+		$user_id        = self::factory()->user->create();
+		$other_group_id = self::factory()->blog->create(
+			array(
+				'domain'     => 'events.wordpress.test',
+				'path'       => '/group/other-group/',
+				'network_id' => GROUPS_NETWORK_ID,
+			)
+		);
+
+		update_user_meta( $user_id, GATHERPRESS_OPT_IN_META_KEY, 0 );
+
+		switch_to_blog( $other_group_id );
+		\GatherPress\Core\Setup::get_instance()->check_plugin_version();
+		$other_group_sends = $this->send_through_mailer( $user_id, 'reminder' );
+		restore_current_blog();
+
+		$this->assertTrue( $other_group_sends );
+		$this->assertFalse( $this->send_through_mailer( $user_id, 'reminder' ) );
+
+		wp_delete_site( $other_group_id );
+	}
+
+	/**
 	 * Find the captured mail addressed to a given address.
 	 *
 	 * @param string $email Recipient address.

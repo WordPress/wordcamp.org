@@ -41,6 +41,29 @@ function bootstrap(): void {
 	add_action( 'transition_post_status', __NAMESPACE__ . '\schedule_new_event_notification', 10, 3 );
 	add_filter( 'get_user_metadata', __NAMESPACE__ . '\scope_opt_in_read_to_current_group', 10, 4 );
 	add_filter( 'update_user_metadata', __NAMESPACE__ . '\scope_opt_in_write_to_current_group', 10, 4 );
+	add_filter( 'gatherpress_email_recipient_consent', __NAMESPACE__ . '\reminders_follow_group_preference', 10, 3 );
+}
+
+/**
+ * Only send event reminders to members who get this group's event emails.
+ *
+ * GatherPress checks reminders against its own network-wide reminder opt-in,
+ * which members can only change on their wp-admin profile. The group's
+ * "Email me" toggle sets the event-updates opt-in instead (scoped per group
+ * above), so without this a member who turned a group's emails off still got
+ * reminders for its events (#2479). Both opt-ins must be on.
+ *
+ * @param bool   $consent   Whether GatherPress would send.
+ * @param array  $recipient Recipient row: `is_user`, `user_id`, `email`, ...
+ * @param string $context   Mail path, e.g. `reminder`.
+ * @return bool
+ */
+function reminders_follow_group_preference( $consent, $recipient, $context ) {
+	if ( ! $consent || \GatherPress\Core\Mailer::CONTEXT_REMINDER !== $context || empty( $recipient['is_user'] ) ) {
+		return $consent;
+	}
+
+	return \GatherPress\Core\User::get_instance()->has_event_updates_opt_in( (int) $recipient['user_id'] );
 }
 
 /**

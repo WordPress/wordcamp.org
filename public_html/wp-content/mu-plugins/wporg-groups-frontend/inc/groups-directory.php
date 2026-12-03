@@ -24,7 +24,7 @@ const SEARCH_QUERY_VAR  = 'q';
 const PAGE_QUERY_VAR    = 'paged';
 const SEARCH_MAX_LENGTH = 100;
 
-const GROUPS_PER_PAGE = 30;
+const GROUPS_PER_PAGE = 50;
 
 const CACHE_GROUP = 'wporg-groups-directory';
 const CACHE_KEY   = 'groups';

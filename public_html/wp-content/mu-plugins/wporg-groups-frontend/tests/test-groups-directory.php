@@ -140,6 +140,9 @@ class Test_Groups_Directory extends Groups_TestCase {
 			array( 'GET', '/group/' ),
 			array( 'HEAD', '/group/' ),
 			array( 'GET', '/group/?' . Groups_Directory\SEARCH_QUERY_VAR . '=berlin' ),
+			array( 'GET', '/group/?' . Groups_Directory\PAGE_QUERY_VAR . '=2' ),
+			array( 'GET', '/group/?q=berlin&paged=2' ),
+			array( 'GET', '/group/?paged=two' ),
 		);
 
 		$redirected = array(
@@ -151,6 +154,7 @@ class Test_Groups_Directory extends Groups_TestCase {
 			array( 'GET', '/group/?feed=rss2' ),
 			array( 'GET', '/group/?p=1' ),
 			array( 'GET', '/group/?q[]=berlin' ),
+			array( 'GET', '/group/?paged[]=2' ),
 		);
 
 		foreach ( $allowed as list( $method, $uri ) ) {
@@ -296,5 +300,42 @@ class Test_Groups_Directory extends Groups_TestCase {
 
 		$this->assertSame( '">', $value );
 		$this->assertStringNotContainsString( '<script>', $html );
+	}
+
+	/**
+	 * A long list is split into pages that keep the search, and a page past the end shows the last one.
+	 */
+	public function test_long_list_is_paged() {
+		$groups = array();
+
+		for ( $i = 1; $i <= Groups_Directory\GROUPS_PER_PAGE + 1; $i++ ) {
+			$groups[] = array(
+				'id'       => $i,
+				'name'     => sprintf( 'Group %02d', $i ),
+				'url'      => "https://example.test/{$i}/",
+				'location' => 'Berlin, Germany',
+			);
+		}
+
+		wp_cache_set( Groups_Directory\CACHE_KEY . '-' . determine_locale(), $groups, Groups_Directory\CACHE_GROUP );
+
+		$last  = sprintf( 'Group %02d', Groups_Directory\GROUPS_PER_PAGE );
+		$extra = sprintf( 'Group %02d', Groups_Directory\GROUPS_PER_PAGE + 1 );
+		$url   = Groups_Directory\get_directory_url();
+
+		$first = $this->render( '/group/' );
+
+		$this->assertStringContainsString( $last, $first );
+		$this->assertStringNotContainsString( $extra, $first );
+		$this->assertStringContainsString( esc_url( $url . '?paged=2' ), $first );
+
+		$second = $this->render( '/group/?q=group&paged=2' );
+
+		$this->assertStringContainsString( $extra, $second );
+		$this->assertStringNotContainsString( 'Group 01', $second );
+		$this->assertStringContainsString( 'href="' . esc_url( $url . '?q=group' ) . '"', $second, 'Page 1 keeps the search.' );
+
+		$this->assertStringContainsString( $extra, $this->render( '/group/?paged=99' ) );
+		$this->assertStringContainsString( $last, $this->render( '/group/?paged=-99999999999999999999' ) );
 	}
 }

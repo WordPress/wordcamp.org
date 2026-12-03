@@ -19,9 +19,12 @@ defined( 'WPINC' ) || die();
 const THEME        = 'groups-site';
 const PARENT_THEME = 'wporg-parent-2021';
 
-// `sunrise-groups.php` allows this query var and no other; keep the two in step.
+// `sunrise-groups.php` allows these query vars and no others; keep the two in step.
 const SEARCH_QUERY_VAR  = 'q';
+const PAGE_QUERY_VAR    = 'paged';
 const SEARCH_MAX_LENGTH = 100;
+
+const GROUPS_PER_PAGE = 50;
 
 const CACHE_GROUP = 'wporg-groups-directory';
 const CACHE_KEY   = 'groups';
@@ -191,6 +194,42 @@ function get_search_term(): string {
 	}
 
 	return mb_substr( trim( sanitize_text_field( wp_unslash( $term ) ) ), 0, SEARCH_MAX_LENGTH );
+}
+
+/**
+ * Which page of the list the visitor asked for, from 1.
+ */
+function get_page_number(): int {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A public, read-only list.
+	return max( 1, (int) ( $_GET[ PAGE_QUERY_VAR ] ?? 1 ) );
+}
+
+/**
+ * Links to the other pages of the list, keeping the search, or an empty string when it fits on one.
+ */
+function render_pagination( int $current, int $total, string $term ): string {
+	if ( $total < 2 ) {
+		return '';
+	}
+
+	$links = paginate_links(
+		array(
+			'base'      => get_directory_url() . '%_%',
+			'format'    => '?' . PAGE_QUERY_VAR . '=%#%',
+			'current'   => $current,
+			'total'     => $total,
+			'add_args'  => '' === $term ? array() : array( SEARCH_QUERY_VAR => rawurlencode( $term ) ),
+			'prev_text' => esc_html__( 'Previous Page', 'wordcamporg' ),
+			'next_text' => esc_html__( 'Next Page', 'wordcamporg' ),
+		)
+	);
+
+	// The query pagination block's classes, for the theme's page-number styles.
+	return sprintf(
+		'<nav class="wp-block-query-pagination wporg-groups-directory__pagination" aria-label="%s"><div class="wp-block-query-pagination-numbers">%s</div></nav>',
+		esc_attr__( 'Group list pages', 'wordcamporg' ),
+		$links
+	);
 }
 
 /**

@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 	<!-- /wp:heading -->
 
 	<!-- wp:paragraph {"fontSize":"small","textColor":"charcoal-3"} -->
-	<p class="has-charcoal-3-color has-text-color has-small-font-size"><?php esc_html_e( 'Local WordPress communities that host meetups, workshops, and socials. Find one near you and join in.', 'wordcamporg' ); ?></p>
+	<p class="has-charcoal-3-color has-text-color has-small-font-size"><?php esc_html_e( 'Local WordPress communities that host gatherings, workshops, and socials. Find one near you and join in.', 'wordcamporg' ); ?></p>
 	<!-- /wp:paragraph -->
 </div>
 <!-- /wp:group -->

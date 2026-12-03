@@ -12,7 +12,6 @@ namespace WordCamp\Groups\Frontend\Groups_Directory;
 
 use function WordCamp\Groups\Archive\get_group_sites;
 use function WordCamp\Groups\Frontend\Blocks\register_block;
-use function WordCamp\Groups\Frontend\Group_Location\get_coordinates;
 use function WordCamp\Groups\Frontend\Group_Location\get_location_label;
 
 defined( 'WPINC' ) || die();
@@ -27,9 +26,8 @@ const SEARCH_MAX_LENGTH = 100;
 
 const GROUPS_PER_PAGE = 30;
 
-// The key changes whenever the shape of a cached group does.
 const CACHE_GROUP = 'wporg-groups-directory';
-const CACHE_KEY   = 'groups-2';
+const CACHE_KEY   = 'groups';
 
 // Building the list switches to every group's site, which is too slow for every view.
 const CACHE_TTL = 15 * MINUTE_IN_SECONDS;
@@ -137,7 +135,7 @@ function get_events_site_url( string $path = '/' ): string {
 }
 
 /**
- * Every active, named group in alphabetical order, each with an `id`, `name`, `url`, `location` and `coordinates`.
+ * Every active, named group in alphabetical order, each with an `id`, `name`, `url` and `location`.
  */
 function get_groups(): array {
 	// Per language: locations are labeled in the visitor's.
@@ -164,11 +162,10 @@ function get_groups(): array {
 
 		if ( '' !== $name ) {
 			$groups[] = array(
-				'id'          => $site_id,
-				'name'        => $name,
-				'url'         => $url,
-				'location'    => get_location_label( $site_id ),
-				'coordinates' => get_coordinates( $site_id ),
+				'id'       => $site_id,
+				'name'     => $name,
+				'url'      => $url,
+				'location' => get_location_label( $site_id ),
 			);
 		}
 	}
@@ -232,50 +229,6 @@ function render_pagination( int $current, int $total, string $term ): string {
 		'<nav class="wp-block-query-pagination wporg-groups-directory__pagination" aria-label="%s"><div class="wp-block-query-pagination-numbers">%s</div></nav>',
 		esc_attr__( 'Group list pages', 'wordcamporg' ),
 		$links
-	);
-}
-
-/**
- * The shared WordPress.org map block, with a marker for each group that has coordinates, or an empty string if none do.
- */
-function render_map( array $groups ): string {
-	$markers = array();
-
-	foreach ( $groups as $group ) {
-		if ( ! $group['coordinates'] ) {
-			continue;
-		}
-
-		// The block only knows event markers. A Meetup one, titled with the city, reads right alone and merged with others there.
-		$markers[] = array(
-			'id'        => $group['id'],
-			'type'      => 'meetup',
-			'meetup'    => $group['location'],
-			'title'     => $group['name'],
-			'url'       => $group['url'],
-			'location'  => $group['location'],
-			'latitude'  => $group['coordinates']['latitude'],
-			'longitude' => $group['coordinates']['longitude'],
-		);
-	}
-
-	if ( ! $markers ) {
-		return '';
-	}
-
-	return render_block(
-		array(
-			'blockName'    => 'wporg/google-map',
-			'attrs'        => array(
-				'id'         => 'groups-directory',
-				'markers'    => $markers,
-				'showList'   => false,
-				'showSearch' => false,
-			),
-			'innerBlocks'  => array(),
-			'innerHTML'    => '',
-			'innerContent' => array(),
-		)
 	);
 }
 

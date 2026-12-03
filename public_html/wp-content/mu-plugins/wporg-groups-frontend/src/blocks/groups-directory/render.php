@@ -10,7 +10,6 @@ use function WordCamp\Groups\Frontend\Groups_Directory\get_events_site_url;
 use function WordCamp\Groups\Frontend\Groups_Directory\get_groups;
 use function WordCamp\Groups\Frontend\Groups_Directory\get_page_number;
 use function WordCamp\Groups\Frontend\Groups_Directory\get_search_term;
-use function WordCamp\Groups\Frontend\Groups_Directory\render_map;
 use function WordCamp\Groups\Frontend\Groups_Directory\render_pagination;
 use function WordCamp\Groups\Frontend\Groups_Directory\render_search_form;
 use function WordCamp\Groups\Frontend\Groups_Directory\search_groups;
@@ -47,11 +46,6 @@ $page_groups = array_slice( $groups, ( $page_number - 1 ) * GROUPS_PER_PAGE, GRO
 	<div class="wporg-groups-directory__search">
 		<?php echo render_search_form( $search_term ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Core's Search block, with its attributes set through the HTML API. ?>
 	</div>
-
-	<?php
-	// Every match goes on the map, not only this page's.
-	echo render_map( $groups ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The map block's own markup.
-	?>
 
 	<h2 class="screen-reader-text"><?php esc_html_e( 'Group list', 'wordcamporg' ); ?></h2>
 

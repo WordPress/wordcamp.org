@@ -94,7 +94,7 @@ $page_groups = array_slice( $groups, ( $page_number - 1 ) * GROUPS_PER_PAGE, GRO
 			<?php endforeach; ?>
 		</ul>
 
-		<?php echo render_pagination( $page_number, $page_count, $search_term ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by `paginate_links()`, which escapes. ?>
+		<?php echo render_pagination( $page_number, $page_count, $search_term ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by `paginate_links()` from escaped labels and URLs. ?>
 	<?php elseif ( $is_search ) : ?>
 		<div class="wporg-groups-directory__empty">
 			<p class="wporg-groups-directory__empty-title">

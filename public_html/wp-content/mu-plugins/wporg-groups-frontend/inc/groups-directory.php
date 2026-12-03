@@ -219,8 +219,8 @@ function render_pagination( int $current, int $total, string $term ): string {
 			'current'   => $current,
 			'total'     => $total,
 			'add_args'  => '' === $term ? array() : array( SEARCH_QUERY_VAR => rawurlencode( $term ) ),
-			'prev_text' => __( 'Previous Page', 'wordcamporg' ),
-			'next_text' => __( 'Next Page', 'wordcamporg' ),
+			'prev_text' => esc_html__( 'Previous Page', 'wordcamporg' ),
+			'next_text' => esc_html__( 'Next Page', 'wordcamporg' ),
 		)
 	);
 

@@ -222,7 +222,7 @@ add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\filter_ev
  * @param int $post_id The post whose featured image is being rendered.
  */
 function start_archive_event_card_image( $post_id ): void {
-	if ( is_post_type_archive( 'gatherpress_event' ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
+	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
 		add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\archive_event_card_image_sizes' );
 	}
 }
@@ -484,6 +484,13 @@ add_filter( 'render_block_core/group', __NAMESPACE__ . '\hide_empty_event_detail
  * mode it rendered in.
  */
 function event_archive_body_classes( array $classes ): array {
+	// Every date on the attended list has passed, so it takes the past view's look.
+	if ( is_attended_events() ) {
+		$classes[] = 'groups-site-events-view-past';
+
+		return $classes;
+	}
+
 	if ( ! is_post_type_archive( 'gatherpress_event' ) ) {
 		return $classes;
 	}
@@ -743,8 +750,8 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 		);
 	}
 
-	// Routed without a post, so it would otherwise read as the front page.
-	if ( is_attended_events() ) {
+	// Routed without a post, so it would otherwise read as the front page. A page past the end keeps the 404 crumb.
+	if ( is_attended_events() && ! is_404() ) {
 		return array(
 			array(
 				'url'   => home_url( '/' ),

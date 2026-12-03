@@ -197,16 +197,18 @@ function keep_url( $redirect_url ) {
 }
 
 /**
- * Names the page in the browser tab.
+ * Names the page in the browser tab, keeping the page number on later pages.
  *
  * @param array<string, string> $parts Document title parts.
  * @return array<string, string>
  */
 function filter_title( array $parts ): array {
-	if ( is_attended_events_request() ) {
-		$parts = array(
-			'title' => __( 'Events I attended', 'wordcamporg' ),
-			'site'  => get_bloginfo( 'name', 'display' ),
+	// A page past the end is a 404, and keeps the 404 title.
+	if ( is_attended_events_request() && ! is_404() ) {
+		$parts = array_merge(
+			array( 'title' => __( 'Events I attended', 'wordcamporg' ) ),
+			array_intersect_key( $parts, array( 'page' => true ) ),
+			array( 'site' => get_bloginfo( 'name', 'display' ) )
 		);
 	}
 

@@ -157,8 +157,8 @@ function clear_location(): void {
  * A stored country code that no longer resolves is dropped from the label rather
  * than shown as a bare code or an empty half of "City, ".
  */
-function get_location_label(): string {
-	$location = get_location();
+function get_location_label( int $site_id = 0 ): string {
+	$location = get_location( $site_id );
 
 	if ( null === $location ) {
 		return '';

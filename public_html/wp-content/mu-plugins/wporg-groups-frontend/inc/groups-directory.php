@@ -144,21 +144,25 @@ function get_groups(): array {
 	$groups = array();
 
 	foreach ( get_group_sites() as $site ) {
-		switch_to_blog( (int) $site->blog_id );
+		$site_id = (int) $site->blog_id;
+
+		switch_to_blog( $site_id );
 
 		// Stored escaped; decoded so it's searched and sorted as it reads.
 		$name = trim( html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$url  = home_url( '/' );
+
+		// Before building the label: switching sites also switches to that site's language.
+		restore_current_blog();
 
 		if ( '' !== $name ) {
 			$groups[] = array(
-				'id'       => (int) $site->blog_id,
+				'id'       => $site_id,
 				'name'     => $name,
-				'url'      => home_url( '/' ),
-				'location' => get_location_label(),
+				'url'      => $url,
+				'location' => get_location_label( $site_id ),
 			);
 		}
-
-		restore_current_blog();
 	}
 
 	usort(

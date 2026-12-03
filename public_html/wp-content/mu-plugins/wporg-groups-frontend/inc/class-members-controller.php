@@ -42,6 +42,13 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	const MAX_PER_PAGE = 250;
 
 	/**
+	 * Members per page on the Members page: a multiple of 12, so the 1–4 column grid always ends on a full row.
+	 *
+	 * @var int
+	 */
+	const PAGE_SIZE = 48;
+
+	/**
 	 * Role label mapping.
 	 *
 	 * @var array<string, string>

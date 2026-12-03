@@ -496,7 +496,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	 */
 	public function test_group_members_block_pages_large_groups() {
 		$existing = count( get_users( array( 'blog_id' => get_current_blog_id() ) ) );
-		self::factory()->user->create_many( Members_Controller::MAX_PER_PAGE - $existing );
+		self::factory()->user->create_many( Members_Controller::PAGE_SIZE - $existing );
 		self::factory()->user->create(
 			array(
 				'role'         => 'subscriber',
@@ -504,7 +504,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 			)
 		);
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$total = Members_Controller::MAX_PER_PAGE + 2;
+		$total = Members_Controller::PAGE_SIZE + 2;
 
 		$first_page = do_blocks( '<!-- wp:wporg/group-members /-->' );
 

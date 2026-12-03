@@ -41,10 +41,10 @@ endif;
 $role_labels = Members_Controller::ROLE_LABELS;
 
 /*
- * Organizers first, then everyone else, one REST-sized page at a time. A query
- * arg rather than /members/2/, which WordPress redirects back to the page.
+ * Organizers first, then everyone else, a page at a time. A query arg rather
+ * than /members/2/, which WordPress redirects back to the page.
  */
-$page_size    = Members_Controller::MAX_PER_PAGE;
+$page_size    = Members_Controller::PAGE_SIZE;
 $current_page = max( 1, absint( $_GET['members-page'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only paging.
 
 list( $users, $total_count ) = Members_Controller::query_members( $page_size, $current_page );

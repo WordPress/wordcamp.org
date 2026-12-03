@@ -238,6 +238,25 @@ class Test_Groups_Directory extends Groups_TestCase {
 	}
 
 	/**
+	 * A visitor reading in another language doesn't leave their labels behind for the next one.
+	 */
+	public function test_cached_list_is_kept_per_language() {
+		$spanish   = static fn() => 'es_ES';
+		$translate = static function ( $translation, $text ) {
+			return 'Online' === $text && 'es_ES' === determine_locale() ? 'En línea' : $translation;
+		};
+
+		add_filter( 'gettext_wordcamporg', $translate, 10, 2 );
+		add_filter( 'determine_locale', $spanish );
+
+		$this->assertStringContainsString( 'En línea', $this->render( '/group/' ) );
+
+		remove_filter( 'determine_locale', $spanish );
+
+		$this->assertStringNotContainsString( 'En línea', $this->render( '/group/' ) );
+	}
+
+	/**
 	 * A search looks in the name, the city and the country.
 	 *
 	 * @dataProvider data_searches

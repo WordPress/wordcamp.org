@@ -135,7 +135,9 @@ function get_events_site_url( string $path = '/' ): string {
  * Every active, named group in alphabetical order, each with an `id`, `name`, `url` and `location`.
  */
 function get_groups(): array {
-	$groups = wp_cache_get( CACHE_KEY, CACHE_GROUP );
+	// Per language: locations are labeled in the visitor's.
+	$cache_key = CACHE_KEY . '-' . determine_locale();
+	$groups    = wp_cache_get( $cache_key, CACHE_GROUP );
 
 	if ( is_array( $groups ) ) {
 		return $groups;
@@ -172,7 +174,7 @@ function get_groups(): array {
 		}
 	);
 
-	wp_cache_set( CACHE_KEY, $groups, CACHE_GROUP, CACHE_TTL );
+	wp_cache_set( $cache_key, $groups, CACHE_GROUP, CACHE_TTL );
 
 	return $groups;
 }

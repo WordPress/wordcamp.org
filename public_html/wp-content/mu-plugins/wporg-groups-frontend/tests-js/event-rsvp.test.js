@@ -589,7 +589,7 @@ describe( 'event RSVP custom registration questions', () => {
  * other suite.
  *
  * The fixture below is what `get_count_formats()` produces for English, and it
- * carries only the six documented keys, so asking for a key PHP doesn't ship
+ * carries only the documented keys, so asking for a key PHP doesn't ship
  * renders empty and fails the assertion rather than passing quietly.
  */
 describe( 'event RSVP count label', () => {
@@ -600,6 +600,8 @@ describe( 'event RSVP count label', () => {
 		countYouFirst: 'First one in',
 		countYouAndOneOther: 'You and %s other',
 		countYouAndOthers: 'You and %s others',
+		countPastSingular: '%s attended',
+		countPastPlural: '%s attended',
 	};
 
 	beforeEach( () => {
@@ -636,6 +638,19 @@ describe( 'event RSVP count label', () => {
 		mockContext.currentUserStatus = 'attending';
 
 		expect( state.countLabel ).toBe( 'You and 3 others' );
+	} );
+
+	test.each( [
+		[ 'one attendee', 1, 'no_status', '1 attended' ],
+		[ 'several attendees', 5, 'no_status', '5 attended' ],
+		[ 'several attendees, you among them', 5, 'attending', '5 attended' ],
+	] )( 'says how many attended a past event: %s', ( _name, attendingCount, currentUserStatus, expected ) => {
+		const { state } = loadStore();
+		mockContext.isPast = true;
+		mockContext.attendingCount = attendingCount;
+		mockContext.currentUserStatus = currentUserStatus;
+
+		expect( state.countLabel ).toBe( expected );
 	} );
 } );
 

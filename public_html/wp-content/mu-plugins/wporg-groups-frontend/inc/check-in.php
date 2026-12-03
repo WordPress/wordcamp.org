@@ -350,6 +350,34 @@ function event_has_check_ins( int $event_id, string $recurrence_id = '' ): bool 
 }
 
 /**
+ * Narrow a past date's attending RSVPs down to the people who attended.
+ *
+ * Once an organizer has checked anyone in on the date in context, "attended"
+ * means checked in, the same as "Events I attended", so the no-shows aren't
+ * credited. Otherwise every attending RSVP counts. The RSVP card, the
+ * attendee list and the event cards all go through this, so a past event
+ * shows the same number everywhere.
+ *
+ * @param int   $event_id Event post ID.
+ * @param array $records  GatherPress `responses()['attending']['records']`.
+ * @return array The records that count as attended, in their original order.
+ */
+function get_attended_records( int $event_id, array $records ): array {
+	if ( ! $records || ! event_has_check_ins( $event_id, current_scope( $event_id ) ) ) {
+		return $records;
+	}
+
+	prime_check_ins( wp_list_pluck( $records, 'commentId' ) );
+
+	return array_values(
+		array_filter(
+			$records,
+			static fn( array $record ): bool => is_checked_in( (int) ( $record['commentId'] ?? 0 ) )
+		)
+	);
+}
+
+/**
  * How many walk-ins without an account came to each date of an event.
  *
  * @param int $event_id Event post ID.

@@ -5,6 +5,8 @@ namespace WordCamp\Groups\Tests;
 use WP_REST_Request;
 use WordCamp\Groups\Frontend\Members\Members_Controller;
 
+use const WordCamp\Groups\Frontend\Capabilities\EVENT_MANAGER_ROLES;
+
 defined( 'WPINC' ) || die();
 
 require_once __DIR__ . '/class-groups-testcase.php';
@@ -298,6 +300,46 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 
 		$this->assertNotContains( '', $names );
 		$this->assertLessThan( array_search( 'zzz-nameless', $names, true ), array_search( 'Aaron Early', $names, true ) );
+	}
+
+	/**
+	 * Organizers lead the list on every page, not just within the page their
+	 * name would fall on alphabetically.
+	 */
+	public function test_organizers_listed_before_members_across_pages() {
+		self::factory()->user->create(
+			array(
+				'role'         => 'subscriber',
+				'display_name' => 'Aaron Early',
+			)
+		);
+		self::factory()->user->create(
+			array(
+				'role'         => 'editor',
+				'display_name' => 'Zed Organizer',
+			)
+		);
+
+		$leaders = count(
+			get_users(
+				array(
+					'blog_id'  => get_current_blog_id(),
+					'role__in' => EVENT_MANAGER_ROLES,
+				)
+			)
+		);
+
+		$request = $this->request( 'GET', '/members' );
+		$request->set_param( 'per_page', $leaders );
+
+		$request->set_param( 'page', 1 );
+		$first_page = wp_list_pluck( self::$controller->get_items( $request )->get_data(), 'role' );
+
+		$request->set_param( 'page', 2 );
+		$second_page = wp_list_pluck( self::$controller->get_items( $request )->get_data(), 'name' );
+
+		$this->assertEmpty( array_diff( $first_page, EVENT_MANAGER_ROLES ) );
+		$this->assertSame( 'Aaron Early', $second_page[0] );
 	}
 
 	/**

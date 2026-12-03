@@ -22,6 +22,7 @@ require_once __DIR__ . '/inc/groups-directory.php';
 require_once __DIR__ . '/inc/event-date-format.php';
 require_once __DIR__ . '/inc/event-timezone.php';
 require_once __DIR__ . '/inc/event-language.php';
+require_once __DIR__ . '/inc/event-directions.php';
 require_once __DIR__ . '/inc/event-flyer.php';
 require_once __DIR__ . '/inc/event-topics.php';
 require_once __DIR__ . '/inc/event-hosts.php';
@@ -85,6 +86,7 @@ function bootstrap(): void {
 	Check_In\bootstrap();
 	Event_Date_Format\bootstrap();
 	Event_Language\bootstrap();
+	Event_Directions\bootstrap();
 	Event_Flyer\bootstrap();
 	RSVP_Confirmation\bootstrap();
 	Organizer_RSVP\bootstrap();

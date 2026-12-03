@@ -932,6 +932,25 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	margin: 6px 0 0;
 }
 
+/* ----------  "How to find us" note under the venue (#2505)  ---------- */
+.wporg-event-directions {
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+	color: var(--wp--preset--color--charcoal-3);
+
+	/* A pasted map link or phone number has to wrap, not widen the card. */
+	overflow-wrap: anywhere;
+}
+
+.wporg-event-directions p {
+	margin: 0;
+}
+
+.wporg-event-directions__label {
+	font-weight: 600;
+	color: var(--wp--preset--color--charcoal-1);
+}
+
 /* ----------  Event info card  ---------- */
 
 /*

@@ -71,6 +71,8 @@ use function WordCamp\Groups\Frontend\Event_Hosts\get_form_value as get_event_ho
 use function WordCamp\Groups\Frontend\Event_Hosts\set_event_hosts;
 use function WordCamp\Groups\Frontend\Event_Speakers\get_form_value as get_event_speakers_form_value;
 use function WordCamp\Groups\Frontend\Event_Speakers\set_event_speakers;
+use function WordCamp\Groups\Frontend\Event_Directions\get_event_directions;
+use function WordCamp\Groups\Frontend\Event_Directions\maybe_save as maybe_save_directions;
 use function WordCamp\Groups\Frontend\Event_Language\get_event_language;
 use function WordCamp\Groups\Frontend\Event_Language\get_options as get_language_options;
 use function WordCamp\Groups\Frontend\Event_Language\set_event_language;
@@ -914,6 +916,14 @@ function event_args_schema(): array {
 			'default'           => '',
 			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Language\\sanitize_code',
 		),
+		// The "How to find us" note under the venue (#2505). No `default`,
+		// like the topics: an absent parameter leaves the note alone.
+		// `sanitize()` keeps it plain text and caps its length.
+		'directions'        => array(
+			'type'              => 'string',
+			'required'          => false,
+			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Directions\\sanitize',
+		),
 		// Topic names, free-form. No `default`, for the same reason the
 		// questions below have none: an absent parameter leaves the event's
 		// topics alone. `set_event_topics()` trims, dedupes and caps them.
@@ -1146,6 +1156,10 @@ function get_existing_event_fields( int $event_id ): array {
 	// chose on the next save.
 	$fields['language'] = get_event_language( $event_id );
 
+	// Carried into a new event started from this one too, with the venue
+	// it describes the way into.
+	$fields['directions'] = get_event_directions( $event_id );
+
 	// Carried into a new event started from this one too, like the venue:
 	// a group's recurring talk night is usually about the same things.
 	$fields['topics'] = get_event_topics( $event_id );
@@ -1320,6 +1334,7 @@ function get_event_form_data( WP_REST_Request $request ): WP_REST_Response {
 	$fields['featured_image_url'] = $fields['featured_image_url'] ?? '';
 	$fields['rsvp_questions']     = $fields['rsvp_questions'] ?? array();
 	$fields['topics']             = $fields['topics'] ?? array();
+	$fields['directions']         = $fields['directions'] ?? '';
 	$fields['hosts']              = $fields['hosts'] ?? get_default_hosts();
 	$fields['speakers']           = $fields['speakers'] ?? array();
 
@@ -1521,6 +1536,7 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 
 	set_event_language( $saved_id, (string) $request->get_param( 'language' ) );
 	maybe_save_topics( $saved_id, $request );
+	maybe_save_directions( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
@@ -1789,6 +1805,7 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 
 	set_event_language( $saved_id, $fields['language'] );
 	maybe_save_topics( $saved_id, $request );
+	maybe_save_directions( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );

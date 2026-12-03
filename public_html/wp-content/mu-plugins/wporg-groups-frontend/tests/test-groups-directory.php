@@ -213,6 +213,50 @@ class Test_Groups_Directory extends Groups_TestCase {
 	}
 
 	/**
+	 * Every location reads in the list's language, not in its group's.
+	 */
+	public function test_locations_use_the_list_language() {
+		update_blog_option( self::$groups['berlin'], 'WPLANG', 'ja_JP' );
+		update_blog_option( self::$groups['online'], 'WPLANG', 'es_ES' );
+
+		// Stub for `wcorg_switch_to_blog_locale()` and its translation files: text follows the current site's language.
+		$translate = static function ( $translation, $text ) {
+			$translations = array(
+				'ja_JP' => array( '%1$s, %2$s' => '%1$s、%2$s' ),
+				'es_ES' => array( 'Online' => 'En línea' ),
+			);
+
+			return $translations[ (string) get_option( 'WPLANG' ) ][ $text ] ?? $translation;
+		};
+
+		add_filter( 'gettext_wordcamporg', $translate, 10, 2 );
+
+		$html = $this->render( '/group/' );
+
+		$this->assertStringContainsString( 'Berlin, Germany', $html );
+		$this->assertStringNotContainsString( 'En línea', $html );
+	}
+
+	/**
+	 * A visitor reading in another language doesn't leave their labels behind for the next one.
+	 */
+	public function test_cached_list_is_kept_per_language() {
+		$spanish   = static fn() => 'es_ES';
+		$translate = static function ( $translation, $text ) {
+			return 'Online' === $text && 'es_ES' === determine_locale() ? 'En línea' : $translation;
+		};
+
+		add_filter( 'gettext_wordcamporg', $translate, 10, 2 );
+		add_filter( 'determine_locale', $spanish );
+
+		$this->assertStringContainsString( 'En línea', $this->render( '/group/' ) );
+
+		remove_filter( 'determine_locale', $spanish );
+
+		$this->assertStringNotContainsString( 'En línea', $this->render( '/group/' ) );
+	}
+
+	/**
 	 * A search looks in the name, the city and the country.
 	 *
 	 * @dataProvider data_searches

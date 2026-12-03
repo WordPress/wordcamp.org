@@ -941,32 +941,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
-	 * The attended-events page lists every date, under its own h1.
-	 */
-	public function test_my_events_history_variant_lists_every_attended_event() {
-		$this->attend_three_past_events();
-
-		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"history"} /-->' );
-
-		$this->assertStringContainsString( 'Newest meetup', $output );
-		$this->assertStringContainsString( 'Oldest meetup', $output );
-		$this->assertStringContainsString( '<h1', $output );
-		$this->assertStringNotContainsString( 'id="my-events"', $output );
-		$this->assertStringNotContainsString( '/attended-events/', $output );
-	}
-
-	/**
-	 * A member with nothing attended gets a message, not a blank page.
-	 */
-	public function test_my_events_history_variant_says_when_nothing_was_attended() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-
-		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"history"} /-->' );
-
-		$this->assertStringContainsString( 'attended any events with this group yet', $output );
-	}
-
-	/**
 	 * Logs in a member who attended three past events, a week apart.
 	 */
 	private function attend_three_past_events(): void {

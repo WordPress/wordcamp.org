@@ -530,6 +530,39 @@ class Test_Groups_Notifications extends Groups_TestCase {
 	}
 
 	/**
+	 * The Meetup import's "off" doesn't stop reminders; the member's own choice does.
+	 */
+	public function test_imported_members_keep_reminders_until_they_choose() {
+		$user_id = self::factory()->user->create();
+
+		// What `ensure_member()` writes for a member it adds.
+		update_user_meta( $user_id, \WordCamp\Groups\Frontend\Member_Joined\meta_key( \WordCamp\Groups\Frontend\Member_Joined\JOINED_META ), time() );
+		update_user_meta( $user_id, \WordCamp\Groups\Frontend\Member_Joined\meta_key( \WordCamp\Groups\Frontend\Member_Joined\SOURCE_META ), \WordCamp\Groups\Frontend\Member_Joined\SOURCE_IMPORT );
+		update_user_meta( $user_id, \WordCamp\Groups\Frontend\Notifications\get_scoped_opt_in_meta_key(), '0' );
+
+		$this->assertFalse( \GatherPress\Core\User::get_instance()->has_event_updates_opt_in( $user_id ), 'The import leaves event updates off.' );
+		$this->assertTrue( $this->send_through_mailer( $user_id, 'reminder' ), 'An imported member still gets reminders for events they RSVPed to.' );
+
+		update_user_meta( $user_id, GATHERPRESS_OPT_IN_META_KEY, 1 );
+		update_user_meta( $user_id, GATHERPRESS_OPT_IN_META_KEY, 0 );
+
+		$this->assertFalse( $this->send_through_mailer( $user_id, 'reminder' ), 'Their own "off" stops reminders.' );
+	}
+
+	/**
+	 * A member who joined any other way and has the import's "off" value still has it honored.
+	 */
+	public function test_only_imported_members_get_the_exception() {
+		$user_id = self::factory()->user->create();
+
+		update_user_meta( $user_id, \WordCamp\Groups\Frontend\Member_Joined\meta_key( \WordCamp\Groups\Frontend\Member_Joined\JOINED_META ), time() );
+		update_user_meta( $user_id, \WordCamp\Groups\Frontend\Member_Joined\meta_key( \WordCamp\Groups\Frontend\Member_Joined\SOURCE_META ), \WordCamp\Groups\Frontend\Member_Joined\SOURCE_JOIN );
+		update_user_meta( $user_id, \WordCamp\Groups\Frontend\Notifications\get_scoped_opt_in_meta_key(), '0' );
+
+		$this->assertFalse( $this->send_through_mailer( $user_id, 'reminder' ) );
+	}
+
+	/**
 	 * GatherPress's own reminder opt-out still applies.
 	 */
 	public function test_reminder_opt_out_on_the_profile_still_applies() {

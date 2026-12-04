@@ -2308,85 +2308,139 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * Organizers can't save the shared header or footer, but can save other
-	 * template parts and reset the header to the theme's.
+	 * Organizers can't change or add templates or template parts, and the
+	 * editors aren't offered to, but they can reset a saved copy to the theme's.
 	 */
-	public function test_header_and_footer_parts_locked_for_organizers() {
-		$this->with_groups_site_theme( array( $this, 'assert_header_and_footer_parts_locked' ) );
+	public function test_templates_locked_for_organizers() {
+		$this->with_groups_site_theme( array( $this, 'assert_templates_locked' ) );
 	}
 
 	/**
-	 * The assertions for `test_header_and_footer_parts_locked_for_organizers()`.
+	 * The assertions for `test_templates_locked_for_organizers()`.
 	 */
-	public function assert_header_and_footer_parts_locked(): void {
-		// A header customized before the lock, which the organizer can reset.
+	public function assert_templates_locked(): void {
+		// A front page saved before the lock, which the organizer can reset.
 		$custom_id = self::factory()->post->create(
 			array(
-				'post_type'    => 'wp_template_part',
-				'post_name'    => 'header',
+				'post_type'    => 'wp_template',
+				'post_name'    => 'front-page',
 				'post_status'  => 'publish',
 				'post_content' => '<!-- wp:site-title /-->',
 			)
 		);
 		wp_set_object_terms( $custom_id, 'groups-site', 'wp_theme' );
-		wp_set_object_terms( $custom_id, 'header', 'wp_template_part_area' );
-		$this->assertSame( 'custom', get_block_template( 'groups-site//header', 'wp_template_part' )->source );
+		$this->assertSame( 'custom', get_block_template( 'groups-site//front-page' )->source );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
-		foreach ( array( 'header', 'footer' ) as $slug ) {
-			$request = new \WP_REST_Request( 'POST', "/wp/v2/template-parts/groups-site//$slug" );
+		$writes = array(
+			'save template'   => array( 'POST', '/wp/v2/templates/groups-site//page' ),
+			'save saved copy' => array( 'PUT', '/wp/v2/templates/groups-site//front-page' ),
+			'add template'    => array( 'POST', '/wp/v2/templates' ),
+			'save part'       => array( 'POST', '/wp/v2/template-parts/groups-site//footer' ),
+			'add part'        => array( 'POST', '/wp/v2/template-parts' ),
+			'autosave'        => array( 'POST', '/wp/v2/templates/groups-site//page/autosaves' ),
+		);
+
+		foreach ( $writes as $label => list( $method, $route ) ) {
+			$request = new \WP_REST_Request( $method, $route );
+			$request->set_param( 'slug', 'sidebar' );
 			$request->set_param( 'content', '<!-- wp:site-title /-->' );
 
 			$response = rest_do_request( $request );
 
-			$this->assertSame( 403, $response->get_status(), $slug );
-			$this->assertSame( 'groups_locked_template_part', $response->get_data()['code'], $slug );
+			$this->assertSame( 403, $response->get_status(), $label );
+			$this->assertSame( 'groups_locked_template', $response->get_data()['code'], $label );
 		}
 
-		// Core sanitizes a new part's slug when it saves it, so `HEADER` and
-		// `Footer` would replace the shared parts too.
-		foreach ( array( 'header', 'HEADER', 'Footer' ) as $slug ) {
-			$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts' );
-			$request->set_param( 'slug', $slug );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
-
-			$this->assertSame( 403, rest_do_request( $request )->get_status(), "new $slug" );
-		}
-
+		$this->assertSame( 'theme', get_block_template( 'groups-site//page' )->source );
 		$this->assertSame( 'theme', get_block_template( 'groups-site//footer', 'wp_template_part' )->source );
 
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts' );
-		$request->set_param( 'slug', 'sidebar' );
-		$request->set_param( 'content', '<!-- wp:site-title /-->' );
+		// The editors hide template editing when the `Allow` header leaves out saves.
+		$request  = new \WP_REST_Request( 'OPTIONS', '/wp/v2/templates/groups-site//page' );
+		$response = rest_send_allow_header( rest_do_request( $request ), rest_get_server(), $request );
+		$this->assertSame( 'GET, DELETE', $response->get_headers()['Allow'] );
 
-		$this->assertSame( 201, rest_do_request( $request )->get_status(), 'other part' );
-
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts/groups-site//header' );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/templates/groups-site//front-page' );
 		$request->set_param( 'source', 'theme' );
 
 		$this->assertSame( 200, rest_do_request( $request )->get_status(), 'reset' );
-		$this->assertSame( 'theme', get_block_template( 'groups-site//header', 'wp_template_part' )->source );
+		$this->assertSame( 'theme', get_block_template( 'groups-site//front-page' )->source );
 	}
 
 	/**
-	 * Network admins can still change the shared header.
+	 * Network admins can still change templates.
 	 */
-	public function test_header_part_editable_by_network_admins() {
-		$this->with_groups_site_theme( array( $this, 'assert_header_part_editable' ) );
+	public function test_templates_editable_by_network_admins() {
+		$this->with_groups_site_theme( array( $this, 'assert_templates_editable' ) );
 	}
 
 	/**
-	 * The assertions for `test_header_part_editable_by_network_admins()`.
+	 * The assertions for `test_templates_editable_by_network_admins()`.
 	 */
-	public function assert_header_part_editable(): void {
+	public function assert_templates_editable(): void {
 		$super_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$this->make_network_admin( $super_id );
 		wp_set_current_user( $super_id );
 
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts/groups-site//header' );
-		$request->set_param( 'content', '<!-- wp:site-title /-->' );
+		foreach ( array( '/wp/v2/templates/groups-site//page', '/wp/v2/template-parts/groups-site//header' ) as $route ) {
+			$request = new \WP_REST_Request( 'POST', $route );
+			$request->set_param( 'content', '<!-- wp:site-title /-->' );
 
-		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+			$this->assertSame( 200, rest_do_request( $request )->get_status(), $route );
+		}
+	}
+
+	/**
+	 * Gutenberg's Template Activation experiment, which site admins can turn on,
+	 * moves template saves to `created-templates`. Organizers can't save there either.
+	 */
+	public function test_created_templates_locked_for_organizers() {
+		global $wp_rest_server;
+
+		// What the experiment does to the post type.
+		$original = (array) get_post_type_object( 'wp_template' );
+		register_post_type(
+			'wp_template', // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Re-registers the core type as the experiment does.
+			array_merge(
+				$original,
+				array(
+					'rest_base'                       => 'created-templates',
+					'rest_controller_class'           => 'WP_REST_Posts_Controller',
+					'autosave_rest_controller_class'  => null,
+					'revisions_rest_controller_class' => null,
+					// Drop the controllers an earlier test cached.
+					'rest_controller'                 => null,
+					'autosave_rest_controller'        => null,
+					'revisions_rest_controller'       => null,
+				)
+			)
+		);
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Rebuilds the routes for the changed post type.
+
+		try {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+			$request = new \WP_REST_Request( 'POST', '/wp/v2/created-templates' );
+			$request->set_param( 'slug', 'front-page' );
+			$request->set_param( 'status', 'publish' );
+			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+
+			$response = rest_do_request( $request );
+
+			$this->assertSame( 403, $response->get_status() );
+			$this->assertSame( 'groups_locked_template', $response->get_data()['code'] );
+
+			// The posts controller ignores `source`, so it isn't a reset here.
+			$saved_id = self::factory()->post->create( array( 'post_type' => 'wp_template' ) );
+			$request  = new \WP_REST_Request( 'POST', "/wp/v2/created-templates/$saved_id" );
+			$request->set_param( 'source', 'theme' );
+			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+
+			$this->assertSame( 403, rest_do_request( $request )->get_status(), 'reset' );
+		} finally {
+			register_post_type( 'wp_template', $original ); // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Restores the core type.
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Don't leak the changed routes into the next test.
+		}
 	}
 }

@@ -53,6 +53,9 @@ class Test_Groups_Site_I18n extends Groups_TestCase {
 	 */
 	private function get_text_nodes( string $markup ): array {
 		$markup = preg_replace( '/<!--.*?-->/s', '', $markup );
+		// A field's value is data, not copy, whether it's an input's `value`
+		// or a textarea's contents (the calendar address).
+		$markup = preg_replace( '#(<textarea\b[^>]*>).*?(</textarea>)#is', '$1$2', $markup );
 		$nodes  = array();
 
 		foreach ( preg_split( '/<[^>]*>/', $markup ) as $node ) {

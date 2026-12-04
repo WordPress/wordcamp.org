@@ -23,5 +23,7 @@ defined( 'ABSPATH' ) || exit;
 	<!-- wp:paragraph {"fontSize":"small","textColor":"charcoal-3","className":"groups-site-events-intro"} -->
 	<p class="groups-site-events-intro has-charcoal-3-color has-text-color has-small-font-size"><?php echo wp_kses_post( __( 'Gatherings, workshops, and socials — see what&rsquo;s coming up, or browse everything the group has hosted.', 'wordcamporg' ) ); ?></p>
 	<!-- /wp:paragraph -->
+
+	<!-- wp:pattern {"slug":"groups-site/calendar-subscribe"} /-->
 </div>
 <!-- /wp:group -->

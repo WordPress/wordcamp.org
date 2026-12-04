@@ -1,0 +1,56 @@
+/*
+ * A row of the info card, under the short link: "Share on WhatsApp, LinkedIn,
+ * X", then the share sheet button where there is one. Wraps rather than
+ * pushing the card wider.
+ */
+
+.wporg-event-share {
+	align-items: center;
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--10);
+	margin: 0;
+	min-width: 0;
+}
+
+.wporg-event-share__links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--wp--preset--spacing--10);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wporg-event-share__links li:not(:last-child)::after {
+	color: var(--wp--preset--color--charcoal-4);
+	content: "·";
+	margin-inline-start: var(--wp--preset--spacing--10);
+}
+
+.wporg-event-share__more {
+	background: var(--wp--preset--color--white);
+	border: 1px solid var(--wp--preset--color--light-grey-1);
+	border-radius: 2px;
+	color: var(--wp--preset--color--charcoal-0);
+	cursor: pointer;
+	font-family: var(--wp--preset--font-family--inter);
+	font-size: var(--wp--preset--font-size--extra-small);
+	font-weight: 600;
+	line-height: 1.5;
+	padding: 2px var(--wp--preset--spacing--10);
+}
+
+.wporg-event-share__more:hover {
+	background: var(--wp--preset--color--light-grey-2);
+}
+
+.wporg-event-share__more:focus-visible {
+	outline: 2px solid var(--wp--preset--color--blueberry-1);
+	outline-offset: 2px;
+}
+
+.wporg-event-share__more[hidden] {
+	display: none;
+}

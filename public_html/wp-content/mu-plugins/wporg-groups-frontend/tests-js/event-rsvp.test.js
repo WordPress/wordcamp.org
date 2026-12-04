@@ -42,6 +42,7 @@ function createContext() {
 		rsvpNotice: '',
 		rsvpNoticeSuccess: false,
 		rsvpNoticeError: false,
+		rsvpApi: '/wp-json/wporg-groups/v1/event/12/rsvp',
 	};
 }
 
@@ -871,7 +872,7 @@ describe( 'event RSVP waiting list', () => {
 		const { actions } = loadStore();
 		const originalLocation = window.location;
 		delete window.location;
-		window.location = { reload: jest.fn() };
+		window.location = { href: 'http://localhost/', origin: 'http://localhost', reload: jest.fn() };
 		mockContext.canViewWaiting = true;
 
 		mockRsvp( {

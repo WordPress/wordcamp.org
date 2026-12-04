@@ -1206,11 +1206,14 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 	 * then deletes every flag row and re-adds only configured slugs, silently destroying
 	 * the activity flags on the first manual save of that attendee.
 	 *
-	 * Re-checking in wp-admin closes that window without touching the checkout path, and
-	 * writes only when something is actually missing.
+	 * Re-checking when someone who manages CampTix settings loads wp-admin closes that
+	 * window without touching the checkout path, and writes only when something is
+	 * actually missing.
 	 */
 	public function maybe_heal_activity_admin_flag_config() {
-		if ( ! $this->admin_flags_active() ) {
+		global $camptix;
+
+		if ( ! $this->admin_flags_active() || ! current_user_can( $camptix->caps['manage_options'] ) ) {
 			return;
 		}
 

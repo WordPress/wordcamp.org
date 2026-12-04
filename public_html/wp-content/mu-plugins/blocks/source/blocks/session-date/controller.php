@@ -34,7 +34,7 @@ function render( $attributes, $content, $block ) {
 
 	$post_ID = $block->context['postId'];
 	$date    = absint( get_post_meta( $post_ID, '_wcpt_session_time', true ) );
-	$format  = isset( $attributes['format'] ) ? $attributes['format'] : __( 'F j, Y g:i a' );
+	$format  = ! empty( $attributes['format'] ) ? $attributes['format'] : __( 'F j, Y g:i a' );
 
 	if ( isset( $attributes['showTimezone'] ) && $attributes['showTimezone'] ) {
 		$format .= ' T';

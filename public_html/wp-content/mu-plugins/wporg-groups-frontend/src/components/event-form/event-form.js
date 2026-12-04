@@ -171,11 +171,8 @@ function EventForm(
 
 	// Picking a duration or an end time is what sets how long the event is.
 	const updateTimeEnd = ( value ) => {
-		if ( ! value ) {
-			durationRef.current = null;
-		} else if ( form.time_start ) {
-			durationRef.current = getDuration( form.time_start, value );
-		}
+		// With no start yet, the duration is taken once a start is typed.
+		durationRef.current = value && form.time_start ? getDuration( form.time_start, value ) : null;
 		updateField( 'time_end', value );
 	};
 

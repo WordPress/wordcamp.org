@@ -24,6 +24,12 @@ describe( 'event times', () => {
 		expect( getDuration( '18:00', '' ) ).toBeNull();
 	} );
 
+	it( 'keeps no duration for equal times or an all-day event', () => {
+		expect( getDuration( '10:00', '10:00' ) ).toBeNull();
+		expect( getDuration( '00:00', '23:59' ) ).toBeNull();
+		expect( getDuration( '00:00', '23:30' ) ).toBe( 1410 );
+	} );
+
 	it( 'keeps the duration when the start moves (#2500)', () => {
 		const duration = getDuration( '18:00', '20:00' );
 

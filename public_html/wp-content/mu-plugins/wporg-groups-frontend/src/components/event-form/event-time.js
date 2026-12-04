@@ -46,14 +46,27 @@ export function getMinutesBetween( start, end ) {
 }
 
 /**
+ * Minutes from 00:00 to 23:59, the times an all-day event loads with.
+ */
+const ALL_DAY_MINUTES = 23 * 60 + 59;
+
+/**
  * The duration to keep when the start time moves.
+ *
+ * Nothing is kept when the times don't describe a span the form can carry:
+ * equal times, and an all-day event's 00:00 to 23:59, which moved along
+ * would end the next day.
  *
  * @param {string} start Start time in `HH:MM` format.
  * @param {string} end   End time in `HH:MM` format.
- * @return {number|null} Minutes, or null when either time is missing.
+ * @return {number|null} Minutes, or null when there is no duration to keep.
  */
 export function getDuration( start, end ) {
-	return start && end ? getMinutesBetween( start, end ) : null;
+	if ( ! start || ! end ) {
+		return null;
+	}
+	const minutes = getMinutesBetween( start, end );
+	return minutes > 0 && minutes < ALL_DAY_MINUTES ? minutes : null;
 }
 
 /**

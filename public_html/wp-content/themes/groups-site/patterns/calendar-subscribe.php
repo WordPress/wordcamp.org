@@ -17,7 +17,9 @@
  * The `webcal://` link hands the feed to the visitor's calendar app (Apple
  * Calendar, Outlook). Google Calendar and other web calendars don't answer
  * that scheme, so the plain address is shown too, in a read-only field to
- * copy into their "From URL" option. Pasting it is what subscribes; clicking
+ * copy into their "From URL" option. It's a read-only textarea, not an
+ * input: an organizer's Site Editor save runs the template through kses,
+ * which drops an `<input>`. Pasting it is what subscribes; clicking
  * an `https` link to the feed would only download a one-off copy, so it isn't
  * linked.
  *
@@ -28,7 +30,9 @@ namespace WordCamp\Groups\Site\Patterns\CalendarSubscribe;
 
 defined( 'ABSPATH' ) || exit;
 
-$feed_url = get_post_type_archive_feed_link( 'gatherpress_event', 'ical' );
+// GatherPress adds `?type=past` on the past events view. The iCal feed only
+// lists upcoming events whatever it says, so leave it off the address.
+$feed_url = remove_query_arg( 'type', (string) get_post_type_archive_feed_link( 'gatherpress_event', 'ical' ) );
 
 // No event archive, so no feed to subscribe to.
 if ( ! $feed_url ) {
@@ -49,7 +53,7 @@ $webcal_url = preg_replace( '#^https?://#i', 'webcal://', $feed_url );
 
 	<!-- wp:html -->
 	<label for="groups-site-calendar-subscribe-url"><?php esc_html_e( 'For Google Calendar or another web calendar, add a calendar &ldquo;From URL&rdquo; and paste this address:', 'wordcamporg' ); ?></label>
-	<input id="groups-site-calendar-subscribe-url" class="groups-site-calendar-subscribe__url" type="text" readonly value="<?php echo esc_attr( $feed_url ); ?>" />
+	<textarea id="groups-site-calendar-subscribe-url" class="groups-site-calendar-subscribe__url" rows="2" readonly><?php echo esc_textarea( $feed_url ); ?></textarea>
 	<!-- /wp:html -->
 </details>
 <!-- /wp:details -->

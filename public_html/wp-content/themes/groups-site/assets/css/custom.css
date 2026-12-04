@@ -875,6 +875,8 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	background: var(--wp--preset--color--light-grey-2);
 	color: var(--wp--preset--color--charcoal-1);
 	font: inherit;
+	overflow-wrap: anywhere;
+	resize: none;
 }
 
 .groups-site-events-empty {

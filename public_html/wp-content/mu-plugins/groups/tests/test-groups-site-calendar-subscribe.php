@@ -145,9 +145,34 @@ class Test_Groups_Site_Calendar_Subscribe extends Groups_TestCase {
 		$this->assertTrue( $processor->next_tag( 'details' ) );
 		$this->assertTrue( $processor->next_tag( 'a' ) );
 		$this->assertSame( 'webcal://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/', $processor->get_attribute( 'href' ) );
-		$this->assertTrue( $processor->next_tag( 'input' ) );
-		$this->assertSame( $feed_url, $processor->get_attribute( 'value' ) );
+		$this->assertTrue( $processor->next_tag( 'textarea' ) );
 		$this->assertTrue( $processor->get_attribute( 'readonly' ) );
+		$this->assertStringContainsString( '>' . $feed_url . '</textarea>', $markup );
+	}
+
+	/**
+	 * The past events view hands out the same address as the others.
+	 */
+	public function test_pattern_leaves_the_past_view_off_the_address() {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		add_filter( 'post_type_archive_feed_link', static fn( $link ) => add_query_arg( 'type', 'past', $link ), 20 );
+		$markup = $this->render_pattern();
+
+		$this->assertStringContainsString( 'href="webcal://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/"', $markup );
+		$this->assertStringNotContainsString( 'type=past', $markup );
+	}
+
+	/**
+	 * The address field survives an organizer's Site Editor save, which runs
+	 * the inlined pattern through kses.
+	 */
+	public function test_address_survives_a_template_save_by_an_organizer() {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$saved = wp_unslash( wp_filter_post_kses( wp_slash( $this->render_pattern() ) ) );
+
+		$this->assertStringContainsString( 'http://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/</textarea>', $saved );
 	}
 
 	/**

@@ -5,6 +5,7 @@
  */
 
 import { store, getContext } from '@wordpress/interactivity';
+import { goToSameOriginUrl, sameOriginFetch } from '../../components/same-origin';
 
 store( 'wporg/group-membership', {
 	state: {
@@ -34,7 +35,7 @@ store( 'wporg/group-membership', {
 			const ctx = getContext();
 
 			if ( ! ctx.isLoggedIn ) {
-				window.location.href = ctx.loginUrl;
+				goToSameOriginUrl( ctx.loginUrl );
 				return;
 			}
 
@@ -46,7 +47,7 @@ store( 'wporg/group-membership', {
 			ctx.errorMessage = '';
 
 			try {
-				const resp = await fetch( ctx.joinApi, {
+				const resp = await sameOriginFetch( ctx.joinApi, {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: { 'X-WP-Nonce': await getNonce( ctx ) },
@@ -88,7 +89,7 @@ store( 'wporg/group-membership', {
 			ctx.loading = true;
 
 			try {
-				const resp = await fetch( ctx.leaveApi, {
+				const resp = await sameOriginFetch( ctx.leaveApi, {
 					method: 'DELETE',
 					credentials: 'same-origin',
 					headers: { 'X-WP-Nonce': await getNonce( ctx ) },
@@ -128,7 +129,7 @@ store( 'wporg/group-membership', {
 			ctx.errorMessage = '';
 
 			try {
-				const resp = await fetch( ctx.stepDownApi, {
+				const resp = await sameOriginFetch( ctx.stepDownApi, {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: {
@@ -174,7 +175,7 @@ store( 'wporg/group-membership', {
 			ctx.preferenceNoticeError = false;
 
 			try {
-				const resp = await fetch( ctx.preferenceApi, {
+				const resp = await sameOriginFetch( ctx.preferenceApi, {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: {
@@ -221,7 +222,7 @@ async function getNonce( ctx ) {
 	// Fallback: use the GatherPress nonce endpoint.
 	const apiBase = window.GatherPress?.urls?.eventApiUrl;
 	if ( apiBase ) {
-		const nonceResp = await fetch( apiBase + '/nonce', {
+		const nonceResp = await sameOriginFetch( apiBase + '/nonce', {
 			credentials: 'same-origin',
 		} );
 		const nonceData = await nonceResp.json();

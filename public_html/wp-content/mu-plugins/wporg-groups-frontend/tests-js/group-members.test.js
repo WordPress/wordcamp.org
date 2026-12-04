@@ -44,7 +44,7 @@ describe( 'group members self-serve role switcher', () => {
 		global.fetch = jest.fn();
 
 		delete window.location;
-		window.location = { reload: jest.fn() };
+		window.location = { href: 'http://localhost/', origin: 'http://localhost', reload: jest.fn() };
 	} );
 
 	afterEach( () => {

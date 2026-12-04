@@ -820,6 +820,7 @@ function run_fetch( array $job ): void {
 
 	$job['plan'] = array(
 		'group_results'    => plan_group( $job['site_id'], $job['data']['group'] ),
+		'group_meetup'     => group_meetup_fields( $job['data']['group'] ),
 		'events'           => array_map( __NAMESPACE__ . '\summarize_event_row', plan_events( $job['site_id'], $job['data']['events'] ) ),
 		'organizer_counts' => $job['match_people'] ? plan_organizers( $job['site_id'], $job['data']['organizers'] ) : null,
 		'member_counts'    => $job['match_people'] ? plan_members( $job['site_id'], $job['data']['members'], $job['data']['organizers'] ) : null,
@@ -867,6 +868,7 @@ function run_import_batch( array $job ): void {
 		}
 
 		$job['results']['group_results'] = $results;
+		$job['results']['group_meetup']  = group_meetup_fields( $data['group'] );
 		$job['cursor']                   = array(
 			'step'   => $job['match_people'] ? 'organizers' : 'events',
 			'offset' => 0,
@@ -1016,11 +1018,193 @@ function summarize_event_row( array $row ): array {
 			'is_past'    => $event['is_past'],
 			'venue'      => $event['venue'] ? array( 'name' => $event['venue']['name'] ) : null,
 		),
-		'status'  => $row['status'],
-		'message' => $row['message'] ?? '',
-		'rsvps'    => $row['rsvps'] ?? null,
-		'backfill' => $row['backfill'] ?? null,
+		'status'    => $row['status'],
+		'message'   => $row['message'] ?? '',
+		'rsvps'     => $row['rsvps'] ?? null,
+		'backfill'  => $row['backfill'] ?? null,
+		'post_id'   => (int) ( $row['post_id'] ?? 0 ),
+		'venue_id'  => (int) ( $row['venue_id'] ?? 0 ),
+		'meetup_in' => meetup_fields( $event ),
 	);
+}
+
+/**
+ * Whether text says "Meetup", in any case, outside a link or address (#2496).
+ *
+ * "Meetup" is a trademark, so whoever runs an import is pointed at imported
+ * content that uses it, to reword with the organizers. Nothing replaces it
+ * automatically: it turns up in names, quotes and links, where a blind
+ * replacement could break the text or change what it says.
+ *
+ * Only what readers see counts. Tags go first, taking attributes like `href`
+ * with them, then anything shaped like a URL, domain or email address, so
+ * `https://www.meetup.com/...` or a bare `meetup.com` isn't flagged, while
+ * "WordPress Meetup Greenfield" and "meetups" are. A domain needs a lowercase
+ * ending, so "Meetup.Next time" still counts, and an email address needs a
+ * domain, so "Kansai WordPress Meetup@大阪" counts too.
+ *
+ * @param string $text Plain text or HTML.
+ */
+function mentions_meetup( string $text ): bool {
+	if ( false === stripos( $text, 'meetup' ) ) {
+		return false;
+	}
+
+	// Only real tags go, so "We <3 our Meetup" keeps its text.
+	$text  = preg_replace( '#<(script|style)\b.*?</\1\s*>#is', ' ', $text ) ?? $text;
+	$text  = preg_replace( '#</?[a-z!][^>]*>#i', ' ', $text ) ?? $text;
+	$text  = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	$words = preg_split( '/[\s()\[\]<>"]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
+
+	foreach ( $words as $word ) {
+		if ( false === stripos( $word, 'meetup' ) ) {
+			continue;
+		}
+
+		$word = rtrim( $word, '.,;:!?\'' );
+
+		$is_address = false !== strpos( $word, '://' )
+			|| preg_match( '/^[^@]+@[^@]+\.[a-z]{2,}$/i', $word )
+			|| 0 === stripos( $word, 'www.' )
+			|| preg_match( '#[a-z0-9-]\.[a-z]{2,}(?:[/:?\#]|$)#', $word );
+
+		if ( ! $is_address ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Which of an event's imported fields mention Meetup (see `mentions_meetup()`).
+ *
+ * @param array $event Normalized event.
+ * @return string[] Any of `title`, `description`, and `venue`.
+ */
+function meetup_fields( array $event ): array {
+	return array_keys(
+		array_filter(
+			array(
+				'title'       => mentions_meetup( (string) ( $event['title'] ?? '' ) ),
+				'description' => mentions_meetup( (string) ( $event['description'] ?? '' ) ),
+				'venue'       => mentions_meetup( (string) ( $event['venue']['name'] ?? '' ) ),
+			)
+		)
+	);
+}
+
+/**
+ * Which of the group's details mention Meetup (see `mentions_meetup()`).
+ *
+ * @param array $group Normalized group.
+ * @return array `name` holds the group's name when it does; `description` is
+ *               true when the description does. Neither key is set otherwise.
+ */
+function group_meetup_fields( array $group ): array {
+	$fields = array();
+
+	if ( mentions_meetup( (string) ( $group['name'] ?? '' ) ) ) {
+		$fields['name'] = $group['name'];
+	}
+
+	if ( mentions_meetup( (string) ( $group['description'] ?? '' ) ) ) {
+		$fields['description'] = true;
+	}
+
+	return $fields;
+}
+
+/**
+ * The imported content that mentions Meetup, for the preview and the result (#2496).
+ *
+ * Only content this import writes: the group's description only when it
+ * fills (or fixes) the About page, and an event or its venue only when the
+ * event is created, refreshed or reformatted. The group's name is listed
+ * whenever it mentions it, since it usually became the site's name. Links
+ * go to each one's edit screen, once the import has written it.
+ *
+ * @param array $job Import job, `ready`, `importing`, `done`, or `failed`.
+ * @return array[] One `{ label, url }` per mention; `url` is '' before the import.
+ */
+function meetup_mentions( array $job ): array {
+	$site_id    = (int) $job['site_id'];
+	$is_preview = in_array( $job['status'], array( 'fetching', 'ready' ), true );
+	$section    = $is_preview ? ( $job['plan'] ?? array() ) : ( $job['results'] ?? array() );
+	$group      = (array) ( $section['group_meetup'] ?? array() );
+	$edit_url   = static function ( int $post_id ) use ( $site_id, $is_preview ): string {
+		return ! $is_preview && $post_id ? get_admin_url( $site_id, 'post.php?post=' . $post_id . '&action=edit' ) : '';
+	};
+	$mentions   = array();
+
+	if ( isset( $group['name'] ) ) {
+		$mentions[] = array(
+			/* translators: %s: Meetup group name. */
+			'label' => sprintf( __( 'Group name: %s', 'wordcamporg' ), $group['name'] ),
+			'url'   => $is_preview ? '' : get_admin_url( $site_id, 'options-general.php' ),
+		);
+	}
+
+	if ( ! empty( $group['description'] ) && in_array( $section['group_results']['about'] ?? '', array( 'set', 'fixed' ), true ) ) {
+		$about = $is_preview ? null : with_site(
+			$site_id,
+			static function () {
+				return get_page_by_path( 'about', OBJECT, 'page' );
+			}
+		);
+
+		$mentions[] = array(
+			'label' => __( 'Group description, on the About page', 'wordcamporg' ),
+			'url'   => $about ? $edit_url( $about->ID ) : '',
+		);
+	}
+
+	$writes = $is_preview ? array( 'create', 'update', 'reformat' ) : array( 'created', 'updated', 'reformatted' );
+	$venues = array();
+	$fields = array(
+		'title'       => __( 'title', 'wordcamporg' ),
+		'description' => __( 'description', 'wordcamporg' ),
+	);
+
+	foreach ( $section['events'] ?? array() as $row ) {
+		if ( ! in_array( $row['status'], $writes, true ) ) {
+			continue;
+		}
+
+		// Reformatting rewrites only an already published event's description.
+		$found = (array) ( $row['meetup_in'] ?? array() );
+		if ( in_array( $row['status'], array( 'reformat', 'reformatted' ), true ) ) {
+			$found = array_intersect( $found, array( 'description' ) );
+		}
+
+		$in = array_values( array_intersect_key( $fields, array_flip( $found ) ) );
+
+		if ( $in ) {
+			$mentions[] = array(
+				'label' => sprintf(
+					/* translators: 1: Event title, 2: Where it says Meetup: "title", "description", or both. */
+					__( 'Event: %1$s (in its %2$s)', 'wordcamporg' ),
+					$row['event']['title'],
+					wp_sprintf( '%l', $in )
+				),
+				'url'   => $edit_url( (int) ( $row['post_id'] ?? 0 ) ),
+			);
+		}
+
+		$venue_name = (string) ( $row['event']['venue']['name'] ?? '' );
+
+		// A venue many events share is listed once.
+		if ( in_array( 'venue', $found, true ) && ! isset( $venues[ $venue_name ] ) ) {
+			$venues[ $venue_name ] = true;
+			$mentions[]            = array(
+				/* translators: %s: Venue name. */
+				'label' => sprintf( __( 'Venue: %s', 'wordcamporg' ), $venue_name ),
+				'url'   => $edit_url( (int) ( $row['venue_id'] ?? 0 ) ),
+			);
+		}
+	}
+
+	return $mentions;
 }
 
 /**
@@ -1543,6 +1727,8 @@ function render_job( array $job ): void {
 		</ul>
 	<?php endif; ?>
 
+	<?php render_meetup_mentions( $job ); ?>
+
 	<h3><?php esc_html_e( 'Events', 'wordcamporg' ); ?></h3>
 	<table class="wp-list-table widefat fixed striped">
 		<thead>
@@ -1572,6 +1758,44 @@ function render_job( array $job ): void {
 			<?php endforeach; ?>
 		</tbody>
 	</table>
+	<?php
+}
+
+/**
+ * List the imported content that mentions Meetup, if any (see `meetup_mentions()`).
+ *
+ * @param array $job Import job.
+ */
+function render_meetup_mentions( array $job ): void {
+	$mentions = meetup_mentions( $job );
+
+	if ( ! $mentions ) {
+		return;
+	}
+
+	$is_preview = 'ready' === $job['status'];
+	?>
+	<h3 id="wporg-meetup-import-mentions"><?php esc_html_e( '"Meetup" in the imported content', 'wordcamporg' ); ?></h3>
+	<p>
+		<?php
+		echo esc_html(
+			$is_preview
+				? __( 'Meetup is a trademark, so these should be reworded with the group\'s organizers. The import leaves them as they are; links to each show here once it\'s done.', 'wordcamporg' )
+				: __( 'Meetup is a trademark, so these should be reworded with the group\'s organizers. The import left them as they are.', 'wordcamporg' )
+		);
+		?>
+	</p>
+	<ul class="ul-disc">
+		<?php foreach ( $mentions as $mention ) : ?>
+			<li>
+				<?php if ( $mention['url'] ) : ?>
+					<a href="<?php echo esc_url( $mention['url'] ); ?>"><?php echo esc_html( $mention['label'] ); ?></a>
+				<?php else : ?>
+					<?php echo esc_html( $mention['label'] ); ?>
+				<?php endif; ?>
+			</li>
+		<?php endforeach; ?>
+	</ul>
 	<?php
 }
 
@@ -2519,6 +2743,7 @@ function normalize_group( array $raw ): array {
 
 	return array(
 		'meetup_id'    => (string) ( $raw['id'] ?? '' ),
+		'name'         => trim( (string) ( $raw['name'] ?? '' ) ),
 		'urlname'      => (string) ( $raw['urlname'] ?? '' ),
 		'description'  => '' !== trim( $description ) ? wp_kses_post( wpautop( markdown_to_html( $description ) ) ) : '',
 		// What imports wrote before Markdown was converted (#2332), so a rerun
@@ -3250,9 +3475,11 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 
 	// Meetup doesn't hand out the meeting link, so the organizer adds it while
 	// reviewing -- and a refresh keeps one they've added.
+	$venue_id = find_or_create_venue( $event['venue'] );
+
 	sync_event_venue(
 		$post_id,
-		find_or_create_venue( $event['venue'] ),
+		$venue_id,
 		$event['is_online'],
 		$existing ? (string) get_post_meta( $post_id, 'gatherpress_online_event_link', true ) : ''
 	);
@@ -3365,10 +3592,11 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 
 	return array(
 		'event'   => $event,
-		'status'  => $existing ? 'updated' : 'created',
-		'post_id' => $post_id,
-		'message' => implode( '; ', array_filter( array( empty( $event['recurrence'] ) ? '' : describe_recurrence( $event ), $photo_error ) ) ),
-		'rsvps'   => $rsvps,
+		'status'   => $existing ? 'updated' : 'created',
+		'post_id'  => $post_id,
+		'venue_id' => $venue_id,
+		'message'  => implode( '; ', array_filter( array( empty( $event['recurrence'] ) ? '' : describe_recurrence( $event ), $photo_error ) ) ),
+		'rsvps'    => $rsvps,
 	);
 }
 

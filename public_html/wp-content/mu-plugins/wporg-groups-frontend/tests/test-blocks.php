@@ -1745,6 +1745,168 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
+	 * Move an event a week into the past.
+	 *
+	 * @param int $event_id Event post ID.
+	 */
+	private function move_event_to_the_past( int $event_id ): void {
+		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '-7 days' ) ),
+				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '-7 days +2 hours' ) ),
+				'timezone'       => 'UTC',
+			)
+		);
+	}
+
+	/**
+	 * Check in the second of an event's attending RSVPs, and no one else.
+	 *
+	 * @param int $event_id Event post ID.
+	 */
+	private function check_in_second_attendee( int $event_id ): void {
+		$records = ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->responses()['attending']['records'];
+		\WordCamp\Groups\Frontend\Check_In\set_checked_in( get_comment( (int) $records[1]['commentId'] ), true );
+	}
+
+	/**
+	 * A past event's RSVP card says how many attended, and with check-ins it
+	 * is the same number as the "Attended" list below it (#2501).
+	 */
+	public function test_event_rsvp_says_attended_on_past_events() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+		$this->check_in_second_attendee( $event_id );
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertSame( 1, preg_match( '/<button[^>]*wporg-event-rsvp__summary.*?<\/button>/s', $output, $summary ) );
+		$this->assertSame( '1 attended View attendees', trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $summary[0] ) ) ) );
+		// The context's label table still carries the upcoming-event formats; only what's shown counts.
+		$this->assertStringNotContainsString( 'going', wp_strip_all_tags( $output ) );
+		$this->assertStringContainsString( 'Attended (1)', do_blocks( '<!-- wp:wporg/event-attendees /-->' ) );
+
+		// The view module re-renders the count line from these on hydration.
+		$tags = new \WP_HTML_Tag_Processor( $output );
+		$tags->next_tag();
+		$context = json_decode( (string) $tags->get_attribute( 'data-wp-context' ), true );
+		$this->assertTrue( $context['isPast'] );
+		$this->assertSame( 1, $context['attendingCount'] );
+		$this->assertSame( '%s attended', $context['labels']['countPastSingular'] );
+	}
+
+	/**
+	 * Without check-ins every attending RSVP counts, for an attendee too: a
+	 * past event has no "You and N others" to offer.
+	 */
+	public function test_event_rsvp_counts_rsvps_on_past_events_without_check_ins() {
+		$event_id = $this->create_event_with_attendees( 2 );
+		$this->move_event_to_the_past( $event_id );
+
+		$attendee = ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->responses()['attending']['records'][0]['userId'];
+		wp_set_current_user( (int) $attendee );
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( '2 attended', wp_strip_all_tags( $output ) );
+		$this->assertStringNotContainsString( 'You and', wp_strip_all_tags( $output ) );
+	}
+
+	/**
+	 * A past event nobody came to has no count line, rather than an
+	 * invitation to RSVP.
+	 */
+	public function test_event_rsvp_hides_the_count_on_past_events_nobody_attended() {
+		$event_id = $this->create_event_with_attendees( 0 );
+		$this->move_event_to_the_past( $event_id );
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $output );
+		$this->assertStringNotContainsString( 'RSVP', wp_strip_all_tags( $output ) );
+	}
+
+	/**
+	 * An event card says how many attended a past event, counted like the
+	 * event's own list, and drops GatherPress's script so it stays that way.
+	 */
+	public function test_rsvp_count_says_attended_on_past_events() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+
+		$before = do_blocks( '<!-- wp:gatherpress/rsvp-count {"fontSize":"small"} /-->' );
+		$this->check_in_second_attendee( $event_id );
+		$after = do_blocks( '<!-- wp:gatherpress/rsvp-count {"fontSize":"small"} /-->' );
+
+		wp_reset_postdata();
+
+		$this->assertSame( '3 attended', trim( wp_strip_all_tags( $before ) ) );
+		$this->assertSame( '1 attended', trim( wp_strip_all_tags( $after ) ) );
+		$this->assertStringContainsString( 'has-small-font-size', $after );
+		$this->assertStringNotContainsString( 'data-wp-interactive', $after );
+		$this->assertStringNotContainsString( 'data-counts', $after );
+	}
+
+	/**
+	 * A canceled past event didn't happen, so nothing says anyone attended it.
+	 */
+	public function test_canceled_past_events_say_nobody_attended() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+		( new \GatherPress\Core\Event\Status( $event_id ) )->set( 'canceled' );
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+		$card = do_blocks( '<!-- wp:gatherpress/rsvp-count /-->' );
+		wp_reset_postdata();
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$rsvp = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertSame( '', trim( $card ) );
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $rsvp );
+		$this->assertStringNotContainsString( 'attended', wp_strip_all_tags( $rsvp ) );
+	}
+
+	/**
+	 * An upcoming event's card keeps GatherPress's own count.
+	 */
+	public function test_rsvp_count_is_untouched_on_upcoming_events() {
+		$event_id = $this->create_event_with_attendees( 2 );
+
+		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ),
+				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days +2 hours' ) ),
+				'timezone'       => 'UTC',
+			)
+		);
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+
+		$output = do_blocks( '<!-- wp:gatherpress/rsvp-count /-->' );
+
+		wp_reset_postdata();
+
+		$this->assertStringContainsString( 'data-wp-interactive="gatherpress"', $output );
+		$this->assertStringNotContainsString( 'attended', $output );
+	}
+
+	/**
 	 * Past the first 12, attendees move behind a "Show all" disclosure, and
 	 * every attendee is still in the page exactly once.
 	 */

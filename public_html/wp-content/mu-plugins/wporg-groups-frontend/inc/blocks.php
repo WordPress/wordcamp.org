@@ -8,7 +8,12 @@
 namespace WordCamp\Groups\Frontend\Blocks;
 
 use GatherPress\Core\Blocks\Setup as Blocks_Setup;
+use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Rsvp;
+use WP_HTML_Tag_Processor;
+
+use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
+use function WordCamp\Groups\Frontend\RSVP_Labels\get_count_label;
 
 defined( 'WPINC' ) || die();
 
@@ -137,6 +142,9 @@ function set_script_translations( \WP_Block_Type $block_type ): void {
  * rely on the block disappearing entirely for events with no RSVPs yet, so
  * we suppress the empty case here rather than reintroducing a duplicate
  * `event-rsvp-count` block.
+ *
+ * A past event's attending count is reworded as an attended one; see
+ * `render_past_rsvp_count()`.
  */
 function hide_empty_rsvp_count( ?string $block_content, ?array $block ): ?string {
 	if ( is_null( $block_content ) || is_null( $block )
@@ -154,5 +162,42 @@ function hide_empty_rsvp_count( ?string $block_content, ?array $block ): ?string
 	$responses = ( new Rsvp( $post_id ) )->responses();
 	$count     = (int) ( $responses[ $status ]['count'] ?? 0 );
 
+	if ( 'attending' === $status && class_exists( Event::class ) && ( new Event( $post_id ) )->has_event_past() ) {
+		return render_past_rsvp_count( $block_content, $post_id, $responses['attending']['records'] ?? array() );
+	}
+
 	return $count > 0 ? $block_content : '';
+}
+
+/**
+ * The event card's count for a past event: "5 attended", not "5 Attendees".
+ *
+ * Counted the way the event's own attendee list counts (check-ins once any
+ * were made), so the card and the event page agree (#2501). Rebuilt as plain
+ * markup rather than relabelled: GatherPress's view script rewrites the text
+ * from its own RSVP totals on hydration, and a past event's count can't
+ * change, so it doesn't need the script.
+ *
+ * @param string $block_content GatherPress's rendered block.
+ * @param int    $post_id       Event post ID.
+ * @param array  $records       The event's attending RSVP records.
+ */
+function render_past_rsvp_count( string $block_content, int $post_id, array $records ): string {
+	$count = count( get_attended_records( $post_id, $records ) );
+	$tags  = new WP_HTML_Tag_Processor( $block_content );
+
+	if ( ! $count || ! $tags->next_tag() ) {
+		return '';
+	}
+
+	// Keep the wrapper's block supports (font size, colour); drop the rest.
+	$class = (string) $tags->get_attribute( 'class' );
+	$style = (string) $tags->get_attribute( 'style' );
+
+	return sprintf(
+		'<div class="%1$s"%2$s><span class="gatherpress-rsvp-count__text">%3$s</span></div>',
+		esc_attr( $class ),
+		'' === $style ? '' : ' style="' . esc_attr( $style ) . '"',
+		esc_html( get_count_label( $count, false, true ) )
+	);
 }

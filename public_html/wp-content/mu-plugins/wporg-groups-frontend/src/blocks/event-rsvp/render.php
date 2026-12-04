@@ -9,6 +9,7 @@ use GatherPress\Core\Event\Event;
 use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 
+use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
 use function WordCamp\Groups\Frontend\Member_Bans\get_message as get_banned_message;
 use function WordCamp\Groups\Frontend\Member_Bans\is_banned;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_count_formats;
@@ -70,6 +71,16 @@ $count     = (int) ( $attending['count'] ?? 0 );
 
 $waiting_count = (int) ( $responses['waiting_list']['count'] ?? 0 );
 $capacity      = (int) get_post_meta( $event_post_id, 'gatherpress_capacity', true );
+
+// A past event reports who attended, counted the way the attendee list counts
+// them, so the card and the list show the same number (#2501). Its waiting
+// list and capacity no longer mean anything, and "Full" would be RSVP talk.
+if ( $is_past ) {
+	$records       = get_attended_records( $event_post_id, $records );
+	$count         = count( $records );
+	$waiting_count = 0;
+	$capacity      = 0;
+}
 
 $current_status = 'no_status';
 if ( $is_login ) {
@@ -158,7 +169,7 @@ $modal_title      = get_modal_title_label( $count, $event_title );
 // Both the count line and the formats the view module re-renders it from come
 // out of `inc/rsvp-labels.php`, so the wording lives in one place. See
 // `getCountParts()` in view.js for the browser-side half of the branching.
-$count_label        = get_count_label( $count, $is_attending );
+$count_label        = get_count_label( $count, $is_attending, $is_past );
 $waiting_line_label = get_waiting_label( $waiting_count, $is_full );
 
 $rsvp_labels = array_merge(
@@ -220,6 +231,7 @@ $context = array(
 	'isLoggedIn'        => $is_login,
 	'isMember'          => $is_member,
 	'isRsvpClosed'      => $is_closed,
+	'isPast'            => $is_past,
 	'currentUserStatus' => $current_status,
 	'attendingCount'    => $count,
 	'waitingCount'      => $waiting_count,
@@ -446,6 +458,8 @@ $wrapper_attributes = get_block_wrapper_attributes(
 		><?php echo esc_html( $window_message ); ?></p>
 	<?php endif; ?>
 
+	<?php // A past event nobody attended has no one to list, and nobody left to invite. ?>
+	<?php if ( $count || ! $is_past ) : ?>
 	<button
 		type="button"
 		class="wporg-event-rsvp__summary<?php echo $has_no_attendees ? ' has-no-attendees' : ''; ?>"
@@ -490,6 +504,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 		?>
 		<span class="screen-reader-text"><?php esc_html_e( 'View attendees', 'wordcamporg' ); ?></span>
 	</button>
+	<?php endif; ?>
 
 	<p
 		class="screen-reader-text wporg-event-rsvp__notice"
@@ -621,7 +636,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 				<?php foreach ( $attendees as $attendee ) : ?>
 					<?php $print_attendee_row( $attendee ); ?>
 				<?php endforeach; ?>
-				<?php if ( empty( $attendees ) ) : ?>
+				<?php if ( empty( $attendees ) && ! $is_past ) : ?>
 					<p class="wporg-event-rsvp__empty"><?php esc_html_e( 'No attendees yet. Be the first to RSVP!', 'wordcamporg' ); ?></p>
 				<?php endif; ?>
 

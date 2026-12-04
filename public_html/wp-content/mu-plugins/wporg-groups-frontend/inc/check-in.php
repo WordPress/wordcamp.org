@@ -53,6 +53,7 @@ namespace WordCamp\Groups\Frontend\Check_In;
 defined( 'WPINC' ) || die();
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
 use GatherPress\Core\Rsvp\Query;
 use GatherPress\Core\Rsvp\Rsvp;
@@ -347,6 +348,41 @@ function get_check_in_scopes( int $event_id ): array {
  */
 function event_has_check_ins( int $event_id, string $recurrence_id = '' ): bool {
 	return in_array( $recurrence_id, get_check_in_scopes( $event_id ), true );
+}
+
+/**
+ * Narrow a past date's attending RSVPs down to the people who attended.
+ *
+ * Once an organizer has checked anyone in on the date in context, "attended"
+ * means checked in, the same as "Events I attended", so the no-shows aren't
+ * credited. Otherwise every attending RSVP counts. The RSVP card, the
+ * attendee list and the event cards all go through this, so a past event
+ * shows the same number everywhere.
+ *
+ * A canceled event or date didn't happen, so nobody attended it, the same
+ * as in "Events I attended".
+ *
+ * @param int   $event_id Event post ID.
+ * @param array $records  GatherPress `responses()['attending']['records']`.
+ * @return array The records that count as attended, in their original order.
+ */
+function get_attended_records( int $event_id, array $records ): array {
+	if ( $records && ( new Event_Status( $event_id ) )->is_canceled() ) {
+		return array();
+	}
+
+	if ( ! $records || ! event_has_check_ins( $event_id, current_scope( $event_id ) ) ) {
+		return $records;
+	}
+
+	prime_check_ins( wp_list_pluck( $records, 'commentId' ) );
+
+	return array_values(
+		array_filter(
+			$records,
+			static fn( array $record ): bool => is_checked_in( (int) ( $record['commentId'] ?? 0 ) )
+		)
+	);
 }
 
 /**

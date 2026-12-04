@@ -37,7 +37,11 @@ store( 'wporg/event-rsvp', {
 
 		get countLabel() {
 			const ctx = getContext();
-			const [ key, value ] = getCountParts( ctx.attendingCount, ctx.currentUserStatus === 'attending' );
+			const [ key, value ] = getCountParts(
+				ctx.attendingCount,
+				ctx.currentUserStatus === 'attending',
+				!! ctx.isPast
+			);
 
 			return null === value ? label( key ) : formatLabel( label( key ), [ formatNumber( value ) ] );
 		},
@@ -743,11 +747,16 @@ async function refreshAttendees( ctx, actionElement ) {
  *
  * @param {number}  count       Number of attendees.
  * @param {boolean} isAttending Whether the current user is one of them.
+ * @param {boolean} isPast      Whether the event has ended.
  * @return {[string, number|null]} Key into `context.labels`, and the number to
  *                                 substitute — or null when the format takes
  *                                 no argument.
  */
-function getCountParts( count, isAttending ) {
+function getCountParts( count, isAttending, isPast ) {
+	if ( isPast ) {
+		return [ 1 === count ? 'countPastSingular' : 'countPastPlural', count ];
+	}
+
 	const others = Math.max( 0, count - 1 );
 
 	if ( isAttending && others > 0 ) {

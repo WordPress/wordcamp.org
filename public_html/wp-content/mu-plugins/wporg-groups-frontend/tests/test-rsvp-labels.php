@@ -53,6 +53,17 @@ class Test_Groups_RSVP_Labels extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A past event says how many attended, whoever is looking (#2501).
+	 *
+	 * Mirrored by the past-event cases in `tests-js/event-rsvp.test.js`.
+	 */
+	public function test_get_count_label_on_a_past_event(): void {
+		$this->assertSame( '1 attended', get_count_label( 1, false, true ) );
+		$this->assertSame( '5 attended', get_count_label( 5, false, true ) );
+		$this->assertSame( '5 attended', get_count_label( 5, true, true ) );
+	}
+
+	/**
 	 * The formats shipped to `view.js` render the same line as the server, at
 	 * counts other than the ones they were harvested at.
 	 */
@@ -65,5 +76,7 @@ class Test_Groups_RSVP_Labels extends WP_UnitTestCase {
 		$this->assertSame( get_count_label( 14, false ), sprintf( $formats['countPlural'], '14' ) );
 		$this->assertSame( get_count_label( 2, true ), sprintf( $formats['countYouAndOneOther'], '1' ) );
 		$this->assertSame( get_count_label( 15, true ), sprintf( $formats['countYouAndOthers'], '14' ) );
+		$this->assertSame( get_count_label( 1, false, true ), sprintf( $formats['countPastSingular'], '1' ) );
+		$this->assertSame( get_count_label( 5, true, true ), sprintf( $formats['countPastPlural'], '5' ) );
 	}
 }

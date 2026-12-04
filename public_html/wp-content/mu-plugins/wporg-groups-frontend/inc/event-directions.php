@@ -92,10 +92,11 @@ function register_meta(): void {
 /**
  * Reduce a submitted note to plain text, keeping its line breaks.
  *
- * Tags are stripped the way `wcorg_sanitize_plain_text()` does it, so
- * `Hall < 100 seats` keeps its text, and the result is decoded again: the
- * note is stored as text and escaped wherever it is printed, including in
- * the plain-text confirmation where an entity would show literally.
+ * Only real tags go, so "Parking <2h free, >2h paid" and
+ * "Call Ana <ana@example.org>" keep their text. Nothing is decoded: the note
+ * is stored as typed and escaped wherever it is printed, which also keeps
+ * this safe to run more than once (the route's schema, `set_event_directions()`
+ * and the meta's own callback all do).
  *
  * Runs of blank lines collapse to one, so a note can have paragraphs but
  * not push the rest of the card down with empty space.
@@ -108,8 +109,12 @@ function sanitize( $text ): string {
 		return '';
 	}
 
-	$text = str_replace( array( "\r\n", "\r" ), "\n", (string) $text );
-	$text = html_entity_decode( wcorg_sanitize_plain_text( $text, true ), ENT_QUOTES, 'UTF-8' );
+	// Cut it down before the patterns run; tags can only make it shorter.
+	$text = mb_substr( (string) $text, 0, MAX_LENGTH * 4 );
+	$text = str_replace( array( "\r\n", "\r" ), "\n", $text );
+
+	$text = preg_replace( '#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $text ) ?? '';
+	$text = preg_replace( '#</?[a-z][a-z0-9-]*(?:\s[^>]*)?/?>#i', '', $text ) ?? '';
 
 	// Tabs and other control characters, but not the line breaks.
 	$text = preg_replace( '/[^\P{Cc}\n]/u', ' ', $text ) ?? '';
@@ -142,7 +147,8 @@ function set_event_directions( int $event_id, string $text ): void {
 		return;
 	}
 
-	update_post_meta( $event_id, META_KEY, $text );
+	// `update_post_meta()` unslashes, which would eat a typed backslash.
+	update_post_meta( $event_id, META_KEY, wp_slash( $text ) );
 }
 
 /**

@@ -11,6 +11,7 @@ use WP_REST_Request;
 use function WordCamp\Groups\Frontend\Event_Directions\append_to_venue_block;
 use function WordCamp\Groups\Frontend\Event_Directions\get_event_directions;
 use function WordCamp\Groups\Frontend\Event_Directions\sanitize;
+use function WordCamp\Groups\Frontend\Event_Directions\set_event_directions;
 use function WordCamp\Groups\Frontend\REST\create_event;
 use function WordCamp\Groups\Frontend\REST\get_event_form_data;
 use function WordCamp\Groups\Frontend\REST\save_draft;
@@ -165,6 +166,35 @@ class Test_Groups_Event_Directions extends Groups_TestCase {
 		$this->assertSame( 'Room bold', sanitize( 'Room <b>bold</b><script>alert(1)</script>' ) );
 		$this->assertSame( 'Hall < 100 seats & a café', sanitize( 'Hall < 100 seats & a café' ) );
 		$this->assertSame( '', sanitize( array( 'Gate 3' ) ) );
+	}
+
+	/**
+	 * Only real tags go: text in angle brackets is kept, and nothing is
+	 * decoded, so running it again changes nothing.
+	 */
+	public function test_sanitize_keeps_text_in_angle_brackets() {
+		$notes = array(
+			'Parking <2h free, >2h paid',
+			'Call Ana <ana@example.org> at the door',
+			'Press &lt;Enter&gt; on the keypad',
+			'Use the N\\S stairwell',
+		);
+
+		foreach ( $notes as $note ) {
+			$this->assertSame( $note, sanitize( $note ) );
+			$this->assertSame( sanitize( $note ), sanitize( sanitize( $note ) ) );
+		}
+	}
+
+	/**
+	 * A backslash survives the save.
+	 */
+	public function test_note_keeps_backslashes() {
+		$event_id = self::factory()->post->create( array( 'post_type' => 'gatherpress_event' ) );
+
+		set_event_directions( $event_id, 'Use the N\\S stairwell, room 4\\5' );
+
+		$this->assertSame( 'Use the N\\S stairwell, room 4\\5', get_event_directions( $event_id ) );
 	}
 
 	/**

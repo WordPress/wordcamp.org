@@ -14,8 +14,14 @@
  * from a server that predates this, and is left alone rather than guessed at.
  */
 ( function () {
-	const BLOCK_SELECTOR = '.wp-block-gatherpress-online-event-link';
+	const BLOCK_SELECTOR = '.wp-block-gatherpress-online-event-link[data-wp-interactive="gatherpress"]';
 	const TEXT_SELECTOR = '.gatherpress-online-event__text';
+	const TOOLTIP_CLASS = 'gatherpress-tooltip';
+	const TOOLTIP_ATTRIBUTES = [
+		'data-gatherpress-tooltip',
+		'data-gatherpress-tooltip-text-color',
+		'data-gatherpress-tooltip-bg-color',
+	];
 
 	/**
 	 * The event this element belongs to, as GatherPress's own render records it.
@@ -41,9 +47,9 @@
 	 * @param {Element}     block The online-event-link wrapper.
 	 * @param {string}      tag   'a' or 'span'.
 	 * @param {string|null} href  The meeting URL, for 'a'.
-	 * @param {string}      html  The label markup, as PHP escaped it.
+	 * @param {string}      label The label, as PHP rendered it.
 	 */
-	function render( block, tag, href, html ) {
+	function render( block, tag, href, label ) {
 		const current = block.querySelector( TEXT_SELECTOR );
 		if ( ! current ) {
 			return;
@@ -56,11 +62,50 @@
 			next.target = '_blank';
 			next.rel = 'noopener noreferrer';
 		}
-		// Both labels are authored in PHP — one in single-event.html, one in
-		// functions.php — and arrive already escaped for output.
-		next.innerHTML = html;
+		appendLabel( next, label );
 
 		current.replaceWith( next );
+	}
+
+	/**
+	 * Add a label to an element as text, keeping GatherPress's tooltip span.
+	 *
+	 * @param {Element} target The label element.
+	 * @param {string}  label  The label, as PHP rendered it.
+	 */
+	function appendLabel( target, label ) {
+		const parsed = new window.DOMParser().parseFromString( label, 'text/html' );
+
+		parsed.body.childNodes.forEach( function ( node ) {
+			if ( node.nodeType === window.Node.ELEMENT_NODE && node.classList.contains( TOOLTIP_CLASS ) ) {
+				const tooltip = document.createElement( 'span' );
+				tooltip.className = TOOLTIP_CLASS;
+				TOOLTIP_ATTRIBUTES.forEach( function ( name ) {
+					if ( node.hasAttribute( name ) ) {
+						tooltip.setAttribute( name, node.getAttribute( name ) );
+					}
+				} );
+				tooltip.textContent = node.textContent;
+				target.appendChild( tooltip );
+			} else if ( node.nodeType === window.Node.ELEMENT_NODE || node.nodeType === window.Node.TEXT_NODE ) {
+				target.appendChild( document.createTextNode( node.textContent ) );
+			}
+		} );
+	}
+
+	/**
+	 * The meeting URL, if it is an http(s) URL.
+	 *
+	 * @param {string} url The URL from the RSVP response.
+	 * @return {string} The URL, or an empty string.
+	 */
+	function webUrl( url ) {
+		try {
+			const parsed = new URL( url, window.location.href );
+			return 'https:' === parsed.protocol || 'http:' === parsed.protocol ? url : '';
+		} catch {
+			return '';
+		}
 	}
 
 	/**
@@ -86,8 +131,10 @@
 				return;
 			}
 
-			if ( detail.onlineEventLink ) {
-				render( block, 'a', detail.onlineEventLink, join );
+			const href = detail.onlineEventLink ? webUrl( detail.onlineEventLink ) : '';
+
+			if ( href ) {
+				render( block, 'a', href, join );
 			} else {
 				render( block, 'span', null, description );
 			}

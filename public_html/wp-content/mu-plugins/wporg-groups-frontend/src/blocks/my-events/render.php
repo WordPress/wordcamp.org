@@ -173,9 +173,23 @@ $wporg_date_format = ( get_date_format() ?: 'M j, Y' ) . ' \· ' . ( get_time_fo
 ?>
 <section <?php echo $wporg_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 	<?php foreach ( $wporg_sections as $wporg_section ) : ?>
-		<h2 class="wporg-section-heading wporg-my-events__heading">
-			<?php echo esc_html( $wporg_section['heading'] ); ?>
-		</h2>
+		<?php if ( ! empty( $wporg_section['more_url'] ) ) : ?>
+			<?php // Beside the heading, so the list reads as a teaser before the cards do. ?>
+			<div class="wporg-my-events__header">
+				<h2 class="wporg-section-heading wporg-my-events__heading">
+					<?php echo esc_html( $wporg_section['heading'] ); ?>
+				</h2>
+				<p class="wporg-my-events__more has-small-font-size">
+					<a href="<?php echo esc_url( $wporg_section['more_url'] ); ?>">
+						<?php esc_html_e( 'View all', 'wordcamporg' ); ?><span class="screen-reader-text"> <?php esc_html_e( 'events I attended', 'wordcamporg' ); ?></span> &rarr;
+					</a>
+				</p>
+			</div>
+		<?php else : ?>
+			<h2 class="wporg-section-heading wporg-my-events__heading">
+				<?php echo esc_html( $wporg_section['heading'] ); ?>
+			</h2>
+		<?php endif; ?>
 		<div class="wporg-my-events__list">
 			<?php
 			foreach ( $wporg_section['entries'] as $wporg_entry ) :
@@ -236,10 +250,5 @@ $wporg_date_format = ( get_date_format() ?: 'M j, Y' ) . ' \· ' . ( get_time_fo
 				</div>
 			<?php endforeach; ?>
 		</div>
-		<?php if ( ! empty( $wporg_section['more_url'] ) ) : ?>
-			<p class="wporg-my-events__more has-small-font-size">
-				<a href="<?php echo esc_url( $wporg_section['more_url'] ); ?>"><?php esc_html_e( 'View all events I attended', 'wordcamporg' ); ?> &rarr;</a>
-			</p>
-		<?php endif; ?>
 	<?php endforeach; ?>
 </section>

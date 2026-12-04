@@ -161,6 +161,7 @@ export default function EventsTab() {
 				time_start: res.fields.time_start || '',
 				time_end: res.fields.time_end || '',
 				venue_id: res.fields.venue_id || 0,
+				directions: res.fields.directions || '',
 				is_online: !! res.fields.is_online,
 				online_event_link: res.fields.online_event_link || '',
 				featured_image_id: res.fields.featured_image_id || 0,

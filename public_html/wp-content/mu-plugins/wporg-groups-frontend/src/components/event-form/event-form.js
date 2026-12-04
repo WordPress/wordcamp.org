@@ -39,6 +39,7 @@ import FeaturedImagePicker from './featured-image-picker';
 import DurationField from './duration-field';
 import { getDuration, followStartTime } from './event-time';
 import VenueField from './venue-field';
+import DirectionsField from './directions-field';
 import TimezoneField from './timezone-field';
 import LanguageField from './language-field';
 import TopicsField from './topics-field';
@@ -57,6 +58,7 @@ const EMPTY_FORM = {
 	time_start: '',
 	time_end: '',
 	venue_select: '',
+	directions: '',
 	is_online: false,
 	online_event_link: '',
 	timezone: '',
@@ -212,6 +214,7 @@ function EventForm(
 					time_start: res.fields.time_start || '',
 					time_end: res.fields.time_end || '',
 					venue_select: res.fields.venue_id ? String( res.fields.venue_id ) : '',
+					directions: res.fields.directions || '',
 					is_online: !! res.fields.is_online,
 					online_event_link: res.fields.online_event_link || '',
 					timezone: res.fields.timezone || '',
@@ -393,6 +396,17 @@ function EventForm(
 				onOpenVenueEditor={ onOpenVenueEditor }
 				classPrefix={ classPrefix }
 			/>
+
+			{ /* Only with a venue to find: the note is shown under it, and
+			   nowhere for an online-only event. Kept in the form state
+			   either way, so picking "No venue" and back doesn't lose it. */ }
+			{ form.venue_select && form.venue_select !== '__new__' && (
+				<DirectionsField
+					value={ form.directions }
+					onChange={ ( v ) => updateField( 'directions', v ) }
+					classPrefix={ classPrefix }
+				/>
+			) }
 
 			<div className={ `${ classPrefix }__online-event` }>
 				<ToggleControl

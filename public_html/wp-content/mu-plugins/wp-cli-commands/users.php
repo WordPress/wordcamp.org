@@ -16,7 +16,7 @@ class WordCamp_CLI_Users extends WP_CLI_Command {
 	 *
 	 * It was most likely caused by the fact that
 	 * wporg-mu-plugins/enable-rich-editing-by-default.php was not being included, so the setting
-	 * defaulted to being off, and would be permenantly saved as off when they updated their
+	 * defaulted to being off, and would be permanently saved as off when they updated their
 	 * profile to change something else.
 	 *
 	 * enable-rich-editing-by-default.php was enabled in wordcamp:changeset:2069. Now that the

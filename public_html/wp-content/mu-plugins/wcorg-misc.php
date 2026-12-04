@@ -90,7 +90,7 @@ add_filter( 'pre_option_wp_attachment_pages_enabled', '__return_zero' );
  * We want to let organizers use shortcodes inside Text widgets.
  */
 add_filter( 'widget_text', 'do_shortcode' );
-// todo can remove this after ugprade to 4.9
+// todo can remove this after upgrade to 4.9
 
 /**
  * Output a menu via a shortcode

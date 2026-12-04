@@ -701,7 +701,7 @@ if ( ! class_exists( 'Meetup_Admin' ) ) :
 		 * @param string  $old_status
 		 * @param WP_Post $meetup
 		 *
-		 * @return null|bool Will be null if notification was not enabled, or false if notifcation was attempted but failed. true if notification was successful
+		 * @return null|bool Will be null if notification was not enabled, or false if notification was attempted but failed. true if notification was successful
 		 */
 		public function notify_application_status_in_slack( $new_status, $old_status, WP_Post $meetup ) {
 			if ( 'wcpt-mtp-active' === $new_status && 'wcpt-mtp-active' !== $old_status ) {

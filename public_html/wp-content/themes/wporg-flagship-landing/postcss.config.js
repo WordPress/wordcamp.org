@@ -6,7 +6,7 @@ const plugins = [
 
 	require( 'postcss-custom-media' ),
 
-	// Enable transforms for stage 2+, explictly enable nesting (stage 1).
+	// Enable transforms for stage 2+, explicitly enable nesting (stage 1).
 	require( 'postcss-preset-env' )( {
 		stage: 2,
 		features: {

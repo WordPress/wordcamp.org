@@ -45,7 +45,7 @@ class Stripe_Client {
 	 *
 	 * @see https://stripe.com/docs/api/checkout/sessions/create
 	 *
-	 * @param array $args The arguements for the checkout session.
+	 * @param array $args The arguments for the checkout session.
 	 * @return object
 	 *
 	 * @throws Exception

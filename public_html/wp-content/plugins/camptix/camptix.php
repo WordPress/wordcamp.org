@@ -7701,7 +7701,7 @@ class CampTix_Plugin {
 	}
 
 	/**
-	 * Get's a piece of post meta data associated with a payment token
+	 * Gets a piece of post meta data associated with a payment token
 	 *
 	 * @param string $payment_token
 	 * @param string $field The name of the post meta field, e.g., 'tix_transaction_id'

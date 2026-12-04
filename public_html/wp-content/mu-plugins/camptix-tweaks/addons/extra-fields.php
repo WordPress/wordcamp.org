@@ -109,7 +109,7 @@ abstract class Extra_Fields extends CampTix_Addon {
 			return;
 		}
 
-		// If not overriden, use the slug in the filters.
+		// If not overridden, use the slug in the filters.
 		$this->filter_slug ??= static::SLUG;
 
 		// Ask the question.
@@ -151,7 +151,7 @@ abstract class Extra_Fields extends CampTix_Addon {
 		}
 
 		$questions[ static::SLUG ] = (object) array(
-			// Immitate a WP_Post with metadata..
+			// Imitate a WP_Post with metadata.
 			'ID'           => static::SLUG,
 			'post_title'   => apply_filters( "camptix_{$this->filter_slug}_question_text", $this->question, $ticket_id ),
 			'a11y_label'   => $this->a11y_label,

@@ -61,7 +61,7 @@ class CampTix_Require_Login extends CampTix_Addon {
 	 * Block all normal CampTix checkout actions if the user is logged out
 	 *
 	 * If a logged-out user attempts to submit a request for any action other than 'login',
-	 * it will be overriden with the 'login' action so that they first have to login.
+	 * it will be overridden with the 'login' action so that they first have to login.
 	 */
 	public function block_unauthenticated_actions() {
 		/** @var $camptix CampTix_Plugin */

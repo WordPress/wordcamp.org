@@ -1826,6 +1826,28 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
+	 * A canceled past event didn't happen, so nothing says anyone attended it.
+	 */
+	public function test_canceled_past_events_say_nobody_attended() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+		( new \GatherPress\Core\Event\Status( $event_id ) )->set( 'canceled' );
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+		$card = do_blocks( '<!-- wp:gatherpress/rsvp-count /-->' );
+		wp_reset_postdata();
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$rsvp = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertSame( '', trim( $card ) );
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $rsvp );
+		$this->assertStringNotContainsString( 'attended', wp_strip_all_tags( $rsvp ) );
+	}
+
+	/**
 	 * An upcoming event's card keeps GatherPress's own count.
 	 */
 	public function test_rsvp_count_is_untouched_on_upcoming_events() {

@@ -53,6 +53,7 @@ namespace WordCamp\Groups\Frontend\Check_In;
 defined( 'WPINC' ) || die();
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
 use GatherPress\Core\Rsvp\Query;
 use GatherPress\Core\Rsvp\Rsvp;
@@ -358,11 +359,18 @@ function event_has_check_ins( int $event_id, string $recurrence_id = '' ): bool 
  * attendee list and the event cards all go through this, so a past event
  * shows the same number everywhere.
  *
+ * A canceled event or date didn't happen, so nobody attended it, the same
+ * as in "Events I attended".
+ *
  * @param int   $event_id Event post ID.
  * @param array $records  GatherPress `responses()['attending']['records']`.
  * @return array The records that count as attended, in their original order.
  */
 function get_attended_records( int $event_id, array $records ): array {
+	if ( $records && ( new Event_Status( $event_id ) )->is_canceled() ) {
+		return array();
+	}
+
 	if ( ! $records || ! event_has_check_ins( $event_id, current_scope( $event_id ) ) ) {
 		return $records;
 	}

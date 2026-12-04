@@ -3,9 +3,13 @@
 namespace WordCamp\Groups\Tests;
 
 use WP_REST_Request;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
+use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
+use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
 use WordCamp\Groups\Frontend\Members\Members_Controller;
 
 use function WordCamp\Groups\Frontend\Leave_Cleanup\cancel_future_rsvps;
+use function WordCamp\Groups\Frontend\Leave_Cleanup\check_waiting_list;
 use function WordCamp\Groups\Frontend\Leave_Cleanup\get_rsvp_comments;
 use function WordCamp\Groups\Frontend\Leave_Cleanup\is_future_rsvp;
 
@@ -188,6 +192,86 @@ class Test_Groups_Leave_Cleanup extends Groups_TestCase {
 			'The seat the leaver gave up should go to whoever was waiting for it.'
 		);
 		$this->assertSame( 1, $this->attending_count( $event_id ) );
+	}
+
+	/**
+	 * On a series the limit is per date, so a seat freed on one date goes to
+	 * that date's waiting list even when the other dates' attendees add up
+	 * past the limit.
+	 */
+	public function test_freed_seat_promotes_the_waiting_list_of_its_date() {
+		$date    = gmdate( 'Y-m-d', strtotime( '+14 days' ) );
+		$weekday = strtoupper( substr( gmdate( 'D', strtotime( $date ) ), 0, 2 ) );
+
+		Recurring_Events_Database::maybe_install();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/event' );
+		$request->set_body_params(
+			array(
+				'title'      => 'Weekly meetup',
+				'date'       => $date,
+				'time_start' => '18:00',
+				'time_end'   => '20:00',
+				'capacity'   => 1,
+				'recurrence' => array(
+					'frequency' => 'weekly',
+					'interval'  => 1,
+					'weekdays'  => array( $weekday ),
+					'end_type'  => 'count',
+					'count'     => 2,
+				),
+			)
+		);
+		$request->set_attributes( array( 'args' => \WordCamp\Groups\Frontend\REST\event_args_schema() ) );
+		$request->sanitize_params();
+		$event_id = (int) \WordCamp\Groups\Frontend\REST\create_event( $request )->get_data()['id'];
+
+		list( $first, $second ) = Occurrences::all( $event_id );
+
+		$stayer_id  = $this->create_member();
+		$leaver_id  = $this->create_member();
+		$waiting_id = $this->create_member();
+
+		$on = function ( $occurrence, $callback ) use ( $event_id ) {
+			Context::set( $occurrence );
+			$result = $callback( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) );
+			Context::set( null );
+
+			return $result;
+		};
+
+		$on( $first, fn( $rsvp ) => $rsvp->save( $stayer_id, 'attending' ) );
+		$on( $second, fn( $rsvp ) => $rsvp->save( $leaver_id, 'attending' ) );
+		$on( $second, fn( $rsvp ) => $rsvp->save( $waiting_id, 'attending' ) );
+		$this->assertSame( 'waiting_list', $on( $second, fn( $rsvp ) => $rsvp->get( $waiting_id )['status'] ), 'Precondition: the second date is full.' );
+
+		$this->assertSame( 1, cancel_future_rsvps( $leaver_id ) );
+
+		$this->assertSame( 'attending', $on( $second, fn( $rsvp ) => $rsvp->get( $waiting_id )['status'] ) );
+		$this->assertSame( 'attending', $on( $first, fn( $rsvp ) => $rsvp->get( $stayer_id )['status'] ) );
+	}
+
+	/**
+	 * A date that can no longer be found is skipped, not checked across the
+	 * whole series, which would count every date's attendees against the limit.
+	 */
+	public function test_missing_date_does_not_check_the_whole_series() {
+		$event_id = $this->create_event( false );
+		update_post_meta( $event_id, 'gatherpress_capacity', 1 );
+
+		$leaver_id  = $this->create_member();
+		$waiting_id = $this->create_member();
+
+		$rsvp = new \GatherPress\Core\Rsvp\Rsvp( $event_id );
+		$rsvp->save( $leaver_id, 'attending' );
+		$rsvp->save( $waiting_id, 'attending' );
+		wp_delete_comment( (int) $rsvp->get( $leaver_id )['comment_id'] );
+		\GatherPress\Core\Rsvp\Cache::delete( $event_id );
+
+		check_waiting_list( $event_id, '20991231T180000' );
+
+		$this->assertSame( 'waiting_list', ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->get( $waiting_id )['status'] );
 	}
 
 	/**

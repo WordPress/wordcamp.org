@@ -8,6 +8,8 @@
 namespace WordCamp\Groups\Frontend\Leave_Cleanup;
 
 use WordCamp\Groups\Frontend\My_Events;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
+use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
 
 defined( 'WPINC' ) || die();
 
@@ -63,12 +65,12 @@ function cancel_future_rsvps( int $user_id ): int {
 		}
 
 		if ( wp_delete_comment( $comment_id ) ) {
-			$touched[ $event_id ] = $event_id;
+			$touched[ $event_id ][ $recurrence_ids[ $comment_id ] ?? '' ] = true;
 			++$cancelled;
 		}
 	}
 
-	foreach ( $touched as $event_id ) {
+	foreach ( $touched as $event_id => $dates ) {
 		\GatherPress\Core\Rsvp\Cache::delete( $event_id );
 
 		/*
@@ -79,10 +81,42 @@ function cancel_future_rsvps( int $user_id ): int {
 		 * would have promoted anyone, and a member leaving a full event left
 		 * the waiting list sitting behind a seat that was now empty.
 		 */
-		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->check_waiting_list();
+		foreach ( array_keys( $dates ) as $recurrence_id ) {
+			check_waiting_list( $event_id, (string) $recurrence_id );
+		}
 	}
 
 	return $cancelled;
+}
+
+/**
+ * Offer a freed seat to the waiting list of the date it was on.
+ *
+ * A series takes RSVPs one date at a time, so the limit applies to each
+ * date. Without the date in context GatherPress would count every date's
+ * attendees against it at once, as `REST\maybe_save_capacity()` notes, so a
+ * date that can no longer be found is skipped rather than checked that way.
+ *
+ * @param int    $event_id      Event the seat was on.
+ * @param string $recurrence_id Occurrence the seat was on, if any.
+ */
+function check_waiting_list( int $event_id, string $recurrence_id ): void {
+	if ( '' === $recurrence_id ) {
+		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->check_waiting_list();
+
+		return;
+	}
+
+	$occurrence = class_exists( Occurrences::class ) ? Occurrences::get( $event_id, $recurrence_id ) : null;
+
+	if ( ! $occurrence ) {
+		return;
+	}
+
+	$previous = Context::get();
+	Context::set( $occurrence );
+	( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->check_waiting_list();
+	Context::set( $previous );
 }
 
 /**

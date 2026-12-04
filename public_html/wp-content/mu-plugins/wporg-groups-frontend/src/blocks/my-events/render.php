@@ -40,7 +40,7 @@ $wporg_member_id = get_current_user_id();
 
 /*
  * `variant` lets the group home show the two lists in different places
- * (#2406): "My upcoming events" at the top, "Events I attended" below the
+ * (#2406): "My upcoming events" at the top, "Recently attended" below the
  * group's own upcoming events. The past variant still loads the upcoming list,
  * to know whether it has to carry the header link's anchor.
  */
@@ -131,7 +131,7 @@ if ( $wporg_shows_upcoming && $wporg_upcoming ) {
 
 if ( $wporg_past ) {
 	$wporg_sections[] = array(
-		'heading'  => __( 'Events I attended', 'wordcamporg' ),
+		'heading'  => __( 'Recently attended', 'wordcamporg' ),
 		'entries'  => $wporg_past,
 		'more_url' => $wporg_has_more_past ? get_attended_events_url() : '',
 	);

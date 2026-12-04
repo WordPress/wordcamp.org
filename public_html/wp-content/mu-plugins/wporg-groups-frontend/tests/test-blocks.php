@@ -916,7 +916,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
-		$this->assertStringContainsString( 'Events I attended', $output );
+		$this->assertStringContainsString( 'Recently attended', $output );
 		$this->assertStringContainsString( 'A meetup already had', $output );
 
 		// The section exists on the strength of the past list alone, so the
@@ -1154,7 +1154,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
 		$this->assertLessThan(
-			strpos( $output, 'Events I attended' ),
+			strpos( $output, 'Recently attended' ),
 			strpos( $output, 'My upcoming events' ),
 			'The upcoming list should render above the attended one.'
 		);

@@ -37,6 +37,7 @@ import DescriptionEditor, { ensureCoreBlocksRegistered } from './description-edi
 import buildEventPayload from './build-payload';
 import FeaturedImagePicker from './featured-image-picker';
 import DurationField from './duration-field';
+import { getDuration, followStartTime } from './event-time';
 import VenueField from './venue-field';
 import TimezoneField from './timezone-field';
 import LanguageField from './language-field';
@@ -132,6 +133,9 @@ function EventForm(
 	const [ topicSuggestions, setTopicSuggestions ] = useState( [] );
 	const descriptionRef = useRef( () => '' );
 	const cancelLoadRef = useRef( () => {} );
+	// Minutes from start to end, kept outside the form state so it survives
+	// the start field being briefly empty while the organizer types.
+	const durationRef = useRef( null );
 
 	// Bumped whenever we load fresh data into the form.
 	const [ editorKey, setEditorKey ] = useState( 0 );
@@ -152,6 +156,24 @@ function EventForm(
 	const updateField = ( field, value ) => {
 		setForm( ( prev ) => ( { ...prev, [ field ]: value } ) );
 		markChanged();
+	};
+
+	// A new start time moves the end time too, so the duration stays put.
+	const updateTimeStart = ( value ) => {
+		const timeEnd = followStartTime( value, durationRef.current, form.time_end );
+		if ( value && timeEnd ) {
+			// Picks up an end time that was set before there was a start.
+			durationRef.current = getDuration( value, timeEnd );
+		}
+		setForm( ( prev ) => ( { ...prev, time_start: value, time_end: timeEnd } ) );
+		markChanged();
+	};
+
+	// Picking a duration or an end time is what sets how long the event is.
+	const updateTimeEnd = ( value ) => {
+		// With no start yet, the duration is taken once a start is typed.
+		durationRef.current = value && form.time_start ? getDuration( form.time_start, value ) : null;
+		updateField( 'time_end', value );
 	};
 
 	// `query` names what to load, e.g. `event_id=12`; empty loads the create defaults.
@@ -183,6 +205,7 @@ function EventForm(
 					url: res.fields.featured_image_url || '',
 				} );
 				setRecurrence( normalizeRecurrence( res.fields.recurrence ) );
+				durationRef.current = getDuration( res.fields.time_start || '', res.fields.time_end || '' );
 				setForm( {
 					title: res.fields.title || '',
 					date: res.fields.date || '',
@@ -335,14 +358,14 @@ function EventForm(
 					label={ __( 'Start time', 'wordcamporg' ) }
 					type="time"
 					value={ form.time_start }
-					onChange={ ( v ) => updateField( 'time_start', v ) }
+					onChange={ updateTimeStart }
 					required
 					__nextHasNoMarginBottom
 				/>
 				<DurationField
 					timeStart={ form.time_start }
 					timeEnd={ form.time_end }
-					onChange={ ( v ) => updateField( 'time_end', v ) }
+					onChange={ updateTimeEnd }
 					classPrefix={ classPrefix }
 				/>
 			</div>

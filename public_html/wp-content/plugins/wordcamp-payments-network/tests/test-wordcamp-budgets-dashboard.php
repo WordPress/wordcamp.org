@@ -28,7 +28,10 @@ class Test_Budgets_Dashboard extends WP_UnitTestCase {
 		// `WCP_Payment_Request::save_payment()` (hooked to `save_post`) looks
 		// up the current user to log who made the change; without one, the
 		// factory-created posts below trip a "read property on false" warning.
-		wp_set_current_user( $factory->user->create( array( 'role' => 'administrator' ) ) );
+		// Only network admins may store a request as approved.
+		$network_admin_id = $factory->user->create( array( 'role' => 'administrator' ) );
+		grant_super_admin( $network_admin_id );
+		wp_set_current_user( $network_admin_id );
 
 		$factory->post->create( array(
 			'post_type'   => 'wcp_payment_request',
@@ -84,6 +87,8 @@ class Test_Budgets_Dashboard extends WP_UnitTestCase {
 
 		Payment_Requests_Dashboard::upgrade(); // Create index table.
 		Payment_Requests_Dashboard::aggregate(); // Populate index table.
+
+		revoke_super_admin( $network_admin_id );
 	}
 
 	/**

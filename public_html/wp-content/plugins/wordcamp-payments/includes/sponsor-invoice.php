@@ -419,62 +419,72 @@ function display_post_states( $states, $post ) {
  * @return array
  */
 function set_invoice_status( $post_data, $post_data_raw ) {
-	if ( ! \WordCamp_Budgets::post_edit_is_actionable( $post_data, POST_TYPE ) ) {
+	if ( POST_TYPE !== $post_data['post_type'] ) {
 		return $post_data;
 	}
 
-	// The row still holds the status this save is about to overwrite. See `remember_status_before_save()`.
-	\WordCamp_Budgets::remember_status_before_save( $post_data_raw['ID'] ?? null );
-
-	$sponsor = prepare_sponsor_data( $post_data_raw['_wcbsi_sponsor_id'] ?? null );
-	$sponsor = array_pop( $sponsor );
-
 	$draft_statuses = array( 'auto-draft', 'draft' );
-	$stored_status  = isset( $post_data_raw['ID'] ) ? get_post_status( (int) $post_data_raw['ID'] ) : false;
-	// phpcs:ignore WordPress.Security.NonceVerification -- nonce protection is granted before this hook is called.
-	$sending    = in_array( $post_data['post_status'], $draft_statuses, true ) && isset( $_POST['send-invoice'] );
-	$submitting = $sending || ( 'wcbsi_submitted' === $post_data['post_status'] && in_array( $stored_status ?: 'auto-draft', $draft_statuses, true ) );
+	$stored_status  = ! empty( $post_data_raw['ID'] ) ? get_post_status( (int) $post_data_raw['ID'] ) : 'auto-draft';
+	$actionable     = \WordCamp_Budgets::post_edit_is_actionable( $post_data, POST_TYPE );
 
-	/*
-	 * Submitting needs what the send form checks, since it requests vetting. Saves after that, like approving or
-	 * paying, only need the contact fields, so invoices sent before the website was required can still move along.
-	 */
-	$sponsor_fields_complete = 'true' === $sponsor['data_attributes'][ $submitting ? 'required-fields-complete' : 'contact-fields-complete' ];
+	if ( $actionable ) {
+		// The row still holds the status this save is about to overwrite. See `remember_status_before_save()`.
+		\WordCamp_Budgets::remember_status_before_save( $post_data_raw['ID'] ?? null );
 
-	$required_invoice_fields = array(
-		'_wcbsi_sponsor_id', '_wcbsi_description', '_wcbsi_currency', '_wcbsi_amount',
-		'_wcbsi_qbo_class_id',
-	);
-	$invoice_fields_complete = required_fields_complete( $post_data_raw, $required_invoice_fields );
+		$sponsor = prepare_sponsor_data( $post_data_raw['_wcbsi_sponsor_id'] ?? null );
+		$sponsor = array_pop( $sponsor );
 
-	if ( ! $sponsor_fields_complete || ! $invoice_fields_complete ) {
-		// Set to draft if any required info isn't available.
-		$post_data['post_status'] = 'draft';
+		// phpcs:ignore WordPress.Security.NonceVerification -- nonce protection is granted before this hook is called.
+		$sending    = in_array( $post_data['post_status'], $draft_statuses, true ) && isset( $_POST['send-invoice'] );
+		$submitting = $sending || ( 'wcbsi_submitted' === $post_data['post_status'] && in_array( $stored_status, $draft_statuses, true ) );
 
-		// todo display message to user letting them know why this is happening.
-		// todo this should run after save, b/c sanitization/validation could empty out some fields.
-
-	} elseif ( $sending ) {
 		/*
-		 * Only set to submitted if the previous status was a draft, because a network admin can make changes
-		 * after it's been submitted, and we don't want to revert the post status in those cases.
+		 * Submitting needs what the send form checks, since it requests vetting. Saves after that, like approving
+		 * or paying, only need the contact fields, so invoices sent before the website was required can still move
+		 * along.
 		 */
+		$sponsor_fields_complete = 'true' === $sponsor['data_attributes'][ $submitting ? 'required-fields-complete' : 'contact-fields-complete' ];
 
-		$post_data['post_status'] = 'wcbsi_submitted';
+		$required_invoice_fields = array(
+			'_wcbsi_sponsor_id', '_wcbsi_description', '_wcbsi_currency', '_wcbsi_amount',
+			'_wcbsi_qbo_class_id',
+		);
+		$invoice_fields_complete = required_fields_complete( $post_data_raw, $required_invoice_fields );
+
+		if ( ! $sponsor_fields_complete || ! $invoice_fields_complete ) {
+			// Set to draft if any required info isn't available.
+			$post_data['post_status'] = 'draft';
+
+			// todo display message to user letting them know why this is happening.
+			// todo this should run after save, b/c sanitization/validation could empty out some fields.
+
+		} elseif ( $sending ) {
+			/*
+			 * Only set to submitted if the previous status was a draft, because a network admin can make changes
+			 * after it's been submitted, and we don't want to revert the post status in those cases.
+			 */
+
+			$post_data['post_status'] = 'wcbsi_submitted';
+		}
 	}
 
 	/*
 	 * Statuses past submission (approval, payment, etc.) are reserved for network admins. For everyone
-	 * else, keep the status within the set a requester can set, defaulting to draft.
+	 * else, keep the status within the set a requester can set, defaulting to draft. Submitting goes through
+	 * the checks above.
 	 *
-	 * Keyed on the stored status, so this only applies while the invoice is still requester-editable
-	 * (draft). Status changes made once it's further along, and the initial insert of a new invoice, are
-	 * left as-is.
+	 * Keyed on the stored status (a new invoice counts as a draft), so this only applies while the invoice is
+	 * still requester-editable (draft). Status changes made once it's further along are left as-is.
 	 */
-	if ( ! current_user_can( 'manage_network' ) ) {
-		$requester_statuses = array( 'auto-draft', 'draft', 'wcbsi_submitted' );
+	if ( ! current_user_can( 'manage_network' ) && in_array( $stored_status, $draft_statuses, true ) ) {
+		// Requesters may delete their own drafts, matching `modify_capabilities()`.
+		$requester_statuses = array( 'auto-draft', 'draft', 'trash' );
 
-		if ( in_array( $stored_status, $draft_statuses, true ) && ! in_array( $post_data['post_status'], $requester_statuses, true ) ) {
+		if ( $actionable ) {
+			$requester_statuses[] = 'wcbsi_submitted';
+		}
+
+		if ( ! in_array( $post_data['post_status'], $requester_statuses, true ) ) {
 			$post_data['post_status'] = 'draft';
 		}
 	}

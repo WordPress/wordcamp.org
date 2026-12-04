@@ -324,6 +324,188 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 		$this->assertSame( 'trash', $this->trash_draft_as_requester( 'wcb_sponsor_invoice' ) );
 	}
 
+	// -- Every save path --------------------------------------------------------------------------------
+
+	/**
+	 * Statuses reserved for network admins, and what a requester's own draft keeps instead.
+	 *
+	 * @return array[]
+	 */
+	public function data_reserved_statuses() {
+		return array(
+			'approved reimbursement' => array( 'wcb_reimbursement', 'wcb-approved', 'wcb-pending-approval' ),
+			'paid reimbursement'     => array( 'wcb_reimbursement', 'wcb-paid', 'wcb-pending-approval' ),
+			'approved invoice'       => array( 'wcb_sponsor_invoice', 'wcbsi_approved', 'draft' ),
+			'paid invoice'           => array( 'wcb_sponsor_invoice', 'wcbsi_paid', 'draft' ),
+			'submitted invoice'      => array( 'wcb_sponsor_invoice', 'wcbsi_submitted', 'draft' ),
+		);
+	}
+
+	/**
+	 * Save the requester's own draft through the Edit screen's handler, `edit_post()`, asking for a status.
+	 *
+	 * @param string $post_type
+	 * @param string $status The status the save asks for.
+	 * @param string $action The `action` query var of the request the save arrives in.
+	 *
+	 * @return string The draft's status afterwards.
+	 */
+	protected function edit_draft_as_requester( $post_type, $status, $action ) {
+		wp_set_current_user( self::$requester_id );
+
+		$sponsor = $this->create_complete_sponsor();
+		$draft   = $this->create_draft( $post_type );
+
+		$_GET['action']     = $action;
+		$_REQUEST['action'] = $action;
+
+		edit_post( array_merge(
+			array(
+				'post_ID'     => $draft,
+				'post_type'   => $post_type,
+				'post_status' => $status,
+				'action'      => 'editpost',
+			),
+			$this->complete_invoice_fields( $sponsor )
+		) );
+
+		return get_post_status( $draft );
+	}
+
+	/**
+	 * The reserved statuses stay with network admins whichever action the save arrives under.
+	 *
+	 * @dataProvider data_reserved_statuses
+	 *
+	 * @param string $post_type
+	 * @param string $status
+	 * @param string $expected
+	 */
+	public function test_non_network_admin_cannot_set_reserved_status_under_any_action( $post_type, $status, $expected ) {
+		foreach ( array( 'trash', 'untrash', 'restore', 'bulk_edit' ) as $action ) {
+			$this->assertSame( $expected, $this->edit_draft_as_requester( $post_type, $status, $action ), $action );
+		}
+	}
+
+	/**
+	 * A network admin may still set them on any save.
+	 *
+	 * @dataProvider data_reserved_statuses
+	 *
+	 * @param string $post_type
+	 * @param string $status
+	 */
+	public function test_network_admin_can_set_reserved_status_under_any_action( $post_type, $status ) {
+		$sponsor = $this->create_complete_sponsor();
+		$draft   = $this->create_draft( $post_type );
+
+		wp_set_current_user( self::$network_admin_id );
+
+		$_GET['action']     = 'trash';
+		$_REQUEST['action'] = 'trash';
+
+		edit_post( array_merge(
+			array(
+				'post_ID'     => $draft,
+				'post_type'   => $post_type,
+				'post_status' => $status,
+				'action'      => 'editpost',
+			),
+			$this->complete_invoice_fields( $sponsor )
+		) );
+
+		$this->assertSame( $status, get_post_status( $draft ) );
+	}
+
+	/**
+	 * Statuses reserved for network admins on new posts, and what a requester's new post gets instead.
+	 *
+	 * @return array[]
+	 */
+	public function data_reserved_statuses_on_insert() {
+		return array(
+			'approved reimbursement' => array( 'wcb_reimbursement', 'wcb-approved', 'wcb-pending-approval' ),
+			'paid reimbursement'     => array( 'wcb_reimbursement', 'wcb-paid', 'wcb-pending-approval' ),
+			'approved payment'       => array( 'wcp_payment_request', 'wcb-approved', 'wcb-pending-approval' ),
+			'paid payment'           => array( 'wcp_payment_request', 'wcb-paid', 'wcb-pending-approval' ),
+			'approved invoice'       => array( 'wcb_sponsor_invoice', 'wcbsi_approved', 'draft' ),
+			'paid invoice'           => array( 'wcb_sponsor_invoice', 'wcbsi_paid', 'draft' ),
+		);
+	}
+
+	/**
+	 * A new post counts as a draft, so it starts within the requester's statuses too.
+	 *
+	 * @dataProvider data_reserved_statuses_on_insert
+	 *
+	 * @param string $post_type
+	 * @param string $status
+	 * @param string $expected
+	 */
+	public function test_non_network_admin_cannot_create_post_in_reserved_status( $post_type, $status, $expected ) {
+		wp_set_current_user( self::$requester_id );
+
+		$post_id = wp_insert_post( array_merge(
+			array(
+				'post_type'   => $post_type,
+				'post_status' => $status,
+				'post_title'  => 'New request',
+			),
+			$this->complete_invoice_fields( $this->create_complete_sponsor() )
+		) );
+
+		$this->assertSame( $expected, get_post_status( $post_id ) );
+	}
+
+	/**
+	 * A network admin may create one in any status.
+	 *
+	 * @dataProvider data_reserved_statuses_on_insert
+	 *
+	 * @param string $post_type
+	 * @param string $status
+	 */
+	public function test_network_admin_can_create_post_in_reserved_status( $post_type, $status ) {
+		wp_set_current_user( self::$network_admin_id );
+
+		$post_id = wp_insert_post( array_merge(
+			array(
+				'post_type'   => $post_type,
+				'post_status' => $status,
+				'post_title'  => 'New request',
+			),
+			$this->complete_invoice_fields( $this->create_complete_sponsor() )
+		) );
+
+		$this->assertSame( $status, get_post_status( $post_id ) );
+	}
+
+	/**
+	 * Opening Add New still creates the requester's auto-draft.
+	 *
+	 * @dataProvider data_budget_post_types
+	 *
+	 * @param string $post_type
+	 */
+	public function test_requester_can_start_a_new_post( $post_type ) {
+		wp_set_current_user( self::$requester_id );
+
+		$post = get_default_post_to_edit( $post_type, true );
+
+		$this->assertSame( 'auto-draft', get_post_status( $post->ID ) );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public function data_budget_post_types() {
+		return array(
+			'reimbursement' => array( 'wcb_reimbursement' ),
+			'payment'       => array( 'wcp_payment_request' ),
+			'invoice'       => array( 'wcb_sponsor_invoice' ),
+		);
+	}
+
 	/**
 	 * Create a sponsor whose required contact fields are all filled, so an invoice referencing it is
 	 * considered "complete" and the status rule -- not the missing-fields fallback -- is what applies.

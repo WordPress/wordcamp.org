@@ -1040,7 +1040,8 @@ function summarize_event_row( array $row ): array {
  * with them, then anything shaped like a URL, domain or email address, so
  * `https://www.meetup.com/...` or a bare `meetup.com` isn't flagged, while
  * "WordPress Meetup Greenfield" and "meetups" are. A domain needs a lowercase
- * ending, so "Meetup.Next time" still counts.
+ * ending, so "Meetup.Next time" still counts, and an email address needs a
+ * domain, so "Kansai WordPress Meetup@大阪" counts too.
  *
  * @param string $text Plain text or HTML.
  */
@@ -1049,7 +1050,10 @@ function mentions_meetup( string $text ): bool {
 		return false;
 	}
 
-	$text  = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	// Only real tags go, so "We <3 our Meetup" keeps its text.
+	$text  = preg_replace( '#<(script|style)\b.*?</\1\s*>#is', ' ', $text ) ?? $text;
+	$text  = preg_replace( '#</?[a-z!][^>]*>#i', ' ', $text ) ?? $text;
+	$text  = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	$words = preg_split( '/[\s()\[\]<>"]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
 
 	foreach ( $words as $word ) {
@@ -1060,7 +1064,7 @@ function mentions_meetup( string $text ): bool {
 		$word = rtrim( $word, '.,;:!?\'' );
 
 		$is_address = false !== strpos( $word, '://' )
-			|| false !== strpos( $word, '@' )
+			|| preg_match( '/^[^@]+@[^@]+\.[a-z]{2,}$/i', $word )
 			|| 0 === stripos( $word, 'www.' )
 			|| preg_match( '#[a-z0-9-]\.[a-z]{2,}(?:[/:?\#]|$)#', $word );
 
@@ -1167,7 +1171,13 @@ function meetup_mentions( array $job ): array {
 			continue;
 		}
 
-		$in = array_values( array_intersect_key( $fields, array_flip( (array) ( $row['meetup_in'] ?? array() ) ) ) );
+		// Reformatting rewrites only an already published event's description.
+		$found = (array) ( $row['meetup_in'] ?? array() );
+		if ( in_array( $row['status'], array( 'reformat', 'reformatted' ), true ) ) {
+			$found = array_intersect( $found, array( 'description' ) );
+		}
+
+		$in = array_values( array_intersect_key( $fields, array_flip( $found ) ) );
 
 		if ( $in ) {
 			$mentions[] = array(
@@ -1184,7 +1194,7 @@ function meetup_mentions( array $job ): array {
 		$venue_name = (string) ( $row['event']['venue']['name'] ?? '' );
 
 		// A venue many events share is listed once.
-		if ( in_array( 'venue', (array) ( $row['meetup_in'] ?? array() ), true ) && ! isset( $venues[ $venue_name ] ) ) {
+		if ( in_array( 'venue', $found, true ) && ! isset( $venues[ $venue_name ] ) ) {
 			$venues[ $venue_name ] = true;
 			$mentions[]            = array(
 				/* translators: %s: Venue name. */

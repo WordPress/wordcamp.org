@@ -5450,6 +5450,8 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'end of sentence'             => array( 'See you at the meetup.', true ),
 			'joined to the next sentence' => array( 'See you at the Meetup.Next time, bring a laptop.', true ),
 			'hashtag'                     => array( 'Tag it #WPMeetup', true ),
+			'at sign in a name'           => array( 'Kansai WordPress Meetup@大阪', true ),
+			'a less-than sign'            => array( 'We <3 our Meetup', true ),
 			'link text'                   => array( '<p><a href="https://www.meetup.com/wma/">Our Meetup page</a></p>', true ),
 			'entity'                      => array( 'Tom &amp; Meetup', true ),
 			'markdown-style link'         => array( '[Meetup](https://www.meetup.com/wma/)', true ),
@@ -5461,6 +5463,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'bare domain and path'        => array( 'RSVP at Meetup.com/wma-wordpress-meetup, please.', false ),
 			'www domain'                  => array( '(www.meetup.com)', false ),
 			'email address'               => array( 'Write to info@meetup.com', false ),
+			'email address, upper case'   => array( 'Write to Info@Meetup.COM', false ),
 			'href only'                   => array( '<p><a href="https://www.meetup.com/wma/">RSVP here</a></p>', false ),
 			'URL as link text'            => array( '<a href="https://meetup.com/wma/">https://meetup.com/wma/</a>', false ),
 			'other attribute'             => array( '<img src="x.jpg" alt="" class="meetup-photo" />', false ),
@@ -5580,6 +5583,35 @@ class Test_Meetup_Import extends Groups_TestCase {
 		$this->assertSame( 'The Meetup Space', $venue_post->post_title );
 		$this->assertStringContainsString( 'Welcome to our Meetup!', $this->on_site( fn() => get_post( $about_id )->post_content ) );
 		$this->assertStringContainsString( 'meetup was great', $quiet->post_content );
+	}
+
+	/**
+	 * Reformatting rewrites only a published event's description, so only
+	 * that is listed for it, and not its title or venue.
+	 */
+	public function test_meetup_mentions_only_list_the_reformatted_description() {
+		$row = array(
+			'status'    => 'reformatted',
+			'post_id'   => 0,
+			'venue_id'  => 0,
+			'meetup_in' => array( 'title', 'description', 'venue' ),
+			'event'     => array(
+				'title' => 'WP Meetup night',
+				'venue' => array( 'name' => 'Meetup Hall' ),
+			),
+		);
+		$job = array(
+			'site_id' => $this->site_id,
+			'status'  => 'done',
+			'results' => array( 'events' => array( $row ) ),
+		);
+
+		$this->assertSame( array( 'Event: WP Meetup night (in its description)' ), wp_list_pluck( Meetup_Import\meetup_mentions( $job ), 'label' ) );
+
+		$row['meetup_in'] = array( 'title', 'venue' );
+		$job['results']   = array( 'events' => array( $row ) );
+
+		$this->assertSame( array(), Meetup_Import\meetup_mentions( $job ) );
 	}
 
 	/**

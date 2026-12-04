@@ -96,14 +96,17 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	 *
 	 * @param int[]    $speakers User IDs.
 	 * @param int|null $end      When it ends. Defaults to an hour ago.
+	 * @param int      $author   Its author, who hosts it unless it names
+	 *                           hosts. Nobody by default, so no host is sent.
 	 * @return int Event post ID.
 	 */
-	protected function create_event( array $speakers, ?int $end = null ): int {
+	protected function create_event( array $speakers, ?int $end = null, int $author = 0 ): int {
 		$event_id = self::factory()->post->create(
 			array(
 				'post_type'   => 'gatherpress_event',
 				'post_status' => 'publish',
 				'post_title'  => 'Meetup Night',
+				'post_author' => $author,
 			)
 		);
 
@@ -160,13 +163,14 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	}
 
 	/**
-	 * The `command`/`user` pairs sent since the last call.
+	 * The `command`/`user` pairs sent since the last call, with the role in
+	 * between for anything but speakers: `add 5`, `add host 5`.
 	 *
 	 * @return string[]
 	 */
 	protected function sent(): array {
 		$sent = array_map(
-			static fn( array $body ): string => $body['command'] . ' ' . $body['user'],
+			static fn( array $body ): string => $body['command'] . ( 'speaker' === $body['role'] ? '' : ' ' . $body['role'] ) . ' ' . $body['user'],
 			$this->requests
 		);
 
@@ -468,5 +472,99 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 		Profile_Activity\sync( $event_id );
 
 		$this->assertSame( array(), $this->sent(), 'A series with nothing changed sends nothing.' );
+	}
+
+	/**
+	 * An event's author hosts it, and is credited once it ends, as a host and
+	 * separately from its speakers.
+	 */
+	public function test_the_author_is_credited_as_host_once_the_event_ends() {
+		$author   = self::factory()->user->create();
+		$speaker  = self::factory()->user->create();
+		$event_id = $this->create_event( array( $speaker, $author ), time() + DAY_IN_SECONDS, $author );
+		$this->run_cron();
+
+		$this->assertSame( array(), $this->sent(), 'Nothing is sent before the event ends.' );
+
+		$this->end_event( $event_id );
+
+		$this->assertSame( array( 'add ' . $speaker, 'add ' . $author, 'add host ' . $author ), $this->sent() );
+		$this->assertSame( array( $author ), array_keys( Profile_Activity\get_synced( $event_id, 'host' ) ) );
+
+		Profile_Activity\sync( $event_id );
+
+		$this->assertSame( array(), $this->sent(), 'A sync with nothing changed sends nothing.' );
+	}
+
+	/**
+	 * Naming hosts replaces the author, and clearing them brings the author
+	 * back, the same as the event page.
+	 */
+	public function test_named_hosts_replace_the_author() {
+		$author   = self::factory()->user->create();
+		$host     = self::factory()->user->create();
+		$event_id = $this->create_event( array(), null, $author );
+		$this->run_cron();
+		$this->assertSame( array( 'add host ' . $author ), $this->sent() );
+
+		update_post_meta( $event_id, Profile_Activity\HOSTS_META, array( $host ) );
+		$this->run_cron();
+		$this->assertSame( array( 'add host ' . $host, 'remove host ' . $author ), $this->sent() );
+
+		delete_post_meta( $event_id, Profile_Activity\HOSTS_META );
+		$this->run_cron();
+		$this->assertSame( array( 'add host ' . $author, 'remove host ' . $host ), $this->sent() );
+	}
+
+	/**
+	 * Events imported from Meetup credit no hosts, but still credit the
+	 * speakers an organizer adds.
+	 */
+	public function test_imported_events_credit_no_hosts() {
+		$host     = self::factory()->user->create();
+		$speaker  = self::factory()->user->create();
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'post_status' => 'draft',
+				'post_author' => $host,
+				'meta_input'  => array(
+					Profile_Activity\MEETUP_EVENT_META => '123456',
+					Profile_Activity\HOSTS_META        => array( $host ),
+				),
+			)
+		);
+		$this->set_end( $event_id, time() - HOUR_IN_SECONDS );
+		$this->update_event( $event_id, array( 'post_status' => 'publish' ) );
+
+		$this->assertSame( array(), $this->sent() );
+
+		update_post_meta( $event_id, Profile_Activity\SPEAKERS_META, array( $speaker ) );
+		$this->run_cron();
+
+		$this->assertSame( array( 'add ' . $speaker ), $this->sent() );
+	}
+
+	/**
+	 * Deleting an event retracts its host activity too, and a failed retract
+	 * is retried for the same role.
+	 */
+	public function test_deleting_an_event_retracts_its_host_activity() {
+		$host     = self::factory()->user->create();
+		$event_id = $this->create_event( array(), null, $host );
+		$this->run_cron();
+		$this->sent();
+
+		$this->status = 500;
+		wp_delete_post( $event_id, true );
+		$this->run_cron();
+
+		$this->assertSame( array( 'remove host ' . $host ), $this->sent() );
+		$this->assertNotFalse( wp_next_scheduled( Profile_Activity\RETRACT_HOOK, array( $event_id, array( $host ), 2, 'host' ) ) );
+
+		$this->status = 200;
+		Profile_Activity\retract( $event_id, array( $host ), 2, 'host' );
+
+		$this->assertSame( array( 'remove host ' . $host ), $this->sent() );
 	}
 }

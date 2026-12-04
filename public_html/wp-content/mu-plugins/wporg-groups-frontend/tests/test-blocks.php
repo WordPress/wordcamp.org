@@ -948,13 +948,61 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
-		$this->assertStringContainsString( 'Events I attended', $output );
+		$this->assertStringContainsString( 'Recently attended', $output );
 		$this->assertStringContainsString( 'A meetup already had', $output );
 
 		// The section exists on the strength of the past list alone, so the
 		// header's anchor still has somewhere to land.
 		$this->assertStringContainsString( 'id="my-events"', $output );
 		$this->assertStringNotContainsString( 'My upcoming events', $output );
+	}
+
+	/**
+	 * The front page lists the two most recent attended dates and links to the
+	 * full list rather than showing it all (#2489).
+	 */
+	public function test_my_events_block_links_to_the_full_attended_list() {
+		$this->attend_three_past_events();
+
+		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
+
+		$this->assertStringContainsString( 'Newest meetup', $output );
+		$this->assertStringContainsString( 'Middle meetup', $output );
+		$this->assertStringNotContainsString( 'Oldest meetup', $output );
+		$this->assertStringContainsString( home_url( '/attended-events/' ), $output );
+	}
+
+	/**
+	 * Logs in a member who attended three past events, a week apart.
+	 */
+	private function attend_three_past_events(): void {
+		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$author_id = self::factory()->user->create();
+
+		foreach ( array( 'Newest', 'Middle', 'Oldest' ) as $index => $title ) {
+			$event_id = self::factory()->post->create(
+				array(
+					'post_type'   => 'gatherpress_event',
+					'post_status' => 'publish',
+					'post_title'  => "$title meetup",
+					'post_author' => $author_id,
+				)
+			);
+
+			$days_ago = 7 * ( $index + 1 );
+			( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+				array(
+					'post_id'        => $event_id,
+					'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( "-$days_ago days" ) ),
+					'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( "-$days_ago days +2 hours" ) ),
+					'timezone'       => 'UTC',
+				)
+			);
+
+			( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $member_id, 'attending' );
+		}
+
+		wp_set_current_user( $member_id );
 	}
 
 	/**
@@ -1138,7 +1186,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
 		$this->assertLessThan(
-			strpos( $output, 'Events I attended' ),
+			strpos( $output, 'Recently attended' ),
 			strpos( $output, 'My upcoming events' ),
 			'The upcoming list should render above the attended one.'
 		);

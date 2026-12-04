@@ -151,3 +151,28 @@
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
+
+/*
+ * "Recently attended" with its "View all" link (#2489), laid out like the
+ * front page's "Upcoming events" row. The row takes the heading's margins.
+ */
+.wporg-my-events__header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--wp--preset--spacing--10) var(--wp--preset--spacing--20);
+	margin-bottom: var(--wp--preset--spacing--30);
+}
+
+.wporg-my-events__header:not(:first-child) {
+	margin-top: var(--wp--preset--spacing--50);
+}
+
+.wporg-my-events__header .wporg-my-events__heading {
+	margin: 0 !important;
+}
+
+.wporg-my-events__more {
+	margin: 0;
+}

@@ -24,6 +24,7 @@
  * @package WordCamp\Groups\Frontend
  */
 
+use function WordCamp\Groups\Frontend\Attended_Events\get_url as get_attended_events_url;
 use function WordCamp\Groups\Frontend\Event_Date_Format\get_date_format;
 use function WordCamp\Groups\Frontend\Event_Date_Format\get_time_format;
 use function WordCamp\Groups\Frontend\My_Events\get_entry_url;
@@ -39,7 +40,7 @@ $wporg_member_id = get_current_user_id();
 
 /*
  * `variant` lets the group home show the two lists in different places
- * (#2406): "My upcoming events" at the top, "Events I attended" below the
+ * (#2406): "My upcoming events" at the top, "Recently attended" below the
  * group's own upcoming events. The past variant still loads the upcoming list,
  * to know whether it has to carry the header link's anchor.
  */
@@ -59,9 +60,17 @@ if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
 }
 
 /*
+ * Two past dates here, so a long history doesn't push the rest of the front
+ * page down; the full list has its own page (#2489). Cut before the posts
+ * query so a long history adds no posts to load here.
+ */
+$wporg_has_more_past = count( $wporg_past ) > 2;
+$wporg_past          = array_slice( $wporg_past, 0, 2 );
+
+/*
  * Uncapped on purpose, for the upcoming list: the block exists so a member
  * can confirm their event is listed (#1810), and truncating could hide the one
- * they came to check. The past list caps itself — see `PAST_EVENTS_LIMIT`.
+ * they came to check. The past list is cut above.
  *
  * One query for the posts behind both lists, rather than one per card: a
  * recurring series is several dates on the same post (#2056), and a member who
@@ -122,8 +131,9 @@ if ( $wporg_shows_upcoming && $wporg_upcoming ) {
 
 if ( $wporg_past ) {
 	$wporg_sections[] = array(
-		'heading' => __( 'Events I attended', 'wordcamporg' ),
-		'entries' => $wporg_past,
+		'heading'  => __( 'Recently attended', 'wordcamporg' ),
+		'entries'  => $wporg_past,
+		'more_url' => $wporg_has_more_past ? get_attended_events_url() : '',
 	);
 }
 
@@ -163,9 +173,23 @@ $wporg_date_format = ( get_date_format() ?: 'M j, Y' ) . ' \· ' . ( get_time_fo
 ?>
 <section <?php echo $wporg_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 	<?php foreach ( $wporg_sections as $wporg_section ) : ?>
-		<h2 class="wporg-section-heading wporg-my-events__heading">
-			<?php echo esc_html( $wporg_section['heading'] ); ?>
-		</h2>
+		<?php if ( ! empty( $wporg_section['more_url'] ) ) : ?>
+			<?php // Beside the heading, so the list reads as a teaser before the cards do. ?>
+			<div class="wporg-my-events__header">
+				<h2 class="wporg-section-heading wporg-my-events__heading">
+					<?php echo esc_html( $wporg_section['heading'] ); ?>
+				</h2>
+				<p class="wporg-my-events__more has-small-font-size">
+					<a href="<?php echo esc_url( $wporg_section['more_url'] ); ?>">
+						<?php esc_html_e( 'View all', 'wordcamporg' ); ?><span class="screen-reader-text"> <?php esc_html_e( 'events I attended', 'wordcamporg' ); ?></span> &rarr;
+					</a>
+				</p>
+			</div>
+		<?php else : ?>
+			<h2 class="wporg-section-heading wporg-my-events__heading">
+				<?php echo esc_html( $wporg_section['heading'] ); ?>
+			</h2>
+		<?php endif; ?>
 		<div class="wporg-my-events__list">
 			<?php
 			foreach ( $wporg_section['entries'] as $wporg_entry ) :

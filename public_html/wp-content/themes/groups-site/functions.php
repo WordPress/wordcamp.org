@@ -222,7 +222,7 @@ add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\filter_ev
  * @param int $post_id The post whose featured image is being rendered.
  */
 function start_archive_event_card_image( $post_id ): void {
-	if ( is_post_type_archive( 'gatherpress_event' ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
+	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
 		add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\archive_event_card_image_sizes' );
 	}
 }
@@ -484,6 +484,13 @@ add_filter( 'render_block_core/group', __NAMESPACE__ . '\hide_empty_event_detail
  * mode it rendered in.
  */
 function event_archive_body_classes( array $classes ): array {
+	// Every date on the attended list has passed, so it takes the past view's look.
+	if ( is_attended_events() ) {
+		$classes[] = 'groups-site-events-view-past';
+
+		return $classes;
+	}
+
 	if ( ! is_post_type_archive( 'gatherpress_event' ) ) {
 		return $classes;
 	}
@@ -701,7 +708,8 @@ function add_local_navigation_menus( $menus ) {
 	$items[] = is_user_logged_in()
 		? array(
 			'label' => __( 'Log out', 'wordcamporg' ),
-			'url'   => wp_logout_url( $current_url ),
+			// The attended-events page needs a login, so logging out there would land on the login form.
+			'url'   => wp_logout_url( is_attended_events() ? home_url( '/' ) : $current_url ),
 		)
 		: array(
 			'label' => __( 'Log in', 'wordcamporg' ),
@@ -738,6 +746,20 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 			array(
 				'url'   => false,
 				'title' => __( 'WordPress Groups', 'wordcamporg' ),
+			),
+		);
+	}
+
+	// Routed without a post, so it would otherwise read as the front page. A page past the end keeps the 404 crumb.
+	if ( is_attended_events() && ! is_404() ) {
+		return array(
+			array(
+				'url'   => home_url( '/' ),
+				'title' => get_bloginfo( 'name', 'display' ),
+			),
+			array(
+				'url'   => false,
+				'title' => __( 'Events I attended', 'wordcamporg' ),
 			),
 		);
 	}
@@ -833,6 +855,33 @@ function directory_template_hierarchy( $templates ) {
 add_filter( 'frontpage_template_hierarchy', __NAMESPACE__ . '\directory_template_hierarchy' );
 add_filter( 'home_template_hierarchy', __NAMESPACE__ . '\directory_template_hierarchy' );
 add_filter( 'index_template_hierarchy', __NAMESPACE__ . '\directory_template_hierarchy' );
+
+/**
+ * Whether this request is for a member's full attended-events list, at `/attended-events/`.
+ */
+function is_attended_events(): bool {
+	return function_exists( '\WordCamp\Groups\Frontend\Attended_Events\is_attended_events_request' )
+		&& \WordCamp\Groups\Frontend\Attended_Events\is_attended_events_request();
+}
+
+/**
+ * Render the attended-events list (routed by `wporg-groups-frontend`) with its own template.
+ *
+ * The route carries no post, so WordPress treats it as the front page.
+ *
+ * @param string[] $templates
+ * @return string[]
+ */
+function attended_events_template_hierarchy( $templates ) {
+	if ( is_attended_events() ) {
+		array_unshift( $templates, 'attended-events' );
+	}
+
+	return $templates;
+}
+add_filter( 'frontpage_template_hierarchy', __NAMESPACE__ . '\attended_events_template_hierarchy' );
+add_filter( 'home_template_hierarchy', __NAMESPACE__ . '\attended_events_template_hierarchy' );
+add_filter( 'index_template_hierarchy', __NAMESPACE__ . '\attended_events_template_hierarchy' );
 
 
 /**

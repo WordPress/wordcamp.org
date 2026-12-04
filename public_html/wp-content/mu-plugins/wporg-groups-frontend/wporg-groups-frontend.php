@@ -39,6 +39,7 @@ require_once __DIR__ . '/inc/modal.php';
 require_once __DIR__ . '/inc/blocks.php';
 require_once __DIR__ . '/inc/event-email.php';
 require_once __DIR__ . '/inc/my-events.php';
+require_once __DIR__ . '/inc/attended-events.php';
 require_once __DIR__ . '/inc/check-in.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
@@ -88,6 +89,7 @@ function bootstrap(): void {
 	Event_Language\bootstrap();
 	Event_Directions\bootstrap();
 	Event_Flyer\bootstrap();
+	Attended_Events\bootstrap();
 	RSVP_Confirmation\bootstrap();
 	Organizer_RSVP\bootstrap();
 	Modal\bootstrap();

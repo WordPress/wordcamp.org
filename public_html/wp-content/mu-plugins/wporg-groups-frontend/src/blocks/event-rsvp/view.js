@@ -6,7 +6,7 @@
  */
 
 import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
-import { goToSameOriginUrl, sameOriginFetch } from '../../components/same-origin';
+import { goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
 
 const MAX_TIMEOUT = 2147483647;
 
@@ -196,7 +196,7 @@ store( 'wporg/event-rsvp', {
 			const ctx = getContext();
 			const { ref } = getElement();
 			if ( ! ctx.isLoggedIn ) {
-				goToSameOriginUrl( ctx.loginUrl );
+				goToLoginUrl( ctx.loginUrl );
 				return;
 			}
 			// Questions to answer first: the modal is where they live.
@@ -441,7 +441,7 @@ async function doSaveAnswers( ctx, actionElement ) {
 
 async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) {
 	if ( ! ctx.isLoggedIn ) {
-		goToSameOriginUrl( ctx.loginUrl );
+		goToLoginUrl( ctx.loginUrl );
 		return;
 	}
 

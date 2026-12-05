@@ -868,6 +868,26 @@ describe( 'event RSVP waiting list', () => {
 		expect( mockContext.rsvpNotice ).toBe( 'Your answers have been saved.' );
 	} );
 
+	test( 'sends a logged-out visitor to the WordPress.org login, and back to the event', async () => {
+		const { actions } = loadStore();
+		const originalLocation = window.location;
+		const loginUrl =
+			'https://login.wordpress.org/?redirect_to=https%3A%2F%2Fevents.wordpress.org%2Fgroup%2Fa%2Fevent%2Fb%2F&locale=en_US';
+		delete window.location;
+		window.location = { href: 'http://localhost/', origin: 'http://localhost' };
+		mockContext.isLoggedIn = false;
+		mockContext.loginUrl = loginUrl;
+
+		try {
+			await actions.handleRsvpButton();
+
+			expect( window.location.href ).toBe( loginUrl );
+			expect( global.fetch ).not.toHaveBeenCalled();
+		} finally {
+			window.location = originalLocation;
+		}
+	} );
+
 	test( 'reloads for an organizer once the waiting list has someone on it', async () => {
 		const { actions } = loadStore();
 		const originalLocation = window.location;

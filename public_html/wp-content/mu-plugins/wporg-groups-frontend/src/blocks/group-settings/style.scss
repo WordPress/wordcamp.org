@@ -221,6 +221,27 @@
 		color: #cc1818;
 	}
 
+	// "After the event" links and recap (#2502).
+	&__resources {
+		border: 1px solid var(--wp--preset--color--light-grey-1, #d9d9d9);
+		border-radius: 2px;
+		display: grid;
+		gap: 12px;
+		margin: 0;
+		padding: 12px 16px 16px;
+	}
+
+	&__resources-legend {
+		font-weight: 600;
+		padding: 0 4px;
+	}
+
+	&__resources-help {
+		color: var(--wp--preset--color--charcoal-4, #656a71);
+		font-size: 13px;
+		margin: 0;
+	}
+
 	&__editor {
 		border: 1px solid #d9d9d9;
 		border-radius: 2px;

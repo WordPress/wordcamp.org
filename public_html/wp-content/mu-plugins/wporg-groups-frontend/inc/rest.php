@@ -73,6 +73,9 @@ use function WordCamp\Groups\Frontend\Event_Speakers\get_form_value as get_event
 use function WordCamp\Groups\Frontend\Event_Speakers\set_event_speakers;
 use function WordCamp\Groups\Frontend\Event_Directions\get_event_directions;
 use function WordCamp\Groups\Frontend\Event_Directions\maybe_save as maybe_save_directions;
+use function WordCamp\Groups\Frontend\Event_Resources\empty_resources;
+use function WordCamp\Groups\Frontend\Event_Resources\get_event_resources;
+use function WordCamp\Groups\Frontend\Event_Resources\maybe_save as maybe_save_resources;
 use function WordCamp\Groups\Frontend\Event_Language\get_event_language;
 use function WordCamp\Groups\Frontend\Event_Language\get_options as get_language_options;
 use function WordCamp\Groups\Frontend\Event_Language\set_event_language;
@@ -924,6 +927,14 @@ function event_args_schema(): array {
 			'required'          => false,
 			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Directions\\sanitize',
 		),
+		// Photos, recording and slides links and a recap for after the event
+		// (#2502). No `default`, like the note above: an absent parameter
+		// leaves them alone. `sanitize()` keeps only http(s) links and plain text.
+		'resources'         => array(
+			'type'              => 'object',
+			'required'          => false,
+			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Resources\\sanitize',
+		),
 		// Topic names, free-form. No `default`, for the same reason the
 		// questions below have none: an absent parameter leaves the event's
 		// topics alone. `set_event_topics()` trims, dedupes and caps them.
@@ -1160,6 +1171,10 @@ function get_existing_event_fields( int $event_id ): array {
 	// it describes the way into.
 	$fields['directions'] = get_event_directions( $event_id );
 
+	// What came out of this event: not carried into a copy or a template
+	// (see `get_copied_event_fields()`), where the next event has its own.
+	$fields['resources'] = get_event_resources( $event_id );
+
 	// Carried into a new event started from this one too, like the venue:
 	// a group's recurring talk night is usually about the same things.
 	$fields['topics'] = get_event_topics( $event_id );
@@ -1232,6 +1247,9 @@ function get_template_event_fields( int $template_id, array $defaults ): array {
 function get_copied_event_fields( int $copy_id ): array {
 	$fields         = get_existing_event_fields( $copy_id );
 	$fields['date'] = '';
+
+	// The photos, recording and recap belong to the event that happened.
+	unset( $fields['resources'] );
 
 	// A copy is a new event, so it can only name current members; one who
 	// has left the group would be dropped on save, so don't show them.
@@ -1335,6 +1353,7 @@ function get_event_form_data( WP_REST_Request $request ): WP_REST_Response {
 	$fields['rsvp_questions']     = $fields['rsvp_questions'] ?? array();
 	$fields['topics']             = $fields['topics'] ?? array();
 	$fields['directions']         = $fields['directions'] ?? '';
+	$fields['resources']          = $fields['resources'] ?? empty_resources();
 	$fields['hosts']              = $fields['hosts'] ?? get_default_hosts();
 	$fields['speakers']           = $fields['speakers'] ?? array();
 
@@ -1537,6 +1556,7 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 	set_event_language( $saved_id, (string) $request->get_param( 'language' ) );
 	maybe_save_topics( $saved_id, $request );
 	maybe_save_directions( $saved_id, $request );
+	maybe_save_resources( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
@@ -1806,6 +1826,7 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 	set_event_language( $saved_id, $fields['language'] );
 	maybe_save_topics( $saved_id, $request );
 	maybe_save_directions( $saved_id, $request );
+	maybe_save_resources( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );

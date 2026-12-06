@@ -40,6 +40,8 @@ import DurationField from './duration-field';
 import { getDuration, followStartTime } from './event-time';
 import VenueField from './venue-field';
 import DirectionsField from './directions-field';
+import ResourcesField from './resources-field';
+import { EMPTY_RESOURCES } from './resources';
 import TimezoneField from './timezone-field';
 import LanguageField from './language-field';
 import TopicsField from './topics-field';
@@ -59,6 +61,7 @@ const EMPTY_FORM = {
 	time_end: '',
 	venue_select: '',
 	directions: '',
+	resources: EMPTY_RESOURCES,
 	is_online: false,
 	online_event_link: '',
 	timezone: '',
@@ -215,6 +218,7 @@ function EventForm(
 					time_end: res.fields.time_end || '',
 					venue_select: res.fields.venue_id ? String( res.fields.venue_id ) : '',
 					directions: res.fields.directions || '',
+					resources: res.fields.resources || EMPTY_RESOURCES,
 					is_online: !! res.fields.is_online,
 					online_event_link: res.fields.online_event_link || '',
 					timezone: res.fields.timezone || '',
@@ -485,6 +489,16 @@ function EventForm(
 				questions={ form.rsvp_questions }
 				onChange={ ( value ) => updateField( 'rsvp_questions', value ) }
 			/>
+
+			{ /* Photos, recording, slides and a recap (#2502): only once the
+			   event exists, since they're added after it has taken place. */ }
+			{ isExistingPost && (
+				<ResourcesField
+					value={ form.resources }
+					onChange={ ( v ) => updateField( 'resources', v ) }
+					classPrefix={ classPrefix }
+				/>
+			) }
 
 
 			<div className={ `${ classPrefix }__actions` }>

@@ -63,12 +63,39 @@ function get_when( int $event_id ): string {
 }
 
 /**
- * The message a share starts with: the event's title, then its date.
+ * The event's title, led by the group's name when the title doesn't already say it.
+ *
+ * Titles like "Monthly Meetup #12" don't say which group meets, and a message
+ * forwarded into a chat group travels without the page around it. The check
+ * ignores case and a leading "WordPress", so "Sunshine Coast Meetup" counts as
+ * naming "WordPress Sunshine Coast".
+ *
+ * @param int $event_id Event post ID.
+ */
+function get_share_title( int $event_id ): string {
+	$title = plain_text( get_the_title( $event_id ) );
+	$group = trim( plain_text( get_bloginfo( 'name' ) ) );
+	$short = trim( (string) preg_replace( '/^WordPress\s+/iu', '', $group ) );
+
+	if ( '' === $group || '' === $short || false !== mb_stripos( $title, $short ) ) {
+		return $title;
+	}
+
+	return sprintf(
+		/* translators: 1: group name, 2: event title. */
+		__( '%1$s: %2$s', 'wordcamporg' ),
+		$group,
+		$title
+	);
+}
+
+/**
+ * The message a share starts with: the event's title (with the group's name), then its date.
  *
  * @param int $event_id Event post ID.
  */
 function get_share_text( int $event_id ): string {
-	$title = plain_text( get_the_title( $event_id ) );
+	$title = get_share_title( $event_id );
 	$when  = get_when( $event_id );
 
 	if ( '' === $when ) {

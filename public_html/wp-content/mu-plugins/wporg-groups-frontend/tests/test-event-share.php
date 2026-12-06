@@ -39,6 +39,8 @@ class Test_Event_Share extends Groups_TestCase {
 		$_SERVER['PHP_SELF'] = '/index.php';
 
 		$this->set_permalink_structure( '/%postname%/' );
+
+		update_option( 'blogname', 'WordPress Share Test' );
 	}
 
 	/**
@@ -109,7 +111,42 @@ class Test_Event_Share extends Groups_TestCase {
 	public function test_share_text_decodes_the_title() {
 		$event_id = $this->create_event( array( 'post_title' => 'Q&A night' ) );
 
-		$this->assertStringStartsWith( 'Q&A night, ', get_share_text( $event_id ) );
+		$this->assertStringStartsWith( 'WordPress Share Test: Q&A night, ', get_share_text( $event_id ) );
+	}
+
+	/**
+	 * A title that doesn't say which group meets is led by the group's name.
+	 */
+	public function test_share_text_adds_the_group_name() {
+		$event_id = $this->create_event( array( 'post_title' => 'Monthly Meetup #12' ) );
+		$when     = ( new Event( $event_id ) )->get_display_datetime();
+
+		$this->assertSame( 'WordPress Share Test: Monthly Meetup #12, ' . $when, get_share_text( $event_id ) );
+	}
+
+	/**
+	 * A title that already names the group, in any case and with or without
+	 * "WordPress", is left as it is.
+	 *
+	 * @dataProvider data_titles_naming_the_group
+	 *
+	 * @param string $title Event title.
+	 */
+	public function test_share_text_keeps_a_title_naming_the_group( string $title ) {
+		$event_id = $this->create_event( array( 'post_title' => $title ) );
+
+		$this->assertStringStartsWith( $title . ', ', get_share_text( $event_id ) );
+	}
+
+	/**
+	 * Titles that already name the group.
+	 */
+	public function data_titles_naming_the_group(): array {
+		return array(
+			'full name'          => array( 'WordPress Share Test Meetup' ),
+			'without WordPress'  => array( 'Share Test: Block themes' ),
+			'different case'     => array( 'SHARE TEST social' ),
+		);
 	}
 
 	/**
@@ -125,7 +162,7 @@ class Test_Event_Share extends Groups_TestCase {
 			)
 		);
 
-		$this->assertSame( 'Date to be announced', get_share_text( $event_id ) );
+		$this->assertSame( 'WordPress Share Test: Date to be announced', get_share_text( $event_id ) );
 	}
 
 	/**

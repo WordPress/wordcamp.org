@@ -220,7 +220,7 @@ function EventForm(
 					time_end: res.fields.time_end || '',
 					venue_select: res.fields.venue_id ? String( res.fields.venue_id ) : '',
 					directions: res.fields.directions || '',
-					// Null for a series opened without one of its dates.
+					// Null for a series, unless opened from a date that has ended.
 					resources: res.fields.resources || null,
 					is_online: !! res.fields.is_online,
 					online_event_link: res.fields.online_event_link || '',
@@ -496,8 +496,9 @@ function EventForm(
 
 			{ /* Photos, recording, slides and a recap (#2502): only once the
 			   event exists, since they're added after it has taken place, and
-			   on a series only for one of its dates. */ }
-			{ isExistingPost && form.resources && (
+			   on a series only for a date that has ended. Opened from another
+			   date, it says where to add them instead. */ }
+			{ isExistingPost && ( form.resources || recurrenceId ) && (
 				<ResourcesField
 					value={ form.resources }
 					isSeriesDate={ !! recurrenceId }

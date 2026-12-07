@@ -442,17 +442,22 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 	}
 
 	/**
-	 * Resources filled in ahead for a date that hasn't taken place stay hidden.
+	 * A series' own URL shows its next date. The form opened there has no
+	 * resources, so last night's photos can't end up on a date to come.
 	 */
-	public function test_series_hides_resources_of_a_date_to_come() {
+	public function test_series_date_to_come_takes_no_resources() {
 		list( $event_id ) = $this->create_series();
 		$next             = Occurrences::select_for_series( $event_id );
 
-		$this->save_series( $event_id, $next->recurrence_id, self::RESOURCES );
-		$this->assertSame( self::RESOURCES, get_event_resources( $event_id, $next->recurrence_id ) );
+		$request = new WP_REST_Request( 'GET', '/wporg-groups/v1/event-form-data' );
+		$request->set_param( 'event_id', $event_id );
+		$request->set_param( 'recurrence_id', $next->recurrence_id );
+		$this->assertNull( get_event_form_data( $request )->get_data()['fields']['resources'] );
 
-		Context::set( $next );
-		$this->assertNull( get_resources_to_show( $event_id ) );
+		// Saving still goes back to that date, and leaves the resources out.
+		$url = $this->save_series( $event_id, $next->recurrence_id, self::RESOURCES );
+		$this->assertSame( Context::occurrence_url( $event_id, $next->recurrence_id ), $url );
+		$this->assertFalse( metadata_exists( 'post', $event_id, META_KEY ) );
 	}
 
 	/**

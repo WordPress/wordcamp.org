@@ -17,6 +17,13 @@ import { __ } from '@wordpress/i18n';
  */
 import { MAX_RECAP_LENGTH, normalizeResources } from './resources';
 
+/**
+ * @param {Object}      props
+ * @param {Object|null} props.value        The resources, or null on a date of a series that hasn't ended.
+ * @param {Function}    props.onChange     Receives the updated resources.
+ * @param {string}      props.classPrefix  BEM block prefix of the host surface.
+ * @param {boolean}     props.isSeriesDate Whether they're for one date of a series.
+ */
 export default function ResourcesField( { value, onChange, classPrefix, isSeriesDate = false } ) {
 	const resources = normalizeResources( value );
 	const update = ( key ) => ( next ) => onChange( { ...resources, [ key ]: next } );
@@ -31,15 +38,30 @@ export default function ResourcesField( { value, onChange, classPrefix, isSeries
 			__nextHasNoMarginBottom: true,
 		} );
 
+	const legend = h( 'legend', { className: `${ classPrefix }__resources-legend` }, __( 'After the event', 'wordcamporg' ) );
+
+	if ( ! value ) {
+		return h(
+			'fieldset',
+			{ className: `${ classPrefix }__field ${ classPrefix }__resources` },
+			legend,
+			h(
+				'p',
+				{ className: `${ classPrefix }__resources-help` },
+				__( 'Photos, a recording, slides and a recap can be added to a date once it has ended. Open that date\'s page and edit the event from there.', 'wordcamporg' )
+			)
+		);
+	}
+
 	return h(
 		'fieldset',
 		{ className: `${ classPrefix }__field ${ classPrefix }__resources` },
-		h( 'legend', { className: `${ classPrefix }__resources-legend` }, __( 'After the event', 'wordcamporg' ) ),
+		legend,
 		h(
 			'p',
 			{ className: `${ classPrefix }__resources-help` },
 			isSeriesDate
-				? __( 'Optional. Only for the date you opened: each date of a repeating event has its own, shown on its page once it has ended.', 'wordcamporg' )
+				? __( 'Optional. Only for the date you opened: each date of a repeating event has its own, shown on its page.', 'wordcamporg' )
 				: __( 'Optional. Shown on the event page in a "From this event" section once the event has ended.', 'wordcamporg' )
 		),
 		link( 'album', __( 'Photo album link', 'wordcamporg' ) ),

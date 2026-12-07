@@ -220,6 +220,27 @@ function resolve_date( int $event_id, string $recurrence_id ): ?string {
 }
 
 /**
+ * The date resources can be added to, if there is one.
+ *
+ * On a series, only a date that has ended. Its own URL shows the next date,
+ * so right after a meetup an organizer going there would otherwise add the
+ * photos to a date that hasn't happened yet.
+ *
+ * @param int    $event_id      Event post ID.
+ * @param string $recurrence_id Recurrence ID the request names, if any.
+ * @return string|null Recurrence ID, `''` for a plain event, or null for none.
+ */
+function resolve_editable_date( int $event_id, string $recurrence_id ): ?string {
+	$date = resolve_date( $event_id, $recurrence_id );
+
+	if ( ! $date ) {
+		return $date;
+	}
+
+	return Occurrences::get( $event_id, $date )->datetime_end_gmt < current_time( 'mysql', true ) ? $date : null;
+}
+
+/**
  * The resources of an event, or of one date of a series, with every key present.
  *
  * @param int    $event_id      Event post ID.
@@ -258,14 +279,15 @@ function set_event_resources( int $event_id, $resources, string $recurrence_id =
  * The resources for the event form, or null when it has no date to add them to.
  *
  * The group settings list a series once, without a date, so the form leaves
- * the fields out there; on a date's own page it has that date's.
+ * the fields out there; on the page of a date that has ended it has that
+ * date's.
  *
  * @param int    $event_id      Event post ID.
  * @param string $recurrence_id Recurrence ID of the date being viewed, if any.
  * @return array{album: string, recording: string, slides: string, recap: string}|null
  */
 function get_form_value( int $event_id, string $recurrence_id ): ?array {
-	$date = resolve_date( $event_id, $recurrence_id );
+	$date = resolve_editable_date( $event_id, $recurrence_id );
 
 	return null === $date ? null : get_event_resources( $event_id, $date );
 }
@@ -275,14 +297,14 @@ function get_form_value( int $event_id, string $recurrence_id ): ?array {
  *
  * An absent parameter leaves them alone, like the "How to find us" note: a
  * client that doesn't know about the field shouldn't wipe it on save. On a
- * series they're only saved for one of its dates.
+ * series they're only saved for one of its dates, once that has ended.
  *
  * @param int             $event_id Saved event post ID.
  * @param WP_REST_Request $request  The create/update/draft request.
  */
 function maybe_save( int $event_id, WP_REST_Request $request ): void {
 	$resources = $request->get_param( 'resources' );
-	$date      = resolve_date( $event_id, (string) $request->get_param( 'recurrence_id' ) );
+	$date      = resolve_editable_date( $event_id, (string) $request->get_param( 'recurrence_id' ) );
 
 	if ( is_array( $resources ) && null !== $date ) {
 		set_event_resources( $event_id, $resources, $date );

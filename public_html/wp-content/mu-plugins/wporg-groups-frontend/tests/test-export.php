@@ -89,14 +89,14 @@ class Test_Groups_Export extends Groups_TestCase {
 	 * Creates a published weekly series with `$count` occurrences, the first
 	 * two weeks out so every occurrence starts in the future.
 	 */
-	private function create_recurring_test_event( int $count ): int {
+	private function create_recurring_test_event( int $count, array $params = array() ): int {
 		$date    = gmdate( 'Y-m-d', strtotime( '+14 days' ) );
 		$weekday = strtoupper( substr( gmdate( 'D', strtotime( $date ) ), 0, 2 ) );
 
 		Recurring_Events_Database::maybe_install();
 
 		return $this->create_test_event(
-			array(
+			$params + array(
 				'date'       => $date,
 				'recurrence' => array(
 					'frequency' => 'weekly',
@@ -437,7 +437,8 @@ class Test_Groups_Export extends Groups_TestCase {
 
 	/**
 	 * Rewrites an event's dates-table row, so tests can build past events —
-	 * the create endpoint itself refuses dates in the past.
+	 * the create endpoint itself refuses dates in the past. The local start
+	 * follows in the site's timezone, which test events are created in.
 	 */
 	private function backdate_event( int $event_id, string $start_gmt, string $end_gmt ): void {
 		global $wpdb;
@@ -448,6 +449,7 @@ class Test_Groups_Export extends Groups_TestCase {
 		$wpdb->update(
 			$table,
 			array(
+				'datetime_start'     => get_date_from_gmt( $start_gmt ),
 				'datetime_start_gmt' => $start_gmt,
 				'datetime_end_gmt'   => $end_gmt,
 			),
@@ -683,5 +685,69 @@ class Test_Groups_Export extends Groups_TestCase {
 		);
 		$this->assertCount( 1, $custom['events'][0]['occurrences'] );
 		$this->assertCount( 1, array_slice( $this->parse_csv_rows( build_csv( $custom ) ), 1 ) );
+	}
+
+	/**
+	 * A custom range is about the day an event starts where it takes place,
+	 * not the day in GMT. West of GMT an evening start is already the next
+	 * day in GMT, and east of it a morning start is still the day before.
+	 */
+	public function test_export_custom_range_uses_the_event_local_day() {
+		$day = gmdate( 'Y-m-d', strtotime( '+8 days' ) );
+
+		$evening_id = $this->create_test_event(
+			array(
+				'title'      => 'Los Angeles Evening',
+				'date'       => $day,
+				'time_start' => '18:30',
+				'time_end'   => '20:30',
+				'timezone'   => 'America/Los_Angeles',
+			)
+		);
+		$morning_id = $this->create_test_event(
+			array(
+				'title'      => 'Kolkata Morning',
+				'date'       => $day,
+				'time_start' => '03:00',
+				'time_end'   => '05:00',
+				'timezone'   => 'Asia/Kolkata',
+			)
+		);
+
+		$custom = collect_export_data(
+			array(
+				'range'  => 'custom',
+				'after'  => $day,
+				'before' => $day,
+			)
+		);
+		$this->assertEqualsCanonicalizing( array( $evening_id, $morning_id ), array_column( $custom['events'], 'id' ) );
+	}
+
+	/**
+	 * A series is judged by the day each date starts where it takes place too.
+	 */
+	public function test_export_custom_range_uses_the_occurrence_local_day() {
+		$event_id = $this->create_recurring_test_event(
+			3,
+			array(
+				'time_start' => '18:30',
+				'time_end'   => '20:30',
+				'timezone'   => 'America/Los_Angeles',
+			)
+		);
+
+		$second = gmdate( 'Y-m-d', strtotime( '+21 days' ) );
+
+		$custom = collect_export_data(
+			array(
+				'range'  => 'custom',
+				'after'  => $second,
+				'before' => $second,
+			)
+		);
+		$this->assertSame( array( $event_id ), array_column( $custom['events'], 'id' ) );
+		$this->assertCount( 1, $custom['events'][0]['occurrences'] );
+		$this->assertArrayNotHasKey( 'start', $custom['events'][0]['occurrences'][0] );
 	}
 }

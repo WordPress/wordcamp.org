@@ -5,7 +5,7 @@
  */
 
 import { store, getContext } from '@wordpress/interactivity';
-import { goToSameOriginUrl, sameOriginFetch } from '../../components/same-origin';
+import { goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
 
 store( 'wporg/group-membership', {
 	state: {
@@ -35,7 +35,7 @@ store( 'wporg/group-membership', {
 			const ctx = getContext();
 
 			if ( ! ctx.isLoggedIn ) {
-				goToSameOriginUrl( ctx.loginUrl );
+				goToLoginUrl( ctx.loginUrl );
 				return;
 			}
 

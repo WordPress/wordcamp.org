@@ -3,6 +3,12 @@
  */
 
 /**
+ * Where WordPress.org sends people to log in (`wp_login_url()` on
+ * production), besides this site's own `wp-login.php`.
+ */
+const LOGIN_ORIGINS = [ 'https://login.wordpress.org' ];
+
+/**
  * The URL, if it resolves to this site's origin.
  *
  * @param {string} url A URL, absolute or relative to the page.
@@ -38,14 +44,19 @@ export function sameOriginFetch( url, options ) {
 }
 
 /**
- * Send the browser to a URL on this site's origin.
+ * Send the browser to a login URL: on this site's origin, or WordPress.org's login.
  *
- * @param {string} url Destination.
+ * @param {string} url Login URL, from `wp_login_url()`.
  */
-export function goToSameOriginUrl( url ) {
-	const target = sameOriginUrl( url );
-
-	if ( target ) {
-		window.location.href = target;
+export function goToLoginUrl( url ) {
+	if ( sameOriginUrl( url ) ) {
+		window.location.href = url;
+		return;
 	}
+
+	try {
+		if ( LOGIN_ORIGINS.includes( new URL( url ).origin ) ) {
+			window.location.href = url;
+		}
+	} catch {}
 }

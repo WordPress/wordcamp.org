@@ -50,26 +50,13 @@ function is_event_archive_request_uri(): bool {
 /**
  * Resolve the GatherPress venue post assigned to an event.
  *
+ * GatherPress skips the `online-event` term that a hybrid event also carries.
+ *
  * @param int $event_id Event post ID.
  * @return int Venue post ID, or 0 when no venue post can be resolved.
  */
 function get_event_venue_post_id( int $event_id ): int {
-	$terms = wp_get_object_terms(
-		$event_id,
-		\GatherPress\Core\Venue\Venue::TAXONOMY,
-		array( 'fields' => 'all' )
-	);
-
-	if ( is_wp_error( $terms ) || empty( $terms ) ) {
-		return 0;
-	}
-
-	$venue_slug = ltrim( $terms[0]->slug, '_' );
-	if ( '' === $venue_slug ) {
-		return 0;
-	}
-
-	$venue_post = get_page_by_path( $venue_slug, OBJECT, \GatherPress\Core\Venue\Venue::POST_TYPE );
+	$venue_post = \GatherPress\Core\Venue\Setup::get_instance()->get_venue_post_from_event_post_id( $event_id );
 
 	return $venue_post ? (int) $venue_post->ID : 0;
 }

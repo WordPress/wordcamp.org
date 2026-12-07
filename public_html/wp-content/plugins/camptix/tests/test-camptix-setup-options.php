@@ -212,6 +212,102 @@ class Test_CampTix_Setup_Options extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A save of the Setup form keeps the stored version, with or without the form's nonce in the body.
+	 *
+	 * `options.php` passes the posted `camptix_options` array to `update_option()`, and takes the
+	 * nonce from `$_REQUEST`, so the body may not carry it.
+	 *
+	 * @dataProvider data_posted_versions
+	 *
+	 * @param mixed $posted_version The version sent with the form.
+	 * @param bool  $with_nonce     Whether the body carries the Setup form's nonce.
+	 */
+	public function test_setup_screen_keeps_the_stored_version( $posted_version, $with_nonce ) {
+		wp_set_current_user( self::$admin_id );
+
+		$version = get_option( 'camptix_options' )['version'];
+
+		if ( $with_nonce ) {
+			$_POST['_wpnonce'] = wp_create_nonce( 'camptix_options-options' );
+		}
+
+		$_POST['camptix_options'] = array(
+			'event_name' => 'Renamed event',
+			'version'    => 'next' === $posted_version ? $version + 1 : $posted_version,
+		);
+
+		update_option( 'camptix_options', $_POST['camptix_options'] );
+
+		$this->assertSame( $version, get_option( 'camptix_options' )['version'] );
+		$this->assertSame( 'Renamed event', get_option( 'camptix_options' )['event_name'] );
+	}
+
+	/**
+	 * Versions sent with the Setup form.
+	 *
+	 * @return array
+	 */
+	public function data_posted_versions() {
+		return array(
+			'higher version, nonce in the body'    => array( 'next', true ),
+			'higher version, no nonce in the body' => array( 'next', false ),
+			'text, no nonce in the body'           => array( 'not-a-version', false ),
+		);
+	}
+
+	/**
+	 * A write during a Setup save keeps a version stored earlier in the same request.
+	 *
+	 * `upgrade()` stores the new version without refreshing the cached options `validate_options()` starts from.
+	 *
+	 * @dataProvider data_writes_after_an_upgrade
+	 *
+	 * @param bool $whole_option Whether the write passes the whole stored option, or only the form's fields.
+	 */
+	public function test_setup_save_keeps_a_version_stored_earlier_in_the_request( $whole_option ) {
+		wp_set_current_user( self::$admin_id );
+
+		// As `upgrade()` does: store a new version, and leave the cached options behind.
+		$version = get_option( 'camptix_options' )['version'] + 1;
+
+		update_option( 'camptix_options', array_merge( get_option( 'camptix_options' ), array( 'version' => $version ) ) );
+
+		$_POST['camptix_options'] = array( 'event_name' => 'Renamed event' );
+
+		$value = $whole_option ? array_merge( get_option( 'camptix_options' ), $_POST['camptix_options'] ) : $_POST['camptix_options'];
+
+		update_option( 'camptix_options', $value );
+
+		$this->assertSame( $version, get_option( 'camptix_options' )['version'] );
+		$this->assertSame( 'Renamed event', get_option( 'camptix_options' )['event_name'] );
+	}
+
+	/**
+	 * Writes of the option during a Setup save.
+	 *
+	 * @return array
+	 */
+	public function data_writes_after_an_upgrade() {
+		return array(
+			'the Setup form'               => array( false ),
+			'another write in the request' => array( true ),
+		);
+	}
+
+	/**
+	 * A write of the whole option that doesn't come from the Setup form keeps the version it passes.
+	 */
+	public function test_version_is_stored_outside_the_setup_screen() {
+		wp_set_current_user( self::$admin_id );
+
+		$version = get_option( 'camptix_options' )['version'] + 1;
+
+		update_option( 'camptix_options', array_merge( get_option( 'camptix_options' ), array( 'version' => $version ) ) );
+
+		$this->assertSame( $version, get_option( 'camptix_options' )['version'] );
+	}
+
+	/**
 	 * Only a string nonce is checked.
 	 */
 	public function test_non_string_nonce_is_not_a_setup_save() {

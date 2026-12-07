@@ -212,8 +212,16 @@ class CampTix_Admin_Setup {
 			if ( isset( $input[ $field ] ) )
 				$output[ $field ] = (bool) $input[ $field ];
 
-		if ( isset( $input['version'] ) )
+		// The version is set by `upgrade()`. A save of the Setup form, which posts `camptix_options`, keeps the stored one.
+		if ( isset( $_POST['camptix_options'] ) ) {
+			$stored = get_option( 'camptix_options' );
+
+			if ( isset( $stored['version'] ) ) {
+				$output['version'] = $stored['version'];
+			}
+		} elseif ( isset( $input['version'] ) ) {
 			$output['version'] = $input['version'];
+		}
 
 		// Enabled/disabled payment methods.
 		if ( isset( $input['payment_methods'] ) ) {

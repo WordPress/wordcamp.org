@@ -824,7 +824,7 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 			die();
 		}
 
-		// Error has occured.
+		// Error has occurred.
 		$camptix->log( 'Error during Stripe Checkout.', $order['attendee_id'], $session );
 
 		return $camptix->payment_result(

@@ -282,7 +282,7 @@ class WordCamp_Participation_Notifier {
 	}
 
 	/**
-	 * Meta key name to store user matadata for whether activity is published or not.
+	 * Meta key name to store user metadata for whether activity is published or not.
 	 * Used to prevent publishing duplicate activities.
 	 *
 	 * @param WP_Post $post Post object, will be organizer/sponsor/tix_attendee.

@@ -161,7 +161,7 @@ class WordCamp_Coming_Soon_Page {
 		}
 
 		// TODO: Figure out an alternative here.
-		//phpcs:ignore WordPress.PHP.DontExtract.extract_extract -- Not sure whats the alternative to this could be.
+		//phpcs:ignore WordPress.PHP.DontExtract.extract_extract -- Not sure what the alternative to this could be.
 		extract( $GLOBALS['WordCamp_Coming_Soon_Page']->get_template_variables() );
 
 		require_once( dirname( __DIR__ ) . '/css/template-coming-soon-dynamic.php' );

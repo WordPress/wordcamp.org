@@ -435,7 +435,7 @@ function renderGridTemplateRows( startEndTimes ) {
 			${ timeList }
 		;
 	`;
-	// todo the organizers note isn't really noticable, since it's not there when you "view source", and the dom
+	// todo the organizers note isn't really noticeable, since it's not there when you "view source", and the dom
 	// inspector doesn't show it in the calculated/parsed areas. you only see it if you inspect the <style> tag,
 	// and even there it's not formatted so it's difficult to read. is there a better way to communicate this?
 

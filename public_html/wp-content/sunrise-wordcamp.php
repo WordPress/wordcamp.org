@@ -507,7 +507,7 @@ function get_city_slash_year_url( $domain, $request_uri ) {
  * here and redirect them. The HTTP referer gives us the information we need to know which site to redirect to.
  *
  * Note that this won't work for requests for CSS and JS files, since they don't pass through WP. There shouldn't
- * be any instances of that, though, because those links should all be generated programatically. This _does_ work
+ * be any instances of that, though, because those links should all be generated programmatically. This _does_ work
  * images, because Nginx routes those requests through `ms-files`. This will stop working for images if we ever
  * disable `ms_files_rewriting`.
  *

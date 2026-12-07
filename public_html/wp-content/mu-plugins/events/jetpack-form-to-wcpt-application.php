@@ -7,7 +7,7 @@ use WordPress_Community\Applications\WordCamp_Application;
 use WordCamp\Logger;
 
 /**
- * This mu-plugin operates on the Events.wordpress.org network, targetting the Jetpack Forms on
+ * This mu-plugin operates on the Events.wordpress.org network, targeting the Jetpack Forms on
  * that main site, and turning them into WCPT applications as needed.
  */
 if ( ! defined( 'EVENTS_ROOT_BLOG_ID' ) || EVENTS_ROOT_BLOG_ID !== get_current_blog_id() ) {

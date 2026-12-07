@@ -137,7 +137,7 @@ function download_gravatars( $attendees, $gravatar_folder ) {
  * @return bool|string `false` when the user does not have a Gravatar, `string` of image binary data when the
  *                      image was successfully retrieved.
  *
- * @todo If have any problems with downloads failing permenantly, can try doing `str_replace()` on `$request_url`
+ * @todo If have any problems with downloads failing permanently, can try doing `str_replace()` on `$request_url`
  *       in order to change the `size` parameter to `512`.
  *
  * @todo Update this to use wcorg_redundant_remote_get() instead, for DRYness

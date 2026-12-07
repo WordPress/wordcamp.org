@@ -27,9 +27,13 @@ use function WordCamp\Groups\Frontend\Event_Flyer\get_short_url;
 defined( 'WPINC' ) || die();
 
 /**
- * How many words of the event's description the preview keeps after the date.
+ * The most characters the preview's description runs to.
+ *
+ * The description is cut by words first, which doesn't shorten text written
+ * without spaces (Japanese, Chinese, Thai). Jetpack's own cut, at 197, runs
+ * before this filter.
  */
-const PREVIEW_WORDS = 30;
+const PREVIEW_LENGTH = 200;
 
 /** Registers the preview filter. */
 function bootstrap(): void {
@@ -63,6 +67,19 @@ function get_when( int $event_id ): string {
 }
 
 /**
+ * The event's title as its organizers wrote it.
+ *
+ * The stored title, not `get_the_title()`: that adds "Protected: " once the
+ * password is entered, and curls apostrophes, so "Coeur d'Alene" would no
+ * longer match the group's name.
+ *
+ * @param int $event_id Event post ID.
+ */
+function get_title( int $event_id ): string {
+	return trim( plain_text( (string) get_post_field( 'post_title', $event_id, 'raw' ) ) );
+}
+
+/**
  * The event's title, led by the group's name when the title doesn't already say it.
  *
  * Titles like "Monthly Meetup #12" don't say which group meets, and a message
@@ -73,7 +90,7 @@ function get_when( int $event_id ): string {
  * @param int $event_id Event post ID.
  */
 function get_share_title( int $event_id ): string {
-	$title = plain_text( get_the_title( $event_id ) );
+	$title = get_title( $event_id );
 	$group = trim( plain_text( get_bloginfo( 'name' ) ) );
 	$short = trim( (string) preg_replace( '/^WordPress\s+/iu', '', $group ) );
 
@@ -172,33 +189,70 @@ function get_preview_description( int $event_id ): string {
 	$parts = array_filter(
 		array(
 			get_when( $event_id ),
-			plain_text( ( new Event( $event_id ) )->get_venue_information()['name'] ?? '' ),
+			// Blank for a venue with its own password, which the page hides too.
+			plain_text( ( new Event( $event_id ) )->get_public_venue_information()['name'] ?? '' ),
 		)
 	);
 
-	$summary = plain_text(
-		wp_trim_words(
-			wp_strip_all_tags( strip_shortcodes( (string) get_post_field( 'post_content', $event_id ) ) ),
-			PREVIEW_WORDS
-		)
-	);
-
-	$lead = implode( ' · ', $parts );
+	$lead    = implode( ' · ', $parts );
+	$summary = get_summary( $event_id );
 
 	if ( '' === $lead ) {
-		return $summary;
+		$description = $summary;
+	} elseif ( '' === $summary ) {
+		$description = $lead;
+	} else {
+		$description = sprintf(
+			/* translators: 1: event date, time and venue, 2: the start of the event's description. */
+			__( '%1$s. %2$s', 'wordcamporg' ),
+			$lead,
+			$summary
+		);
 	}
 
-	if ( '' === $summary ) {
-		return $lead;
+	return shorten( $description, PREVIEW_LENGTH );
+}
+
+/**
+ * The start of the event's description, as plain text.
+ *
+ * The same text as the page's meta description and the events feed: the
+ * excerpt if there is one, otherwise only the description blocks, without
+ * the GatherPress interface text an event edited in wp-admin carries, and
+ * with a space where blocks and line breaks meet.
+ *
+ * @param int $event_id Event post ID.
+ */
+function get_summary( int $event_id ): string {
+	$post = get_post( $event_id );
+
+	if ( ! $post || ! function_exists( 'WordCamp\Groups\Events_Feed\get_description' ) ) {
+		return '';
 	}
 
-	return sprintf(
-		/* translators: 1: event date, time and venue, 2: the start of the event's description. */
-		__( '%1$s. %2$s', 'wordcamporg' ),
-		$lead,
-		$summary
-	);
+	return trim( \WordCamp\Groups\Events_Feed\get_description( $post ) );
+}
+
+/**
+ * Text cut to at most `$length` characters, at a space where there is one near the end.
+ *
+ * @param string $text   Plain text.
+ * @param int    $length Most characters to keep, the ellipsis included.
+ */
+function shorten( string $text, int $length ): string {
+	if ( mb_strlen( $text ) <= $length ) {
+		return $text;
+	}
+
+	$cut   = mb_substr( $text, 0, $length - 1 );
+	$space = mb_strrpos( $cut, ' ' );
+
+	// Back to the last space, unless that would throw away most of the line.
+	if ( false !== $space && $space > $length * 0.6 ) {
+		$cut = mb_substr( $cut, 0, $space );
+	}
+
+	return rtrim( $cut, " \t\n\r\0\x0B.,;:·" ) . '…';
 }
 
 /**

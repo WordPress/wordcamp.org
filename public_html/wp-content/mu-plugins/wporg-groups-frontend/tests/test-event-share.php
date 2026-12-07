@@ -64,6 +64,7 @@ class Test_Event_Share extends Groups_TestCase {
 					'post_type'    => Event::POST_TYPE,
 					'post_status'  => 'publish',
 					'post_title'   => 'Share Test Meetup',
+					'post_excerpt' => '',
 					'post_content' => '<!-- wp:paragraph --><p>Talks &amp; pizza.</p><!-- /wp:paragraph -->',
 				),
 				$args
@@ -91,6 +92,47 @@ class Test_Event_Share extends Groups_TestCase {
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $args );
 
 		return $args;
+	}
+
+	/**
+	 * Attach a venue to an event, the way GatherPress links them: a shadow
+	 * term in `_gatherpress_venue` named after the venue's slug.
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param string $name     Venue name.
+	 * @param string $password Venue password, if any.
+	 */
+	private function attach_venue( int $event_id, string $name, string $password = '' ): void {
+		$venue_id = self::factory()->post->create(
+			array(
+				'post_type'     => 'gatherpress_venue',
+				'post_status'   => 'publish',
+				'post_title'    => $name,
+				'post_name'     => sanitize_title( $name ),
+				'post_password' => $password,
+			)
+		);
+
+		$slug = '_' . get_post_field( 'post_name', $venue_id );
+		$term = get_term_by( 'slug', $slug, '_gatherpress_venue' );
+
+		if ( ! $term ) {
+			$inserted = wp_insert_term( $name, '_gatherpress_venue', array( 'slug' => $slug ) );
+			$term     = get_term( $inserted['term_id'], '_gatherpress_venue' );
+		}
+
+		wp_set_object_terms( $event_id, array( (int) $term->term_id ), '_gatherpress_venue', false );
+	}
+
+	/**
+	 * The preview description for an event, as its page would print it.
+	 *
+	 * @param int $event_id Event post ID.
+	 */
+	private function preview_for( int $event_id ): string {
+		$this->go_to( get_permalink( $event_id ) );
+
+		return describe_event_preview( array( 'og:description' => '' ) )['og:description'];
 	}
 
 	/**
@@ -147,6 +189,36 @@ class Test_Event_Share extends Groups_TestCase {
 			'without WordPress'  => array( 'Share Test: Block themes' ),
 			'different case'     => array( 'SHARE TEST social' ),
 		);
+	}
+
+	/**
+	 * A group name with an apostrophe matches the title as it was typed,
+	 * not as WordPress curls it for display.
+	 */
+	public function test_share_text_matches_a_name_with_an_apostrophe() {
+		update_option( 'blogname', "WordPress Coeur d'Alene" );
+		$event_id = $this->create_event( array( 'post_title' => "Coeur d'Alene WordPress Meetup" ) );
+
+		$this->assertStringStartsWith( "Coeur d'Alene WordPress Meetup, ", get_share_text( $event_id ) );
+	}
+
+	/**
+	 * A protected event's title isn't prefixed with "Protected: " once its
+	 * password has been entered.
+	 */
+	public function test_share_text_has_no_protected_prefix() {
+		$event_id = $this->create_event(
+			array(
+				'post_title'    => 'Share Test Meetup',
+				'post_password' => 'secret-pass',
+			)
+		);
+
+		// WordPress adds the prefix only outside wp-admin.
+		set_current_screen( 'front' );
+		$this->assertStringStartsWith( 'Protected: ', get_the_title( $event_id ) );
+
+		$this->assertStringStartsWith( 'Share Test Meetup, ', get_share_text( $event_id ) );
 	}
 
 	/**
@@ -263,6 +335,74 @@ class Test_Event_Share extends Groups_TestCase {
 		$this->assertStringNotContainsString( '&', $description );
 		$this->assertStringNotContainsString( '<', $description );
 		$this->assertStringContainsString( 'Networking – talks', $description );
+	}
+
+	/**
+	 * The venue's name follows the date.
+	 */
+	public function test_preview_names_the_venue() {
+		$event_id = $this->create_event();
+		$this->attach_venue( $event_id, 'Salty Spaces' );
+
+		$this->assertStringContainsString( ' · Salty Spaces. Talks & pizza.', $this->preview_for( $event_id ) );
+	}
+
+	/**
+	 * A venue with its own password stays out of the preview, as it does on the page.
+	 */
+	public function test_preview_leaves_out_a_protected_venue() {
+		$event_id = $this->create_event();
+		$this->attach_venue( $event_id, 'Secret Loft', 'venue-pass' );
+
+		$description = $this->preview_for( $event_id );
+
+		$this->assertStringNotContainsString( 'Secret Loft', $description );
+		$this->assertStringEndsWith( '. Talks & pizza.', $description );
+	}
+
+	/**
+	 * The excerpt, when there is one, is the summary.
+	 */
+	public function test_preview_uses_the_excerpt() {
+		$event_id = $this->create_event( array( 'post_excerpt' => 'Our year-end social.' ) );
+
+		$this->assertStringEndsWith( '. Our year-end social.', $this->preview_for( $event_id ) );
+	}
+
+	/**
+	 * An event edited in wp-admin carries GatherPress's own blocks; their
+	 * interface text stays out, and a line break still separates words.
+	 */
+	public function test_preview_skips_interface_text_and_keeps_line_breaks() {
+		$event_id = $this->create_event(
+			array(
+				'post_content' => '<!-- wp:gatherpress/add-to-calendar --><div class="wp-block-gatherpress-add-to-calendar"><p>Add to calendar</p><a href="#">Google Calendar</a></div><!-- /wp:gatherpress/add-to-calendar -->'
+					. '<!-- wp:paragraph --><p>Short intro.<br>What to bring</p><!-- /wp:paragraph -->'
+					. '<!-- wp:gatherpress/rsvp --><div class="wp-block-gatherpress-rsvp"><p>Login Required</p></div><!-- /wp:gatherpress/rsvp -->',
+			)
+		);
+
+		$description = $this->preview_for( $event_id );
+
+		$this->assertStringEndsWith( '. Short intro. What to bring', $description );
+		$this->assertStringNotContainsString( 'Add to calendar', $description );
+		$this->assertStringNotContainsString( 'Login Required', $description );
+	}
+
+	/**
+	 * Text written without spaces is still cut to the preview's length.
+	 */
+	public function test_preview_caps_text_without_spaces() {
+		$event_id = $this->create_event(
+			array(
+				'post_content' => '<!-- wp:paragraph --><p>' . str_repeat( 'ワードプレスの勉強会です。', 60 ) . '</p><!-- /wp:paragraph -->',
+			)
+		);
+
+		$description = $this->preview_for( $event_id );
+
+		$this->assertLessThanOrEqual( 200, mb_strlen( $description ) );
+		$this->assertStringEndsWith( '…', $description );
 	}
 
 	/**

@@ -470,6 +470,66 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 		$this->assertSame( 1, $sent_for[ $one_off ], 'The one-off reminder did not go out.' );
 	}
 
+	/** The waiting-list promotion email shows the date the attendee got a spot on, not the series' first date. */
+	public function test_a_promotion_email_shows_the_date_of_the_rsvp(): void {
+		$series   = $this->create_series_with_rsvps();
+		$post_id  = $series['post_id'];
+		$comments = get_comments(
+			array(
+				'post_id' => $post_id,
+				'user_id' => $series['second_user'],
+				'type'    => Rsvp::COMMENT_TYPE,
+				'fields'  => 'ids',
+			)
+		);
+
+		Context::set( $series['dates'][1] );
+		$promoted_date = ( new Event( $post_id ) )->get_display_datetime();
+		Context::set( $series['dates'][0] );
+		$first_date = ( new Event( $post_id ) )->get_display_datetime();
+		Context::set( null );
+
+		$this->assertNotSame( $first_date, $promoted_date );
+
+		$sent = array();
+		$grab = static function ( $short_circuit, $atts ) use ( &$sent ) {
+			$sent[] = $atts;
+			return true;
+		};
+
+		add_filter( 'pre_wp_mail', $grab, 10, 2 );
+
+		// As WP-Cron runs the queued job.
+		do_action(
+			Mailer::JOB_HOOK,
+			Email::PROMOTION_TYPE,
+			array(
+				'post_id'    => $post_id,
+				'comment_id' => (int) $comments[0],
+			)
+		);
+
+		$this->assertCount( 1, $sent, 'The promotion email did not go out.' );
+		$this->assertStringContainsString( esc_html( $promoted_date ), $sent[0]['message'] );
+		$this->assertStringNotContainsString( esc_html( $first_date ), $sent[0]['message'] );
+		$this->assertStringContainsString( esc_url( Context::occurrence_url( $post_id, $series['dates'][1]->recurrence_id ) ), $sent[0]['message'] );
+		$this->assertNull( Context::get(), 'The date stayed active after the email.' );
+
+		// A date that was active before the job is put back.
+		Context::set( $series['dates'][2] );
+		do_action(
+			Mailer::JOB_HOOK,
+			Email::PROMOTION_TYPE,
+			array(
+				'post_id'    => $post_id,
+				'comment_id' => (int) $comments[0],
+			)
+		);
+		remove_filter( 'pre_wp_mail', $grab, 10 );
+
+		$this->assertSame( $series['dates'][2], Context::get(), 'The date active before the job was not restored.' );
+	}
+
 	/**
 	 * Dispatches GatherPress's own roster route.
 	 *

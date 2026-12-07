@@ -317,7 +317,11 @@ function domain_redirects( $domain, $path, $request_uri ) {
 		// Central has a different content structure than other WordCamp sites, so don't include the request URI
 		// if that's where we're going.
 		if ( "central.wordcamp.$tld" !== $new_url ) {
-			$new_url .= str_replace( $path, '', $request_uri );
+			if ( '' !== $path && str_starts_with( $request_uri, $path ) ) {
+				$request_uri = substr( $request_uri, strlen( $path ) );
+			}
+
+			$new_url .= '/' . ltrim( $request_uri, '/' );
 		}
 
 		$redirect = "https://$new_url";

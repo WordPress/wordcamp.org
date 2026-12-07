@@ -285,6 +285,16 @@ class Test_Groups_Export extends Groups_TestCase {
 	}
 
 	/**
+	 * The group name reads as typed: WordPress stores the site title HTML-escaped.
+	 */
+	public function test_export_group_name_is_decoded() {
+		update_option( 'blogname', "Tom's Builders & Co" );
+		$this->assertSame( 'Tom&#039;s Builders &amp; Co', get_option( 'blogname' ), 'Fixture precondition: the stored title is encoded.' );
+
+		$this->assertSame( "Tom's Builders & Co", collect_export_data()['group']['name'] );
+	}
+
+	/**
 	 * Venue names travel the same path, from the venue post title and from the
 	 * term-name fallback — both of which are stored entity-encoded.
 	 */

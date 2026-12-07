@@ -801,7 +801,7 @@ function collect_site_rows( int $site_id ) {
 		}
 
 		$venues     = \WordCamp\Groups\Frontend\Export\get_event_venue_names( $event_ids );
-		$group_name = get_bloginfo( 'name' );
+		$group_name = html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' );
 		$group_url  = home_url();
 
 		$rows = array();

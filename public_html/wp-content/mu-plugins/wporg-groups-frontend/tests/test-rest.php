@@ -691,6 +691,19 @@ class Test_Groups_REST extends Groups_TestCase {
 	}
 
 	/**
+	 * The About tab shows the group name and tagline as typed: WordPress stores both HTML-escaped.
+	 */
+	public function test_group_info_decodes_name_and_tagline() {
+		update_option( 'blogname', "Tom's Builders & Co" );
+		update_option( 'blogdescription', "Builders & engineers. Everyone's welcome." );
+
+		$data = get_group_info()->get_data();
+
+		$this->assertSame( "Tom's Builders & Co", $data['title'] );
+		$this->assertSame( "Builders & engineers. Everyone's welcome.", $data['description'] );
+	}
+
+	/**
 	 * A country code that no longer resolves still reports the stored location.
 	 *
 	 * The settings form is built from this response, so collapsing it to `null`

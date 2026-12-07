@@ -382,8 +382,9 @@ function manage_group_settings_permissions_check(): bool {
 function get_group_info(): WP_REST_Response {
 	return new WP_REST_Response(
 		array(
-			'title'         => get_option( 'blogname', '' ),
-			'description'   => get_option( 'blogdescription', '' ),
+			// Stored HTML-escaped; the form shows and sends them as typed.
+			'title'         => html_entity_decode( get_option( 'blogname', '' ), ENT_QUOTES, 'UTF-8' ),
+			'description'   => html_entity_decode( get_option( 'blogdescription', '' ), ENT_QUOTES, 'UTF-8' ),
 			'location'      => get_location(),
 			'countries'     => get_country_options(),
 			'siteLanguage'  => get_site_language(),

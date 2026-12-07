@@ -136,6 +136,22 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	}
 
 	/**
+	 * The group name reads as typed: WordPress stores the site title HTML-escaped.
+	 */
+	public function test_group_name_is_decoded() {
+		update_option( 'blogname', "Tom's Builders & Co" );
+		$this->assertSame( 'Tom&#039;s Builders &amp; Co', get_option( 'blogname' ), 'Fixture precondition: the stored title is encoded.' );
+
+		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+
+		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
+
+		$this->assertStringContainsString( '"Tom\'s Builders & Co"', $this->sent_mail[0]['subject'] );
+		$this->assertStringContainsString( '"Tom\'s Builders & Co"', $this->sent_mail[0]['message'] );
+	}
+
+	/**
 	 * Accepting only emails network admins, not the owner or the candidate.
 	 */
 	public function test_accept_notifies_network_admins_only() {

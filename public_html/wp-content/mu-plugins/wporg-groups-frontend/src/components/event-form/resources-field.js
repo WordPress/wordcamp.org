@@ -17,7 +17,7 @@ import { __ } from '@wordpress/i18n';
  */
 import { MAX_RECAP_LENGTH, normalizeResources } from './resources';
 
-export default function ResourcesField( { value, onChange, classPrefix } ) {
+export default function ResourcesField( { value, onChange, classPrefix, isSeriesDate = false } ) {
 	const resources = normalizeResources( value );
 	const update = ( key ) => ( next ) => onChange( { ...resources, [ key ]: next } );
 
@@ -38,7 +38,9 @@ export default function ResourcesField( { value, onChange, classPrefix } ) {
 		h(
 			'p',
 			{ className: `${ classPrefix }__resources-help` },
-			__( 'Optional. Shown on the event page in a "From this event" section once the event has ended.', 'wordcamporg' )
+			isSeriesDate
+				? __( 'Optional. Only for the date you opened: each date of a repeating event has its own, shown on its page once it has ended.', 'wordcamporg' )
+				: __( 'Optional. Shown on the event page in a "From this event" section once the event has ended.', 'wordcamporg' )
 		),
 		link( 'album', __( 'Photo album link', 'wordcamporg' ) ),
 		link( 'recording', __( 'Recording link (WordPress.tv, YouTube…)', 'wordcamporg' ) ),

@@ -3,6 +3,11 @@
 namespace WordCamp\Groups\Tests;
 
 use GatherPress\Core\Event\Event;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
+use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
+use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
+use WordPressdotorg\GatherPress_Recurring_Events\Plugin;
+use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WP_REST_Request;
 
 use function WordCamp\Groups\Frontend\Event_Resources\get_event_resources;
@@ -58,6 +63,15 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 	}
 
 	/**
+	 * Leaves no date of a series in context for the next test.
+	 */
+	protected function tearDown(): void {
+		Context::set( null );
+
+		parent::tearDown();
+	}
+
+	/**
 	 * A minimal valid set of event params, at a new venue.
 	 */
 	private function base_event_params(): array {
@@ -103,16 +117,17 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 	}
 
 	/**
-	 * Move an event to last week, so it has ended.
+	 * Move an event to last week, or further back, so it has ended.
 	 *
-	 * @param int $event_id Event post ID.
+	 * @param int    $event_id Event post ID.
+	 * @param string $start    When it started, relative to now.
 	 */
-	private function move_to_the_past( int $event_id ): void {
+	private function move_to_the_past( int $event_id, string $start = '-7 days' ): void {
 		( new Event( $event_id ) )->save_datetimes(
 			array(
 				'post_id'        => $event_id,
-				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '-7 days' ) ),
-				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '-7 days +2 hours' ) ),
+				'datetime_start' => gmdate( 'Y-m-d H:i:00', strtotime( $start ) ),
+				'datetime_end'   => gmdate( 'Y-m-d H:i:00', strtotime( "{$start} +2 hours" ) ),
 				'timezone'       => 'UTC',
 			)
 		);
@@ -142,11 +157,12 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 	}
 
 	/**
-	 * The recap keeps its line breaks and loses its markup, and is capped by characters.
+	 * The recap keeps its line breaks and anything shaped like a tag, and is capped by characters.
 	 */
 	public function test_sanitize_recap_keeps_plain_text() {
 		$this->assertSame( "Thirty came\n\nPizza after", sanitize_recap( " Thirty came\r\n\n\n\nPizza after " ) );
-		$this->assertSame( 'Great bold talk', sanitize_recap( 'Great <b>bold</b> talk<script>alert(1)</script>' ) );
+		$this->assertSame( 'On the <details> element and <InnerBlocks />', sanitize_recap( 'On the <details> element and <InnerBlocks />' ) );
+		$this->assertSame( 'A <style>b{}</style> tag', sanitize_recap( 'A <style>b{}</style> tag' ) );
 		$this->assertSame( 'Under 30 <3 & over', sanitize_recap( 'Under 30 <3 & over' ) );
 		$this->assertSame( MAX_RECAP_LENGTH, mb_strlen( sanitize_recap( str_repeat( 'é', MAX_RECAP_LENGTH + 50 ) ) ) );
 	}
@@ -196,7 +212,7 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 				'resources' => array(
 					'album'     => 'https://photos.example.org/1',
 					'recording' => 'javascript:alert(1)',
-					'recap'     => '<em>Good night</em>',
+					'recap'     => 'Good night',
 				),
 			)
 		);
@@ -280,7 +296,7 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 			array(
 				'resources' => array(
 					'album' => 'https://photos.example.org/1',
-					'recap' => "<b>Thirty</b> came & stayed\nPizza \"after\"",
+					'recap' => "<b>Thirty</b> came & stayed\nPizza \"after\"<script>alert(1)</script>",
 				),
 			)
 		);
@@ -296,8 +312,9 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 		$this->assertStringContainsString( 'href="https://photos.example.org/1"', $output );
 		$this->assertStringContainsString( '>Photos</a>', $output );
 		$this->assertStringNotContainsString( 'Recording', $output );
-		$this->assertStringContainsString( 'Thirty came &amp; stayed<br>' . "\n" . 'Pizza &quot;after&quot;', $output );
+		$this->assertStringContainsString( '&lt;b&gt;Thirty&lt;/b&gt; came &amp; stayed<br>' . "\n" . 'Pizza &quot;after&quot;&lt;script&gt;', $output );
 		$this->assertStringNotContainsString( '<b>', $output );
+		$this->assertStringNotContainsString( '<script>', $output );
 	}
 
 	/**
@@ -326,5 +343,140 @@ class Test_Groups_Event_Resources extends Groups_TestCase {
 		wp_set_current_user( 0 );
 
 		$this->assertStringNotContainsString( 'photos.example.org', $this->render_block( $event_id ) );
+	}
+
+	/**
+	 * Create a weekly series that started three weeks ago, and return its ID
+	 * with its past dates, oldest first.
+	 *
+	 * @return array{0: int, 1: string[]}
+	 */
+	private function create_series(): array {
+		Recurring_Events_Database::maybe_install();
+
+		// The form only takes dates to come, so it's made a series that
+		// started in the past afterwards.
+		$event_id = $this->create_event();
+
+		Plugin::with_schedule_unlocked(
+			$event_id,
+			function () use ( $event_id ) {
+				$this->move_to_the_past( $event_id, '-22 days' );
+				update_post_meta( $event_id, Rule::META_PREFIX . 'interval', 1 );
+				update_post_meta( $event_id, Rule::META_PREFIX . 'weekdays', array( strtoupper( substr( gmdate( 'D', strtotime( '-22 days' ) ), 0, 2 ) ) ) );
+				update_post_meta( $event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
+			}
+		);
+		Occurrences::project( $event_id );
+
+		$past = wp_list_pluck( Occurrences::all( $event_id, 'past' ), 'recurrence_id' );
+		sort( $past );
+		$this->assertGreaterThanOrEqual( 3, count( $past ) );
+
+		return array( $event_id, $past );
+	}
+
+	/**
+	 * Save a series from the form opened on one of its dates, or on none.
+	 *
+	 * @param int    $event_id      Series post ID.
+	 * @param string $recurrence_id Date the form was opened from, or `''`.
+	 * @param array  $resources     Submitted resources.
+	 * @return string The URL the form goes to next.
+	 */
+	private function save_series( int $event_id, string $recurrence_id, array $resources ): string {
+		$form = new WP_REST_Request( 'GET', '/wporg-groups/v1/event-form-data' );
+		$form->set_param( 'event_id', $event_id );
+		$fields = get_event_form_data( $form )->get_data()['fields'];
+
+		$response = update_event(
+			$this->event_request(
+				array(
+					'id'            => $event_id,
+					'title'         => $fields['title'],
+					'date'          => $fields['date'],
+					'time_start'    => $fields['time_start'],
+					'time_end'      => $fields['time_end'],
+					'venue_id'      => $fields['venue_id'],
+					'resources'     => $resources,
+					'recurrence_id' => $recurrence_id,
+				),
+				"/wporg-groups/v1/event/{$event_id}"
+			)
+		);
+		$this->assertNotWPError( $response );
+
+		return $response->get_data()['permalink'];
+	}
+
+	/**
+	 * Each date of a series has its own resources: what's added to one shows
+	 * on that date's page only, and saving goes back to that page.
+	 */
+	public function test_series_keeps_resources_per_date() {
+		list( $event_id, $past ) = $this->create_series();
+		$start                   = get_post_meta( $event_id, 'gatherpress_datetime_start', true );
+
+		$url = $this->save_series( $event_id, $past[1], self::RESOURCES );
+		$this->assertSame( Context::occurrence_url( $event_id, $past[1] ), $url );
+		$this->save_series( $event_id, $past[2], array( 'recap' => 'Another night' ) );
+
+		$this->assertSame( $start, get_post_meta( $event_id, 'gatherpress_datetime_start', true ), 'The series keeps its start.' );
+		$this->assertSame( self::RESOURCES, get_event_resources( $event_id, $past[1] ) );
+		$this->assertSame( 'Another night', get_event_resources( $event_id, $past[2] )['recap'] );
+
+		wp_set_current_user( 0 );
+		$shown = array();
+		foreach ( array( $past[0], $past[1], $past[2], Occurrences::select_for_series( $event_id )->recurrence_id ) as $date ) {
+			Context::set( Occurrences::get( $event_id, $date ) );
+			$shown[] = get_resources_to_show( $event_id )['recap'] ?? null;
+		}
+		$this->assertSame( array( null, self::RESOURCES['recap'], 'Another night', null ), $shown );
+
+		// Clearing one date leaves the other's alone.
+		Context::set( null );
+		wp_set_current_user( $this->editor_id );
+		$this->save_series( $event_id, $past[1], array() );
+		$this->assertSame( '', get_event_resources( $event_id, $past[1] )['album'] );
+		$this->assertSame( 'Another night', get_event_resources( $event_id, $past[2] )['recap'] );
+	}
+
+	/**
+	 * Resources filled in ahead for a date that hasn't taken place stay hidden.
+	 */
+	public function test_series_hides_resources_of_a_date_to_come() {
+		list( $event_id ) = $this->create_series();
+		$next             = Occurrences::select_for_series( $event_id );
+
+		$this->save_series( $event_id, $next->recurrence_id, self::RESOURCES );
+		$this->assertSame( self::RESOURCES, get_event_resources( $event_id, $next->recurrence_id ) );
+
+		Context::set( $next );
+		$this->assertNull( get_resources_to_show( $event_id ) );
+	}
+
+	/**
+	 * Without one of its dates, as in the group settings, a series' form has
+	 * no resources and saving it changes none.
+	 */
+	public function test_series_form_needs_a_date() {
+		list( $event_id, $past ) = $this->create_series();
+		$this->save_series( $event_id, $past[0], self::RESOURCES );
+
+		$request = new WP_REST_Request( 'GET', '/wporg-groups/v1/event-form-data' );
+		$request->set_param( 'event_id', $event_id );
+		$this->assertNull( get_event_form_data( $request )->get_data()['fields']['resources'] );
+
+		$request->set_param( 'recurrence_id', '19990101T180000' );
+		$this->assertNull( get_event_form_data( $request )->get_data()['fields']['resources'] );
+
+		$request->set_param( 'recurrence_id', $past[0] );
+		$this->assertSame( self::RESOURCES, get_event_form_data( $request )->get_data()['fields']['resources'] );
+
+		foreach ( array( '', '19990101T180000' ) as $date ) {
+			$url = $this->save_series( $event_id, $date, array( 'recap' => 'Lost' ) );
+			$this->assertSame( get_permalink( $event_id ), $url );
+		}
+		$this->assertSame( array( $past[0] => self::RESOURCES ), get_post_meta( $event_id, META_KEY, true ) );
 	}
 }

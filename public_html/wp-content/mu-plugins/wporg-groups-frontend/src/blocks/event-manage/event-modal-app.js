@@ -34,8 +34,9 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 	 * Modal containing the create/edit form. Mode is `'create'`, `'edit'` or
 	 * `'copy'`; `eventId` is the integer post id being edited or copied. A
 	 * copy is a new event prefilled from the copied one (#2398).
+	 * `recurrenceId` is the date of a series the form was opened from, or `''`.
 	 */
-	function EventModal( { mode, eventId, onClose } ) {
+	function EventModal( { mode, eventId, recurrenceId, onClose } ) {
 		const isEdit = mode === 'edit' && eventId > 0;
 		const isCopy = mode === 'copy' && eventId > 0;
 		// A new event from scratch, which can start from a draft or template.
@@ -163,7 +164,9 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				path = `/${ NS }/event`;
 			}
 
-			return apiFetch( { path, method: 'POST', data: payload } )
+			const data = isEdit && recurrenceId ? { ...payload, recurrence_id: recurrenceId } : payload;
+
+			return apiFetch( { path, method: 'POST', data } )
 				.then( ( res ) => {
 					setDirty( false );
 					if ( res && res.permalink ) {
@@ -255,6 +258,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				ref: formRef,
 				mode: isEdit ? 'edit' : 'create',
 				eventId: isEdit ? eventId : 0,
+				recurrenceId: isEdit ? recurrenceId : '',
 				copyId: isCopy ? eventId : 0,
 				classPrefix: 'wporg-groups-event-modal',
 				className: 'wporg-groups-event-modal__form',
@@ -417,6 +421,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 		return h( EventModal, {
 			mode: state.mode,
 			eventId: state.eventId,
+			recurrenceId: state.recurrenceId,
 			onClose: () => setState( { open: false, mode: 'create', eventId: 0 } ),
 		} );
 	}

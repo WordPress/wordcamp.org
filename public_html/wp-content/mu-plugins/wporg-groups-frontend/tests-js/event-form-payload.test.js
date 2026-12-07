@@ -133,6 +133,10 @@ describe( 'buildEventPayload', () => {
 		} );
 	} );
 
+	test( 'leaves the "After the event" resources out when the form does not show them', () => {
+		expect( build( { form: { ...form, resources: null } } ) ).not.toHaveProperty( 'resources' );
+	} );
+
 	test( 'sends the "How to find us" note with its line breaks, and an empty string when it is unset', () => {
 		expect( build().directions ).toBe( 'Gate 3, then the lift to floor 2.\nPark behind building B.' );
 		expect( build( { form: { ...form, directions: undefined } } ).directions ).toBe( '' );

@@ -1016,9 +1016,16 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 
 			$lead_organizer = get_user_by( 'login', $username );
 
-			if ( $lead_organizer && add_user_to_blog( get_current_blog_id(), $lead_organizer->ID, 'contributor' ) ) {
-				do_action( 'wcor_organizer_added_to_central', $post );
+			if ( ! $lead_organizer ) {
+				return;
 			}
+
+			// `add_user_to_blog()` replaces the role, so keep one that can already write posts here.
+			if ( empty( $lead_organizer->allcaps['edit_posts'] ) ) {
+				add_user_to_blog( get_current_blog_id(), $lead_organizer->ID, 'contributor' );
+			}
+
+			do_action( 'wcor_organizer_added_to_central', $post );
 		}
 
 		/**

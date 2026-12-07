@@ -384,6 +384,7 @@ function collect_export_data( array $filters = array() ) {
 				$occurrence['by_event'][ $event_id ] ?? array(),
 				static function ( $row ) use ( $filters, $now ) {
 					return matches_range(
+						$row['start'],
 						$row['start_gmt'],
 						$row['end_gmt'],
 						$filters['range'],
@@ -394,6 +395,11 @@ function collect_export_data( array $filters = array() ) {
 				}
 			)
 		);
+
+		// Only the range filter needs the local start; exported dates stay GMT.
+		foreach ( array_keys( $event_occurrences ) as $index ) {
+			unset( $event_occurrences[ $index ]['start'] );
+		}
 
 		$counts = $zero_counts;
 		// Keyed by the occurrences that survived the filter, so an RSVP on a
@@ -529,7 +535,7 @@ function collect_export_data( array $filters = array() ) {
 /**
  * Reduce events to the requested date range.
  *
- * Compares against the GatherPress dates table rows (GMT). Events without a
+ * Compares against the GatherPress dates table rows. Events without a
  * dates row can't be placed in time, so any range other than 'all' drops
  * them. A recurring series is judged by its occurrences instead — its series
  * row only describes the first one, so a series with a past start and future
@@ -559,7 +565,7 @@ function filter_events_by_range( array $events, array $dates, array $occurrences
 
 				if ( $occurrences ) {
 					foreach ( $occurrences as $occurrence ) {
-						if ( matches_range( $occurrence['start_gmt'], $occurrence['end_gmt'], $range, $after, $before, $now ) ) {
+						if ( matches_range( $occurrence['start'], $occurrence['start_gmt'], $occurrence['end_gmt'], $range, $after, $before, $now ) ) {
 							return true;
 						}
 					}
@@ -569,7 +575,7 @@ function filter_events_by_range( array $events, array $dates, array $occurrences
 
 				$row = $dates[ (int) $event->ID ] ?? null;
 
-				return $row && matches_range( $row['start_gmt'], $row['end_gmt'], $range, $after, $before, $now );
+				return $row && matches_range( $row['start'], $row['start_gmt'], $row['end_gmt'], $range, $after, $before, $now );
 			}
 		)
 	);
@@ -581,6 +587,7 @@ function filter_events_by_range( array $events, array $dates, array $occurrences
  * Shared by the event filter and the per-occurrence filter, so a series and
  * its occurrences are always judged by the same rule.
  *
+ * @param string $start     Start datetime, `Y-m-d H:i:s` in the event's timezone.
  * @param string $start_gmt Start datetime, `Y-m-d H:i:s` GMT.
  * @param string $end_gmt   End datetime, `Y-m-d H:i:s` GMT.
  * @param string $range     One of 'all', 'upcoming', 'past', 'custom'.
@@ -588,7 +595,7 @@ function filter_events_by_range( array $events, array $dates, array $occurrences
  * @param string $before    `Y-m-d` upper bound for 'custom', or empty.
  * @param string $now       Current datetime, `Y-m-d H:i:s` GMT.
  */
-function matches_range( string $start_gmt, string $end_gmt, string $range, string $after, string $before, string $now ): bool {
+function matches_range( string $start, string $start_gmt, string $end_gmt, string $range, string $after, string $before, string $now ): bool {
 	if ( 'all' === $range ) {
 		return true;
 	}
@@ -601,12 +608,13 @@ function matches_range( string $start_gmt, string $end_gmt, string $range, strin
 		return $end_gmt < $now;
 	}
 
-	// 'custom': either bound may be open.
-	if ( '' !== $after && $start_gmt < $after . ' 00:00:00' ) {
+	// 'custom': either bound may be open. The bounds are calendar days, so
+	// they're compared with the day the event starts where it takes place.
+	if ( '' !== $after && $start < $after . ' 00:00:00' ) {
 		return false;
 	}
 
-	if ( '' !== $before && $start_gmt > $before . ' 23:59:59' ) {
+	if ( '' !== $before && $start > $before . ' 23:59:59' ) {
 		return false;
 	}
 
@@ -743,7 +751,7 @@ function filter_json_fields( array $data, array $columns ): array {
  *
  * @param int[] $event_ids Event post IDs.
  *
- * @return array<int, array{start_gmt: string, end_gmt: string}>|WP_Error
+ * @return array<int, array{start: string, start_gmt: string, end_gmt: string}>|WP_Error
  */
 function get_event_dates( array $event_ids ) {
 	global $wpdb;
@@ -759,7 +767,7 @@ function get_event_dates( array $event_ids ) {
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- As above; the placeholder list is generated locally.
-			"SELECT post_id, datetime_start_gmt, datetime_end_gmt FROM {$table} WHERE post_id IN ( {$placeholders} )",
+			"SELECT post_id, datetime_start, datetime_start_gmt, datetime_end_gmt FROM {$table} WHERE post_id IN ( {$placeholders} )",
 			$event_ids
 		)
 	);
@@ -773,6 +781,7 @@ function get_event_dates( array $event_ids ) {
 	$dates = array();
 	foreach ( (array) $rows as $row ) {
 		$dates[ (int) $row->post_id ] = array(
+			'start'     => $row->datetime_start,
 			'start_gmt' => $row->datetime_start_gmt,
 			'end_gmt'   => $row->datetime_end_gmt,
 		);
@@ -937,7 +946,7 @@ function get_event_rsvps( array $event_ids ) {
  *
  * @param int[] $event_ids Event post IDs.
  *
- * @return array{map: array<int, string>, occurrences: array<string, array{recurrence_id: string, start_gmt: string, end_gmt: string, status: string}>, by_event: array<int, array[]>}|WP_Error
+ * @return array{map: array<int, string>, occurrences: array<string, array{recurrence_id: string, start: string, start_gmt: string, end_gmt: string, status: string}>, by_event: array<int, array[]>}|WP_Error
  */
 function get_occurrence_data( array $event_ids ) {
 	global $wpdb;
@@ -960,7 +969,7 @@ function get_occurrence_data( array $event_ids ) {
 	$occurrence_rows = $wpdb->get_results(
 		$wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- As above.
-			"SELECT series_post_id, recurrence_id, datetime_start_gmt, datetime_end_gmt, status FROM {$occurrences_table} WHERE series_post_id IN ( {$placeholders} ) ORDER BY datetime_start_gmt ASC",
+			"SELECT series_post_id, recurrence_id, datetime_start, datetime_start_gmt, datetime_end_gmt, status FROM {$occurrences_table} WHERE series_post_id IN ( {$placeholders} ) ORDER BY datetime_start_gmt ASC",
 			$event_ids
 		)
 	);
@@ -990,6 +999,7 @@ function get_occurrence_data( array $event_ids ) {
 	foreach ( (array) $occurrence_rows as $row ) {
 		$entry = array(
 			'recurrence_id' => $row->recurrence_id,
+			'start'         => $row->datetime_start,
 			'start_gmt'     => $row->datetime_start_gmt,
 			'end_gmt'       => $row->datetime_end_gmt,
 			// Cancelled occurrences must be tellable apart from scheduled

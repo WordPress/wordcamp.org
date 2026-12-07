@@ -32,8 +32,8 @@ final class Ical {
 		);
 
 		$definitions = '';
-		foreach ( $zones as $tzid => $from ) {
-			$definitions .= self::timezone_component( $tzid, $from ) . "\r\n";
+		foreach ( $zones as $tzid => $zone ) {
+			$definitions .= self::timezone_component( $tzid, $zone['timezone'], $zone['from'] ) . "\r\n";
 		}
 
 		// A timezone is defined ahead of the events that use it.
@@ -116,8 +116,8 @@ final class Ical {
 		// GatherPress writes UTC, where a rule drifts across clock changes and can name the day before or after.
 		$local = 'UTC' !== $name;
 
-		// A manual offset is spelled `+05:30`, and a colon would end the parameter.
-		$tzid = preg_replace( '/^([+-]\d\d):/', 'GMT$1', $name );
+		// A manual offset is spelled `+05:30` or `+05:30:15`, and a colon would end the parameter.
+		$tzid = preg_match( '/^[+-]/', $name ) ? 'GMT' . str_replace( ':', '', $name ) : $name;
 
 		if ( $local ) {
 			$start = $master['start'];
@@ -131,7 +131,10 @@ final class Ical {
 				1
 			);
 
-			$zones[ $tzid ] = min( $zones[ $tzid ] ?? PHP_INT_MAX, $start->getTimestamp() );
+			$zones[ $tzid ] = array(
+				'timezone' => $master['timezone'],
+				'from'     => min( $zones[ $tzid ]['from'] ?? PHP_INT_MAX, $start->getTimestamp() ),
+			);
 		}
 
 		// An exception only matches a date written the way `DTSTART` is.
@@ -145,9 +148,7 @@ final class Ical {
 	}
 
 	/** Defines a timezone, as a calendar must for each `TZID`, by its clock changes from a date to five years out. */
-	private static function timezone_component( string $tzid, int $from ): string {
-		$zone = new DateTimeZone( $tzid );
-
+	private static function timezone_component( string $tzid, DateTimeZone $zone, int $from ): string {
 		// A manual offset has no clock changes to list, only the offset it always has.
 		$changes = $zone->getTransitions( $from, time() + 5 * YEAR_IN_SECONDS ) ?: array(
 			array(
@@ -179,8 +180,11 @@ final class Ical {
 		return implode( "\r\n", $lines );
 	}
 
-	/** Formats a UTC offset as `-0500`. */
+	/** Formats a UTC offset as `-0500`, or `+053015` when it has seconds. */
 	private static function utc_offset( int $seconds ): string {
-		return sprintf( '%s%02d%02d', $seconds < 0 ? '-' : '+', intdiv( abs( $seconds ), HOUR_IN_SECONDS ), intdiv( abs( $seconds ) % HOUR_IN_SECONDS, MINUTE_IN_SECONDS ) );
+		$abs    = abs( $seconds );
+		$offset = sprintf( '%s%02d%02d', $seconds < 0 ? '-' : '+', intdiv( $abs, HOUR_IN_SECONDS ), intdiv( $abs % HOUR_IN_SECONDS, MINUTE_IN_SECONDS ) );
+
+		return $abs % MINUTE_IN_SECONDS ? $offset . sprintf( '%02d', $abs % MINUTE_IN_SECONDS ) : $offset;
 	}
 }

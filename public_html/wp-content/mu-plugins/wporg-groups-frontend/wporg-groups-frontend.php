@@ -37,6 +37,7 @@ require_once __DIR__ . '/inc/post-titles.php';
 require_once __DIR__ . '/inc/export.php';
 require_once __DIR__ . '/inc/modal.php';
 require_once __DIR__ . '/inc/blocks.php';
+require_once __DIR__ . '/inc/block-directives.php';
 require_once __DIR__ . '/inc/event-email.php';
 require_once __DIR__ . '/inc/my-events.php';
 require_once __DIR__ . '/inc/attended-events.php';
@@ -79,6 +80,7 @@ function bootstrap(): void {
 	}
 
 	Blocks\bootstrap();
+	Block_Directives\bootstrap();
 	REST\bootstrap();
 	Post_Titles\bootstrap();
 	Export\bootstrap();

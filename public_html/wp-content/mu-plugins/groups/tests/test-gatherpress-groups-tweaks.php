@@ -1632,6 +1632,33 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
+	 * A hybrid event carries the `online-event` term next to its venue's
+	 * term, and the online one can sort first. The venue's description
+	 * still shows on the event page.
+	 */
+	public function test_venue_description_on_a_hybrid_event_page() {
+		$event_id = $this->create_event_with_venue();
+		( new \GatherPress\Core\Event\Event( $event_id ) )->set_online( true, 'https://example.com/meet' );
+
+		wp_update_post(
+			array(
+				'ID'           => get_page_by_path( 'salty-spaces', OBJECT, 'gatherpress_venue' )->ID,
+				'post_content' => 'Use the side door.',
+			)
+		);
+
+		update_post_meta( get_page_by_path( 'salty-spaces', OBJECT, 'gatherpress_venue' )->ID, 'gatherpress_access_requirements', 'Step-free entrance.' );
+
+		$this->go_to_front_end( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$this->assertTrue( is_singular( 'gatherpress_event' ), 'Could not set up the event page.' );
+
+		$venue = $this->render_venue_block( $event_id );
+
+		$this->assertStringContainsString( 'Use the side door.', $venue );
+		$this->assertStringContainsString( 'Step-free entrance.', $venue );
+	}
+
+	/**
 	 * A password-protected event's venue block is blanked until the password
 	 * is entered, so the venue does not show on the event's own page or card.
 	 */

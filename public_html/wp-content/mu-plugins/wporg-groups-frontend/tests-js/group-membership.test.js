@@ -223,6 +223,26 @@ describe( 'group membership join', () => {
 		jest.restoreAllMocks();
 	} );
 
+	test( 'sends a logged-out visitor to the WordPress.org login', async () => {
+		const originalLocation = window.location;
+		const loginUrl =
+			'https://login.wordpress.org/?redirect_to=https%3A%2F%2Fevents.wordpress.org%2Fgroup%2Fa%2F&locale=en_US';
+		delete window.location;
+		window.location = { href: 'http://localhost/', origin: 'http://localhost' };
+		mockContext = { isLoggedIn: false, isMember: false, loading: false, loginUrl };
+		global.fetch = jest.fn();
+		const { actions } = loadStore();
+
+		try {
+			await actions.join();
+
+			expect( window.location.href ).toBe( loginUrl );
+			expect( global.fetch ).not.toHaveBeenCalled();
+		} finally {
+			window.location = originalLocation;
+		}
+	} );
+
 	test( 'tells the visitor when joining fails', async () => {
 		mockContext = {
 			isLoggedIn: true,

@@ -33,6 +33,16 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Log out after each test.
+	 */
+	public function tear_down() {
+		wp_set_current_user( 0 );
+		$_POST = array();
+
+		parent::tear_down();
+	}
+
+	/**
 	 * Create a published tix_ticket with a price and quantity.
 	 */
 	private function make_ticket( $title = 'Main', $price = 0, $quantity = 100 ) {
@@ -1837,6 +1847,8 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 	 * The config is therefore re-checked in wp-admin and repaired.
 	 */
 	public function test_m3_missing_config_entry_is_healed() {
+		$this->log_in_as_camptix_manager();
+
 		$cd = $this->make_ticket( 'Contributor Day' );
 		$this->set_companion_config( array( $cd ) );
 
@@ -1860,6 +1872,8 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 	 * M3: healing must not trample flags an organiser defined by hand.
 	 */
 	public function test_m3_healing_preserves_organiser_defined_flags() {
+		$this->log_in_as_camptix_manager();
+
 		$cd = $this->make_ticket( 'Contributor Day' );
 		$this->set_companion_config( array( $cd ) );
 
@@ -1879,6 +1893,8 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 	 * next save of the Admin Flags section drops the entries again.
 	 */
 	public function test_m3_healing_keeps_the_raw_config_in_step() {
+		$this->log_in_as_camptix_manager();
+
 		$cd = $this->make_ticket( 'Contributor Day' );
 		$this->set_companion_config( array( $cd ) );
 		$this->set_admin_flags_config( array() );
@@ -1896,6 +1912,8 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 	 * M3: a complete config is left exactly as it is.
 	 */
 	public function test_m3_healing_is_a_no_op_when_the_config_is_complete() {
+		$this->log_in_as_camptix_manager();
+
 		$cd = $this->make_ticket( 'Contributor Day' );
 		$this->set_companion_config( array( $cd ) );
 
@@ -1907,6 +1925,104 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 		$addon->maybe_heal_activity_admin_flag_config();
 
 		$this->assertSame( $before, get_option( 'camptix_options' ) );
+	}
+
+	/**
+	 * The config is repaired for someone who manages CampTix settings, like a Setup save would be.
+	 *
+	 * @dataProvider data_users_who_cannot_manage_camptix
+	 *
+	 * @param string $role Role to log in with, or '' for logged out.
+	 */
+	public function test_m3_healing_waits_for_someone_who_manages_camptix( $role ) {
+		if ( $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		}
+
+		$cd = $this->make_ticket( 'Contributor Day' );
+		$this->set_companion_config( array( $cd ) );
+		$this->set_admin_flags_config( array() );
+
+		$before = get_option( 'camptix_options' );
+
+		$addon = new CampTix_Companion_Tickets_Addon();
+		$addon->maybe_heal_activity_admin_flag_config();
+
+		$this->assertSame( $before, get_option( 'camptix_options' ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public function data_users_who_cannot_manage_camptix() {
+		return array(
+			'logged out' => array( '' ),
+			'editor'     => array( 'editor' ),
+		);
+	}
+
+	/**
+	 * Repairing the config saves the option through the Setup validation, but payment settings change only
+	 * from the Setup form itself.
+	 *
+	 * @dataProvider data_users_loading_wp_admin
+	 *
+	 * @param string $role Role to log in with, or '' for logged out.
+	 */
+	public function test_m3_healing_keeps_payment_settings( $role ) {
+		global $camptix;
+
+		if ( $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		}
+
+		$cd = $this->make_ticket( 'Contributor Day' );
+		$this->set_companion_config( array( $cd ) );
+		$this->set_admin_flags_config( array() );
+
+		$options                           = get_option( 'camptix_options' );
+		$options['payment_options_stripe'] = array( 'api_predef' => 'existing-account' );
+		update_option( 'camptix_options', $options );
+		$camptix->load_options();
+
+		// As `CampTix_Admin_Setup::admin_init()` registers it.
+		register_setting( 'camptix_options', 'camptix_options', array( $camptix->admin_setup, 'validate_options' ) );
+
+		$_POST['camptix_payment_options_stripe'] = array(
+			'api_predef'     => 'none',
+			'api_secret_key' => 'sk_test_new',
+		);
+
+		$addon = new CampTix_Companion_Tickets_Addon();
+		$addon->maybe_heal_activity_admin_flag_config();
+
+		unregister_setting( 'camptix_options', 'camptix_options' );
+
+		$this->assertSame(
+			array( 'api_predef' => 'existing-account' ),
+			get_option( 'camptix_options' )['payment_options_stripe']
+		);
+	}
+
+	/**
+	 * @return array
+	 */
+	public function data_users_loading_wp_admin() {
+		return array(
+			'logged out'    => array( '' ),
+			'administrator' => array( 'administrator' ),
+		);
+	}
+
+	/**
+	 * Log in as someone who manages CampTix settings.
+	 */
+	private function log_in_as_camptix_manager() {
+		global $camptix;
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->assertTrue( current_user_can( $camptix->caps['manage_options'] ) );
 	}
 
 	/*

@@ -6,6 +6,7 @@
  */
 
 import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
+import { goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
 
 const MAX_TIMEOUT = 2147483647;
 
@@ -195,7 +196,7 @@ store( 'wporg/event-rsvp', {
 			const ctx = getContext();
 			const { ref } = getElement();
 			if ( ! ctx.isLoggedIn ) {
-				window.location.href = ctx.loginUrl;
+				goToLoginUrl( ctx.loginUrl );
 				return;
 			}
 			// Questions to answer first: the modal is where they live.
@@ -440,7 +441,7 @@ async function doSaveAnswers( ctx, actionElement ) {
 
 async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) {
 	if ( ! ctx.isLoggedIn ) {
-		window.location.href = ctx.loginUrl;
+		goToLoginUrl( ctx.loginUrl );
 		return;
 	}
 
@@ -462,7 +463,7 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 		ctx.rsvpLoading = true;
 		try {
 			const nonce = await getNonce( ctx.apiBase );
-			const joinResp = await fetch( ctx.joinApi, {
+			const joinResp = await sameOriginFetch( ctx.joinApi, {
 				method: 'POST',
 				credentials: 'same-origin',
 				headers: { 'X-WP-Nonce': nonce },
@@ -605,7 +606,7 @@ async function getNonce( apiBase ) {
 	if ( cachedNonce ) {
 		return cachedNonce;
 	}
-	const resp = await fetch( apiBase + '/nonce', {
+	const resp = await sameOriginFetch( apiBase + '/nonce', {
 		credentials: 'same-origin',
 	} );
 	const data = await resp.json();
@@ -620,7 +621,7 @@ async function getNonce( apiBase ) {
  */
 async function sendRsvp( ctx, status, answers, retry = false ) {
 	const nonce = await getNonce( ctx.apiBase );
-	const resp = await fetch( ctx.rsvpApi, {
+	const resp = await sameOriginFetch( ctx.rsvpApi, {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: {
@@ -667,7 +668,7 @@ async function refreshAttendees( ctx, actionElement ) {
 	}
 
 	try {
-		const resp = await fetch( ctx.apiBase + '/rsvp-responses?post_id=' + ctx.postId );
+		const resp = await sameOriginFetch( ctx.apiBase + '/rsvp-responses?post_id=' + ctx.postId );
 		const data = await resp.json();
 
 		if ( data.success && data.data?.attending?.records ) {

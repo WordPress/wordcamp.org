@@ -358,6 +358,12 @@ function register_routes(): void {
 						'required'          => false,
 						'sanitize_callback' => static fn( $format ): string => sanitize_group_time_format( $format ),
 					),
+					// The logo's attachment ID. 0 removes the logo.
+					'site_logo'   => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
 					'site_language' => array(
 						'type'              => 'string',
 						'required'          => false,
@@ -406,7 +412,26 @@ function get_group_info(): WP_REST_Response {
 			// whole point of the setting (#2033).
 			'dateChoices'   => build_choices( get_date_formats() ),
 			'timeChoices'   => build_choices( get_time_formats() ),
+			'logo'          => get_group_logo(),
 		)
+	);
+}
+
+/**
+ * The group's logo, in the shape the settings form's image picker uses.
+ *
+ * Read the way core's Site Logo block reads it, so a logo set in the Site
+ * Editor shows up here too. A logo whose image was deleted counts as none.
+ *
+ * @return array{id: int, url: string}
+ */
+function get_group_logo(): array {
+	$logo_id = (int) get_theme_mod( 'custom_logo' );
+	$url     = $logo_id ? wp_get_attachment_image_url( $logo_id, 'medium' ) : false;
+
+	return array(
+		'id'  => $url ? $logo_id : 0,
+		'url' => (string) $url,
 	);
 }
 
@@ -479,6 +504,17 @@ function update_group_info( WP_REST_Request $request ) {
 		}
 	}
 
+	$has_site_logo = $request->has_param( 'site_logo' );
+	$site_logo     = (int) $request->get_param( 'site_logo' );
+
+	if ( $has_site_logo && $site_logo && ! wp_attachment_is_image( $site_logo ) ) {
+		return new WP_Error(
+			'wporg_groups_invalid_site_logo',
+			__( 'Choose an image from the media library for the logo.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
 	if ( null !== $title ) {
 		update_option( 'blogname', $title );
 	}
@@ -489,6 +525,15 @@ function update_group_info( WP_REST_Request $request ) {
 
 	if ( $has_site_language ) {
 		save_site_language( $site_language );
+	}
+
+	if ( $has_site_logo ) {
+		// Core's own option, which its Site Logo block and the Site Editor use.
+		if ( $site_logo ) {
+			update_option( 'site_logo', $site_logo );
+		} else {
+			delete_option( 'site_logo' );
+		}
 	}
 
 	if ( $request->has_param( 'date_format' ) ) {

@@ -1166,6 +1166,18 @@ class CampTix_Plugin {
 			'show_ui' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ),
 			'show_in_menu' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ) ? 'edit.php?post_type=tix_ticket' : false,
 			'supports' => array( 'title', 'custom-fields' ),
+			'capability_type' => 'tix_question',
+			'capabilities' => array(
+				'publish_posts'       => $this->caps['manage_tickets'],
+				'edit_posts'          => $this->caps['manage_tickets'],
+				'edit_others_posts'   => $this->caps['manage_tickets'],
+				'delete_posts'        => $this->caps['manage_tickets'],
+				'delete_others_posts' => $this->caps['manage_tickets'],
+				'read_private_posts'  => $this->caps['manage_tickets'],
+				'edit_post'           => $this->caps['manage_tickets'],
+				'delete_post'         => $this->caps['manage_tickets'],
+				'read_post'           => $this->caps['manage_tickets'],
+			),
 		) );
 
 		$supports = array( 'title' );
@@ -1271,6 +1283,18 @@ class CampTix_Plugin {
 			'show_ui' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ),
 			'show_in_menu' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ) ? 'edit.php?post_type=tix_ticket' : false,
 			'supports' => array( 'title', 'editor', 'custom-fields' ),
+			'capability_type' => 'tix_email',
+			'capabilities' => array(
+				'publish_posts'       => $this->caps['manage_tools'],
+				'edit_posts'          => $this->caps['manage_tools'],
+				'edit_others_posts'   => $this->caps['manage_tools'],
+				'delete_posts'        => $this->caps['manage_tools'],
+				'delete_others_posts' => $this->caps['manage_tools'],
+				'read_private_posts'  => $this->caps['manage_tools'],
+				'edit_post'           => $this->caps['manage_tools'],
+				'delete_post'         => $this->caps['manage_tools'],
+				'read_post'           => $this->caps['manage_tools'],
+			),
 		) );
 	}
 

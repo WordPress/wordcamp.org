@@ -1061,6 +1061,16 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	flex: 0 0 auto;
 }
 
+/*
+ * The short link and the share links (#2504) stack beside one share icon, and
+ * take the rest of the row so a long link or a wrapped list stays in the card.
+ */
+
+.groups-site-event-info-card .groups-site-share-rows {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
 /* The flyer link stays out on a password-protected event; its icon goes too. */
 .groups-site-event-info-card .groups-site-print-flyer:not(:has(.wporg-event-flyer-link)) {
 	display: none;

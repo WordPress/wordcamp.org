@@ -42,6 +42,7 @@ function register_blocks(): void {
 		'event-flyer-link',
 		'event-flyer-qr',
 		'event-short-link',
+		'event-share',
 		'event-topics',
 		'event-speakers',
 		'event-attendees',

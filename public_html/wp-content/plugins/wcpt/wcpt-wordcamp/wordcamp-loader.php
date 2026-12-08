@@ -37,6 +37,15 @@ class WordCamp_Loader extends Event_Loader {
 	}
 
 	/**
+	 * The event post type.
+	 *
+	 * @return string
+	 */
+	protected function get_event_post_type() {
+		return WCPT_POST_TYPE_ID;
+	}
+
+	/**
 	 * includes ()
 	 *
 	 * Include required files

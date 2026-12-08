@@ -29,6 +29,15 @@ if ( ! class_exists( 'Meetup_Loader' ) ) :
 		}
 
 		/**
+		 * The event post type.
+		 *
+		 * @return string
+		 */
+		protected function get_event_post_type() {
+			return Meetup_Application::POST_TYPE;
+		}
+
+		/**
 		 * Log when a tag is added or removed in a meetup event
 		 *
 		 * @param int    $event_id   Meetup post ID.

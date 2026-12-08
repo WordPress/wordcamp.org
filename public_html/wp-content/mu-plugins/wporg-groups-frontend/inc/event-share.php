@@ -22,7 +22,10 @@
 namespace WordCamp\Groups\Frontend\Event_Share;
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Venue\Setup as Venue_Setup;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
 use function WordCamp\Groups\Frontend\Event_Flyer\get_short_url;
+use const WordCamp\Groups\Frontend\Event_Flyer\SHORT_BASE;
 
 defined( 'WPINC' ) || die();
 
@@ -34,6 +37,14 @@ defined( 'WPINC' ) || die();
  * before this filter.
  */
 const PREVIEW_LENGTH = 200;
+
+/**
+ * The longest word `shorten()` goes back over to cut at a space.
+ *
+ * A cut inside a longer run of characters without a space is in text
+ * written without spaces between words, and stays where it is.
+ */
+const LONGEST_WORD = 40;
 
 /** Registers the preview filter. */
 function bootstrap(): void {
@@ -128,6 +139,23 @@ function get_share_text( int $event_id ): string {
 }
 
 /**
+ * The short link a share carries: dated whenever the message names a date of a series.
+ *
+ * On a series' own URL the message names the next date, but the flyer's
+ * short link is undated (`/e/<id>/`) and leads to a later date once that one
+ * has passed. The dated form (`/e/<id>/<Ymd>/`) keeps the two in step.
+ *
+ * @param int $event_id Event post ID.
+ */
+function get_share_url( int $event_id ): string {
+	if ( ! class_exists( Context::class ) || '' === Context::recurrence_id() || '' === get_when( $event_id ) ) {
+		return get_short_url( $event_id );
+	}
+
+	return home_url( SHORT_BASE . '/' . $event_id . '/' . substr( Context::recurrence_id(), 0, 8 ) . '/' );
+}
+
+/**
  * Each network's share address for the event, in the order the block lists them.
  *
  * WhatsApp and X take the whole message, so they get the short link (#2259),
@@ -144,7 +172,7 @@ function get_share_text( int $event_id ): string {
  */
 function get_share_links( int $event_id ): array {
 	$text      = get_share_text( $event_id );
-	$short_url = get_short_url( $event_id );
+	$short_url = get_share_url( $event_id );
 
 	return array(
 		'whatsapp' => array(
@@ -189,8 +217,7 @@ function get_preview_description( int $event_id ): string {
 	$parts = array_filter(
 		array(
 			get_when( $event_id ),
-			// Blank for a venue with its own password, which the page hides too.
-			plain_text( ( new Event( $event_id ) )->get_public_venue_information()['name'] ?? '' ),
+			get_venue_name( $event_id ),
 		)
 	);
 
@@ -214,6 +241,24 @@ function get_preview_description( int $event_id ): string {
 }
 
 /**
+ * The event's venue name, where the event page shows it.
+ *
+ * Blank for a venue with its own password, and for a private, draft or
+ * trashed venue, which the event page doesn't show either.
+ *
+ * @param int $event_id Event post ID.
+ */
+function get_venue_name( int $event_id ): string {
+	$venue = Venue_Setup::get_instance()->get_venue_post_from_event_post_id( $event_id );
+
+	if ( $venue instanceof \WP_Post && 'publish' !== $venue->post_status ) {
+		return '';
+	}
+
+	return plain_text( ( new Event( $event_id ) )->get_public_venue_information()['name'] ?? '' );
+}
+
+/**
  * The start of the event's description, as plain text.
  *
  * The same text as the page's meta description and the events feed: the
@@ -234,25 +279,37 @@ function get_summary( int $event_id ): string {
 }
 
 /**
- * Text cut to at most `$length` characters, at a space where there is one near the end.
+ * Text cut to at most `$length` characters, at the end of a word where the text has spaces.
+ *
+ * Characters here are what a reader sees as one (grapheme clusters), so a
+ * cut never splits a letter from its vowel sign or mark (Devanagari "मि").
+ * Where the cut falls inside a word, it goes back to the space before that
+ * word, so "मीटअपमध्ये" isn't left as "मीटअपमध्…". Text written without spaces
+ * (Japanese, Chinese, Thai) has no such space nearby and is cut where it is.
  *
  * @param string $text   Plain text.
  * @param int    $length Most characters to keep, the ellipsis included.
  */
 function shorten( string $text, int $length ): string {
-	if ( mb_strlen( $text ) <= $length ) {
+	if ( ! preg_match_all( '/\X/u', $text, $matches ) || count( $matches[0] ) <= $length ) {
 		return $text;
 	}
 
-	$cut   = mb_substr( $text, 0, $length - 1 );
-	$space = mb_strrpos( $cut, ' ' );
+	$graphemes = $matches[0];
+	$cut       = implode( '', array_slice( $graphemes, 0, $length - 1 ) );
 
-	// Back to the last space, unless that would throw away most of the line.
-	if ( false !== $space && $space > $length * 0.6 ) {
-		$cut = mb_substr( $cut, 0, $space );
+	// The cut falls inside a word: back to the space before it, if that
+	// word is short enough to be a word rather than a run of unspaced text.
+	if ( ! preg_match( '/^\s/u', $graphemes[ $length - 1 ] ) ) {
+		$space = mb_strrpos( $cut, ' ' );
+
+		if ( false !== $space && mb_strlen( $cut ) - $space <= LONGEST_WORD ) {
+			$cut = mb_substr( $cut, 0, $space );
+		}
 	}
 
-	return rtrim( $cut, " \t\n\r\0\x0B.,;:·" ) . '…';
+	// By character, not by byte: "シ" ends in the same byte as "·".
+	return preg_replace( '/[\s.,;:·]+$/u', '', $cut ) . '…';
 }
 
 /**

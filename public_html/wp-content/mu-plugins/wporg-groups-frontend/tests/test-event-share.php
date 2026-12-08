@@ -3,10 +3,15 @@
 namespace WordCamp\Groups\Tests;
 
 use GatherPress\Core\Event\Event;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
+use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
+use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use function WordCamp\Groups\Frontend\Event_Flyer\get_short_url;
 use function WordCamp\Groups\Frontend\Event_Share\describe_event_preview;
 use function WordCamp\Groups\Frontend\Event_Share\get_share_links;
 use function WordCamp\Groups\Frontend\Event_Share\get_share_text;
+use function WordCamp\Groups\Frontend\Event_Share\get_share_url;
+use function WordCamp\Groups\Frontend\Event_Share\shorten;
 
 defined( 'WPINC' ) || die();
 
@@ -48,6 +53,7 @@ class Test_Event_Share extends Groups_TestCase {
 	 */
 	protected function tearDown(): void {
 		$_SERVER['PHP_SELF'] = $this->php_self;
+		Context::set( null );
 
 		parent::tearDown();
 	}
@@ -84,6 +90,47 @@ class Test_Event_Share extends Groups_TestCase {
 	}
 
 	/**
+	 * A published weekly series of three dates, the first two weeks out.
+	 */
+	private function create_recurring_event(): int {
+		Recurring_Events_Database::maybe_install();
+
+		$start    = ( new \DateTimeImmutable( '+14 days', new \DateTimeZone( 'UTC' ) ) )->setTime( 18, 0 );
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'    => Event::POST_TYPE,
+				'post_status'  => 'draft',
+				'post_title'   => 'Weekly Share Test',
+				'post_excerpt' => '',
+			)
+		);
+
+		( new Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => $start->format( 'Y-m-d H:i:s' ),
+				'datetime_end'   => $start->modify( '+2 hours' )->format( 'Y-m-d H:i:s' ),
+				'timezone'       => 'UTC',
+			)
+		);
+
+		update_post_meta( $event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'interval', 1 );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'weekdays', array( strtoupper( substr( $start->format( 'D' ), 0, 2 ) ) ) );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'end_type', 'count' );
+		update_post_meta( $event_id, Rule::META_PREFIX . 'count', 3 );
+
+		wp_update_post(
+			array(
+				'ID'          => $event_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		return $event_id;
+	}
+
+	/**
 	 * The query args of one of the share links.
 	 *
 	 * @param string $url Share link.
@@ -101,12 +148,13 @@ class Test_Event_Share extends Groups_TestCase {
 	 * @param int    $event_id Event post ID.
 	 * @param string $name     Venue name.
 	 * @param string $password Venue password, if any.
+	 * @param string $status   Venue post status.
 	 */
-	private function attach_venue( int $event_id, string $name, string $password = '' ): void {
+	private function attach_venue( int $event_id, string $name, string $password = '', string $status = 'publish' ): void {
 		$venue_id = self::factory()->post->create(
 			array(
 				'post_type'     => 'gatherpress_venue',
-				'post_status'   => 'publish',
+				'post_status'   => $status,
 				'post_title'    => $name,
 				'post_name'     => sanitize_title( $name ),
 				'post_password' => $password,
@@ -361,6 +409,31 @@ class Test_Event_Share extends Groups_TestCase {
 	}
 
 	/**
+	 * A private, draft or trashed venue stays out of the preview, as the page shows no venue.
+	 *
+	 * @dataProvider data_unpublished_venue_statuses
+	 *
+	 * @param string $status Venue post status.
+	 */
+	public function test_preview_leaves_out_an_unpublished_venue( string $status ) {
+		$event_id = $this->create_event();
+		$this->attach_venue( $event_id, 'Hidden Hall', '', $status );
+
+		$this->assertStringNotContainsString( 'Hidden Hall', $this->preview_for( $event_id ) );
+	}
+
+	/**
+	 * Venue statuses the event page doesn't show.
+	 */
+	public function data_unpublished_venue_statuses(): array {
+		return array(
+			'private' => array( 'private' ),
+			'draft'   => array( 'draft' ),
+			'trash'   => array( 'trash' ),
+		);
+	}
+
+	/**
 	 * The excerpt, when there is one, is the summary.
 	 */
 	public function test_preview_uses_the_excerpt() {
@@ -403,6 +476,89 @@ class Test_Event_Share extends Groups_TestCase {
 
 		$this->assertLessThanOrEqual( 200, mb_strlen( $description ) );
 		$this->assertStringEndsWith( '…', $description );
+	}
+
+	/**
+	 * Text that fits is left alone.
+	 */
+	public function test_shorten_leaves_short_text_alone() {
+		$this->assertSame( 'Talks & pizza.', shorten( 'Talks & pizza.', 200 ) );
+	}
+
+	/**
+	 * A cut that ends on "シ" keeps it whole. Its last byte is the same as
+	 * the last byte of "·", which a byte-wise trim took off, leaving invalid
+	 * UTF-8 that `esc_attr()` prints as an empty preview.
+	 */
+	public function test_shorten_keeps_a_character_that_shares_a_byte_with_the_dot() {
+		foreach ( array( 'シ', 'з', 'ष' ) as $last ) {
+			$cut = shorten( str_repeat( 'ア', 198 ) . $last . str_repeat( 'ア', 10 ), 200 );
+
+			$this->assertTrue( mb_check_encoding( $cut, 'UTF-8' ), "Cutting after {$last} broke the text." );
+			$this->assertStringEndsWith( $last . '…', $cut );
+			$this->assertNotSame( '', esc_attr( $cut ) );
+		}
+	}
+
+	/**
+	 * Where the text has spaces, the cut lands at the end of a whole word.
+	 */
+	public function test_shorten_cuts_at_a_whole_word() {
+		$cut = shorten( str_repeat( 'मीटअपमध्ये ', 40 ), 200 );
+
+		$this->assertStringEndsWith( 'मीटअपमध्ये…', $cut );
+		$this->assertSame( array( 'मीटअपमध्ये…' ), array_unique( array_slice( explode( ' ', $cut ), -1 ) ) );
+		foreach ( array_slice( explode( ' ', $cut ), 0, -1 ) as $word ) {
+			$this->assertSame( 'मीटअपमध्ये', $word );
+		}
+	}
+
+	/**
+	 * Text without spaces is cut by what a reader sees as one character, so
+	 * a vowel sign isn't left without its letter.
+	 */
+	public function test_shorten_keeps_letters_with_their_vowel_signs() {
+		$cut = shorten( str_repeat( 'मि', 300 ), 200 );
+
+		$this->assertSame( str_repeat( 'मि', 199 ) . '…', $cut );
+	}
+
+	/**
+	 * Unspaced text after an earlier space (the date before a Japanese
+	 * description) is cut where it is, not back at that space.
+	 */
+	public function test_shorten_does_not_drop_unspaced_text_back_to_an_early_space() {
+		$cut = shorten( 'December 10, 2026. ' . str_repeat( 'ワードプレスの勉強会です。', 30 ), 200 );
+
+		$this->assertSame( 200, mb_strlen( $cut ) );
+	}
+
+	/**
+	 * On a series' own page, the share link carries the date the message
+	 * names, so it doesn't open a later date once that one has passed.
+	 */
+	public function test_series_share_link_is_dated() {
+		$event_id = $this->create_recurring_event();
+
+		$this->go_to( get_permalink( $event_id ) );
+		Context::resolve();
+		$recurrence_id = Context::recurrence_id();
+		$this->assertNotSame( '', $recurrence_id, 'Precondition: the series page picked a date.' );
+
+		$dated = home_url( "e/{$event_id}/" . substr( $recurrence_id, 0, 8 ) . '/' );
+
+		$this->assertSame( $dated, get_share_url( $event_id ) );
+		$this->assertSame( $dated, $this->query_args( get_share_links( $event_id )['x']['url'] )['url'] );
+		$this->assertSame( home_url( "e/{$event_id}/" ), get_short_url( $event_id ), 'The flyer keeps its undated link.' );
+	}
+
+	/**
+	 * A one-off event keeps its plain short link.
+	 */
+	public function test_single_event_share_link_is_the_short_link() {
+		$event_id = $this->create_event();
+
+		$this->assertSame( get_short_url( $event_id ), get_share_url( $event_id ) );
 	}
 
 	/**

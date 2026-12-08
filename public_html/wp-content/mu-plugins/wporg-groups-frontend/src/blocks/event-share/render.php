@@ -9,9 +9,9 @@
  * @package WordCamp\Groups\Frontend
  */
 
-use function WordCamp\Groups\Frontend\Event_Flyer\get_short_url;
 use function WordCamp\Groups\Frontend\Event_Share\get_share_links;
 use function WordCamp\Groups\Frontend\Event_Share\get_share_text;
+use function WordCamp\Groups\Frontend\Event_Share\get_share_url;
 use function WordCamp\Groups\Frontend\Event_Share\get_title;
 
 $event_post_id = $block->context['postId'] ?? get_the_ID();
@@ -63,7 +63,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 		class="wporg-event-share__more"
 		data-title="<?php echo esc_attr( get_title( $event_post_id ) ); ?>"
 		data-text="<?php echo esc_attr( get_share_text( $event_post_id ) ); ?>"
-		data-url="<?php echo esc_url( get_short_url( $event_post_id ) ); ?>"
+		data-url="<?php echo esc_url( get_share_url( $event_post_id ) ); ?>"
 		hidden
 	><?php esc_html_e( 'Other apps', 'wordcamporg' ); ?></button>
 </div>

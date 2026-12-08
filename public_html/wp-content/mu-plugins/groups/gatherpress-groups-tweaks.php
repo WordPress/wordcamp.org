@@ -169,7 +169,7 @@ add_filter(
 
 /**
  * Grant edit_theme_options to editors so they can use the Site Editor
- * to customise their group site appearance (templates, colors, etc.).
+ * to customize their group site appearance (templates, colors, etc.).
  */
 add_filter(
 	'user_has_cap',

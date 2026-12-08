@@ -111,7 +111,7 @@ wp_cache_add_global_groups( array( LOCK_GROUP ) );
  * in production), making it a usable cross-process mutex per group --
  * mirrors `Groups\Messaging\with_jobs_lock()`, scoped to one site instead
  * of one global job queue. Without a persistent object cache this
- * degrades to the unsynchronised behaviour it replaces -- no worse than
+ * degrades to the unsynchronized behavior it replaces -- no worse than
  * not having it.
  *
  * `$callback` must stay short: nothing slower than the site-meta reads and
@@ -467,7 +467,7 @@ function validate_candidate( int $candidate_id, int $from_user_id, int $site_id 
  * once the lock is released -- the notification layer hanging off those
  * hooks does `wp_mail()` fan-out, and mail transport can easily outlast
  * `LOCK_TIMEOUT`. The workers therefore return the record the hook needs
- * rather than a bare `true`, and the wrappers normalise that back to
+ * rather than a bare `true`, and the wrappers normalize that back to
  * `true|WP_Error` for callers.
  * ----------------------------------------------------------------------
  */
@@ -872,7 +872,7 @@ function execute_transfer_unlocked( int $site_id, int $decided_by, ?string $nomi
 	// `$old_is_candidate` is checked as well as `$old_is_admin` because "no
 	// longer an administrator" is also satisfied by a user whose capabilities
 	// were wiped entirely -- that would pass as a clean demotion while
-	// actually locking them out of the group they still co-organise.
+	// actually locking them out of the group they still co-organize.
 	$old_is_admin     = $old_owner_after && in_array( 'administrator', $old_owner_after->roles, true );
 	$new_is_admin     = $new_owner_after && in_array( 'administrator', $new_owner_after->roles, true );
 	$old_is_candidate = $old_owner_after && in_array( CANDIDATE_ROLE, $old_owner_after->roles, true );
@@ -1239,7 +1239,7 @@ function get_group_sites_with_meta_key( string $meta_key ) {
  * Translate a stored `final_status` value for display.
  *
  * Mirrors the `$final_status` values `finalize_transfer()` ever writes.
- * Falls back to the raw value for anything unrecognised, so a status this
+ * Falls back to the raw value for anything unrecognized, so a status this
  * function hasn't been updated for still shows something instead of blank.
  *
  * @param string $status Stored final-status value.

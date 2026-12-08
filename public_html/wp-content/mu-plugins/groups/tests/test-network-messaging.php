@@ -437,7 +437,7 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
-	 * A finished job leaves the queue and is summarised for the admin screen.
+	 * A finished job leaves the queue and is summarized for the admin screen.
 	 */
 	public function test_completed_job_is_summarised() {
 		$this->add_member( $this->group_sites['brisbane'], 'editor', 'organiser@example.test' );
@@ -527,7 +527,7 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	 * lose the job. The claim step already removed it from `JOBS_OPTION` before
 	 * the loop runs, so without a `catch` around the loop, a crash skips the
 	 * commit and the job -- and everyone still in it -- vanishes: not sent,
-	 * not re-queued, not summarised, nothing in the log to explain why.
+	 * not re-queued, not summarized, nothing in the log to explain why.
 	 */
 	public function test_a_crash_mid_batch_does_not_lose_the_job() {
 		$this->add_member( $this->group_sites['brisbane'], 'editor', 'organiser@example.test' );

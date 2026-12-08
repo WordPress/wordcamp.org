@@ -1227,7 +1227,7 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
-	 * Spreadsheet formula triggers are neutralised in every string column the
+	 * Spreadsheet formula triggers are neutralized in every string column the
 	 * export writes, not only in event titles.
 	 */
 	public function test_csv_cells_are_formula_escaped() {
@@ -1286,7 +1286,7 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
-	 * No attendee or organiser identity survives into the artifact or either
+	 * No attendee or organizer identity survives into the artifact or either
 	 * download format — the network export is aggregate-only by design.
 	 */
 	public function test_no_pii_in_artifact_or_output() {

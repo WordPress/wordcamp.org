@@ -369,8 +369,8 @@ function format_details( array $entry ): string {
 
 		case 'member_removed':
 			return sprintf(
-				/* translators: 1: removed member, 2: number of RSVPs cancelled. */
-				_n( '%1$s, %2$d upcoming RSVP cancelled', '%1$s, %2$d upcoming RSVPs cancelled', (int) ( $context['rsvps_cancelled'] ?? 0 ), 'wordcamporg' ),
+				/* translators: 1: removed member, 2: number of RSVPs canceled. */
+				_n( '%1$s, %2$d upcoming RSVP canceled', '%1$s, %2$d upcoming RSVPs canceled', (int) ( $context['rsvps_cancelled'] ?? 0 ), 'wordcamporg' ),
 				format_user( (int) ( $context['removed_user_id'] ?? 0 ) ),
 				(int) ( $context['rsvps_cancelled'] ?? 0 )
 			);

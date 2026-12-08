@@ -1383,7 +1383,7 @@ function render_notice(): void {
 	$notices = array(
 		'queued'             => array( 'success', __( 'Preview started.', 'wordcamporg' ) ),
 		'confirmed'          => array( 'success', __( 'Import started.', 'wordcamporg' ) ),
-		'cancelled'          => array( 'success', __( 'Import cancelled. Anything it already wrote stays, and a later import of the group picks up from there.', 'wordcamporg' ) ),
+		'cancelled'          => array( 'success', __( 'Import canceled. Anything it already wrote stays, and a later import of the group picks up from there.', 'wordcamporg' ) ),
 		'import_running'     => array( 'error', __( 'A Meetup import into that site is already in progress. Let it finish, or cancel it, first.', 'wordcamporg' ) ),
 		'job_not_ready'      => array( 'error', __( 'That preview is no longer current. Please preview again.', 'wordcamporg' ) ),
 		'invalid_group'      => array( 'error', __( 'Please enter a Meetup group URL or name.', 'wordcamporg' ) ),

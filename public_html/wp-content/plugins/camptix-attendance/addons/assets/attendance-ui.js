@@ -224,7 +224,7 @@ jQuery(document).ready(function($){
 		 * Render modal.
 		 */
 		render: function() {
-			this.$el.html( this.template( this.model.toJSON() ) );
+			this.$el.html( this.template( _.extend( this.model.toJSON(), { eventName: _camptixAttendanceEventName } ) ) );
 			this.$overlay.show();
 			return this;
 		},
@@ -336,7 +336,7 @@ jQuery(document).ready(function($){
 		 * Render the filters menu.
 		 */
 		render: function() {
-			this.$el.html( this.template( this.filterSettings ) );
+			this.$el.html( this.template( _.extend( { ticketTitles: _camptixAttendanceTicketTitles }, this.filterSettings ) ) );
 			return this;
 		},
 
@@ -603,7 +603,7 @@ jQuery(document).ready(function($){
 		 * Render the application view.
 		 */
 		render: function() {
-			this.$el.html( this.template() );
+			this.$el.html( this.template( { eventName: _camptixAttendanceEventName } ) );
 			$(document.body).append( this.el );
 			return this;
 		},

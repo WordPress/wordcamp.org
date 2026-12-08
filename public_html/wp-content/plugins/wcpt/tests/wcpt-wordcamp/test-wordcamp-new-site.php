@@ -509,6 +509,49 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 	}
 
 	/**
+	 * A stored URL doesn't take over a site that another event is mapped to.
+	 *
+	 * @covers WordCamp_New_Site::save_site_url_field
+	 *
+	 * @dataProvider data_stored_url_for_another_events_site
+	 *
+	 * @param string $stored_url The URL the event already stores.
+	 * @param string $site_key   Where the other event keeps the site ID.
+	 */
+	public function test_save_site_url_field_rejects_a_stored_url_for_another_events_site( $stored_url, $site_key ) {
+		$this->create_event( array( $site_key => self::$slash_year_2016_site_id ) );
+
+		$event = $this->create_event( array( 'URL' => $stored_url ) );
+
+		$this->assertTrue( $this->save_url( $event, $stored_url ) );
+		$this->assertSame( '', get_post_meta( $event, '_site_id', true ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public function data_stored_url_for_another_events_site() {
+		return array(
+			'same URL'              => array( 'https://vancouver.wordcamp.test/2016/', '_site_id' ),
+			'with a query'          => array( 'https://vancouver.wordcamp.test/2016/?x', '_site_id' ),
+			'their secondary site'  => array( 'https://vancouver.wordcamp.test/2016/', '_secondary_site_id' ),
+		);
+	}
+
+	/**
+	 * A stored URL for a site no event is mapped to can still be saved, and maps the event to it.
+	 *
+	 * @covers WordCamp_New_Site::save_site_url_field
+	 */
+	public function test_save_site_url_field_maps_a_stored_url_for_an_unmapped_site() {
+		$url   = 'https://vancouver.wordcamp.test/2016/';
+		$event = $this->create_event( array( 'URL' => $url ) );
+
+		$this->assertFalse( $this->save_url( $event, $url ) );
+		$this->assertEquals( self::$slash_year_2016_site_id, get_post_meta( $event, '_site_id', true ) );
+	}
+
+	/**
 	 * Run `maybe_create_new_sites()` as a network admin who ticked "create site", and report the URLs it tried.
 	 *
 	 * `_create_site()` is stubbed out, because these tests are about whether the event qualifies for a site,

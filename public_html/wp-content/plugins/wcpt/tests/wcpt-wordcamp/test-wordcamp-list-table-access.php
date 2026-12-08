@@ -414,6 +414,44 @@ class Test_WordCamp_List_Table_Access extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The list stays within the viewer's applications when the request names a post ID.
+	 *
+	 * @dataProvider data_post_id_query_vars
+	 * @covers WordCamp_Admin::limit_list_to_editable_wordcamps
+	 *
+	 * @param string $query_var The query var carrying the ID.
+	 */
+	public function test_a_post_id_in_the_request_lists_only_the_viewers_applications( $query_var ) {
+		$user = $this->become_contributor();
+
+		$own   = $this->create_wordcamp( $user );
+		$other = $this->create_wordcamp( self::factory()->user->create() );
+
+		$_GET[ $query_var ]      = $other;
+		$_GET['post_status']     = WCPT_DEFAULT_STATUS;
+		$_REQUEST['post_status'] = WCPT_DEFAULT_STATUS;
+
+		$ids = wp_list_pluck( $this->run_list_screen_query()->posts, 'ID' );
+
+		unset( $_REQUEST['post_status'] );
+
+		$this->assertNotContains( $other, $ids );
+		$this->assertContains( $own, $ids );
+	}
+
+	/**
+	 * @return array
+	 */
+	public function data_post_id_query_vars() {
+		return array(
+			'p'             => array( 'p' ),
+			'page_id'       => array( 'page_id' ),
+			'attachment_id' => array( 'attachment_id' ),
+			'subpost_id'    => array( 'subpost_id' ),
+		);
+	}
+
+	/**
 	 * Run the filter over a main query and return what it limited the results to.
 	 *
 	 * @return array|string The `post__in` query var.

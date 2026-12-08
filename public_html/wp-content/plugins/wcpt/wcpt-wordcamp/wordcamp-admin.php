@@ -1894,6 +1894,11 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 			// unrestricted list comes back.
 			$query->set( 'post__in', $ids ?: array( 0 ) );
 
+			// Only `post__in` decides which rows are listed.
+			$query->set( 'p', 0 );
+			$query->set( 'page_id', 0 );
+			$query->set( 'attachment_id', 0 );
+
 			// The status links come from `wp_count_posts()`, which has the same blind spot.
 			add_filter( 'wp_count_posts', array( $this, 'scope_status_counts' ), 10, 2 );
 		}

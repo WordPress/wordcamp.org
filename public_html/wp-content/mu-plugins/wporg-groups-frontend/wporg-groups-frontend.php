@@ -23,6 +23,7 @@ require_once __DIR__ . '/inc/event-date-format.php';
 require_once __DIR__ . '/inc/event-timezone.php';
 require_once __DIR__ . '/inc/event-language.php';
 require_once __DIR__ . '/inc/event-directions.php';
+require_once __DIR__ . '/inc/event-resources.php';
 require_once __DIR__ . '/inc/event-flyer.php';
 require_once __DIR__ . '/inc/event-share.php';
 require_once __DIR__ . '/inc/event-topics.php';
@@ -91,6 +92,7 @@ function bootstrap(): void {
 	Event_Date_Format\bootstrap();
 	Event_Language\bootstrap();
 	Event_Directions\bootstrap();
+	Event_Resources\bootstrap();
 	Event_Flyer\bootstrap();
 	Event_Share\bootstrap();
 	Attended_Events\bootstrap();

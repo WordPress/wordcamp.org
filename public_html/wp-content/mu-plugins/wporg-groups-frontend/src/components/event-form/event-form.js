@@ -40,6 +40,8 @@ import DurationField from './duration-field';
 import { getDuration, followStartTime } from './event-time';
 import VenueField from './venue-field';
 import DirectionsField from './directions-field';
+import ResourcesField from './resources-field';
+import { EMPTY_RESOURCES } from './resources';
 import TimezoneField from './timezone-field';
 import LanguageField from './language-field';
 import TopicsField from './topics-field';
@@ -59,6 +61,7 @@ const EMPTY_FORM = {
 	time_end: '',
 	venue_select: '',
 	directions: '',
+	resources: EMPTY_RESOURCES,
 	is_online: false,
 	online_event_link: '',
 	timezone: '',
@@ -77,6 +80,7 @@ const EMPTY_FORM = {
  * @param {Object}   props
  * @param {string}   props.mode              `'create'` or `'edit'`.
  * @param {number}   props.eventId           Post id to load; 0 loads the create defaults.
+ * @param {string}   props.recurrenceId      Optional; the date of a series the form was opened from.
  * @param {number}   props.copyId            Optional; the post id to prefill a new event from as a copy.
  * @param {string}   props.classPrefix       BEM block prefix of the host surface.
  * @param {string}   props.className         Class of the `<form>` element.
@@ -94,6 +98,7 @@ function EventForm(
 	{
 		mode,
 		eventId,
+		recurrenceId = '',
 		copyId = 0,
 		classPrefix,
 		className,
@@ -215,6 +220,8 @@ function EventForm(
 					time_end: res.fields.time_end || '',
 					venue_select: res.fields.venue_id ? String( res.fields.venue_id ) : '',
 					directions: res.fields.directions || '',
+					// Null for a series, unless opened from a date that has ended.
+					resources: res.fields.resources || null,
 					is_online: !! res.fields.is_online,
 					online_event_link: res.fields.online_event_link || '',
 					timezone: res.fields.timezone || '',
@@ -248,10 +255,11 @@ function EventForm(
 	// Initial mount: register core blocks + fetch the form data.
 	useEffect( () => {
 		ensureCoreBlocksRegistered();
-		loadFormData( copyId ? `template_id=${ copyId }&copy=1` : eventId && `event_id=${ eventId }` );
+		const date = recurrenceId ? `&recurrence_id=${ encodeURIComponent( recurrenceId ) }` : '';
+		loadFormData( copyId ? `template_id=${ copyId }&copy=1` : eventId && `event_id=${ eventId }${ date }` );
 		return () => cancelLoadRef.current();
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [ eventId, copyId ] );
+	}, [ eventId, recurrenceId, copyId ] );
 
 	const buildPayload = () => buildEventPayload( {
 		form,
@@ -485,6 +493,19 @@ function EventForm(
 				questions={ form.rsvp_questions }
 				onChange={ ( value ) => updateField( 'rsvp_questions', value ) }
 			/>
+
+			{ /* Photos, recording, slides and a recap (#2502): only once the
+			   event exists, since they're added after it has taken place, and
+			   on a series only for a date that has ended. Opened from another
+			   date, it says where to add them instead. */ }
+			{ isExistingPost && ( form.resources || recurrenceId ) && (
+				<ResourcesField
+					value={ form.resources }
+					isSeriesDate={ !! recurrenceId }
+					onChange={ ( v ) => updateField( 'resources', v ) }
+					classPrefix={ classPrefix }
+				/>
+			) }
 
 
 			<div className={ `${ classPrefix }__actions` }>

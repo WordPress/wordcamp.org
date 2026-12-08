@@ -1,0 +1,18 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "wporg/event-resources",
+	"version": "1.0.0",
+	"title": "Event Resources",
+	"category": "widgets",
+	"icon": "format-gallery",
+	"description": "Displays the photos, recording, slides and recap of an event once it has ended.",
+	"usesContext": [ "postId" ],
+	"supports": {
+		"html": false,
+		"spacing": { "margin": true }
+	},
+	"render": "file:./render.php",
+	"editorScript": "file:./index.js",
+	"style": "file:./style-index.css"
+}

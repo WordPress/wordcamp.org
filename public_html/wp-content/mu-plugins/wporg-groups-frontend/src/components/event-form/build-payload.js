@@ -8,6 +8,7 @@
  * Internal dependencies.
  */
 import { toSeconds } from './rsvp-window-time';
+import { normalizeResources } from './resources';
 
 /**
  * @param {Object}      args
@@ -26,6 +27,8 @@ export default function buildEventPayload( { form, description, featuredImageId,
 		time_end: form.time_end,
 		venue_id: parseInt( form.venue_select, 10 ) || 0,
 		directions: form.directions || '',
+		// Null when the form doesn't show them; left out, the server keeps them.
+		...( form.resources !== null && { resources: normalizeResources( form.resources ) } ),
 		is_online: form.is_online,
 		online_event_link: form.is_online ? form.online_event_link : '',
 		featured_image_id: featuredImageId,

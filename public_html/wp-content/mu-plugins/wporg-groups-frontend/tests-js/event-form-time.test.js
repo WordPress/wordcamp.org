@@ -44,6 +44,7 @@ jest.mock( '../src/components/event-form/topics-field', () => ( { __esModule: tr
 jest.mock( '../src/components/event-form/hosts-field', () => ( { __esModule: true, default: () => null } ) );
 jest.mock( '../src/components/event-form/speakers-field', () => ( { __esModule: true, default: () => null } ) );
 jest.mock( '../src/components/event-form/rsvp-window-field', () => ( { __esModule: true, default: () => null } ) );
+jest.mock( '../src/components/event-form/resources-field', () => ( { __esModule: true, default: () => null } ) );
 jest.mock( '../src/components/recurrence-controls', () => ( {
 	__esModule: true,
 	default: () => null,

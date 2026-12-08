@@ -73,6 +73,10 @@ use function WordCamp\Groups\Frontend\Event_Speakers\get_form_value as get_event
 use function WordCamp\Groups\Frontend\Event_Speakers\set_event_speakers;
 use function WordCamp\Groups\Frontend\Event_Directions\get_event_directions;
 use function WordCamp\Groups\Frontend\Event_Directions\maybe_save as maybe_save_directions;
+use function WordCamp\Groups\Frontend\Event_Resources\empty_resources;
+use function WordCamp\Groups\Frontend\Event_Resources\get_form_value as get_event_resources_form_value;
+use function WordCamp\Groups\Frontend\Event_Resources\maybe_save as maybe_save_resources;
+use function WordCamp\Groups\Frontend\Event_Resources\resolve_date as resolve_event_date;
 use function WordCamp\Groups\Frontend\Event_Language\get_event_language;
 use function WordCamp\Groups\Frontend\Event_Language\get_options as get_language_options;
 use function WordCamp\Groups\Frontend\Event_Language\set_event_language;
@@ -98,6 +102,7 @@ use function WordCamp\Groups\Frontend\RSVP_Questions\merge_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\sanitize_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\save_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\save_questions;
+use function WordCamp\Groups\Frontend\My_Events\get_entry_url;
 
 const NAMESPACE_V1 = 'wporg-groups/v1';
 
@@ -144,6 +149,12 @@ function register_routes(): void {
 				'copy'        => array(
 					'type'     => 'boolean',
 					'required' => false,
+				),
+				// With `event_id`, the date of a series the form was opened from.
+				'recurrence_id' => array(
+					'type'              => 'string',
+					'required'          => false,
+					'sanitize_callback' => 'sanitize_text_field',
 				),
 			),
 		)
@@ -924,6 +935,22 @@ function event_args_schema(): array {
 			'required'          => false,
 			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Directions\\sanitize',
 		),
+		// Photos, recording and slides links and a recap for after the event
+		// (#2502). No `default`, like the note above: an absent parameter
+		// leaves them alone. `sanitize()` keeps only http(s) links and plain text.
+		'resources'         => array(
+			'type'              => 'object',
+			'required'          => false,
+			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Resources\\sanitize',
+		),
+		// The date of a series the form was opened from. The resources above
+		// are saved for that date, and the response links back to it; every
+		// other field is the whole series'.
+		'recurrence_id'     => array(
+			'type'              => 'string',
+			'required'          => false,
+			'sanitize_callback' => 'sanitize_text_field',
+		),
 		// Topic names, free-form. No `default`, for the same reason the
 		// questions below have none: an absent parameter leaves the event's
 		// topics alone. `set_event_topics()` trims, dedupes and caps them.
@@ -1338,6 +1365,12 @@ function get_event_form_data( WP_REST_Request $request ): WP_REST_Response {
 	$fields['hosts']              = $fields['hosts'] ?? get_default_hosts();
 	$fields['speakers']           = $fields['speakers'] ?? array();
 
+	// Only when editing: the photos, recording and recap belong to the event
+	// that happened, so a copy or a template starts without them.
+	$fields['resources'] = $is_editing
+		? get_event_resources_form_value( $event_id, (string) $request->get_param( 'recurrence_id' ) )
+		: empty_resources();
+
 	/**
 	 * Filters the fields returned to the frontend event form.
 	 *
@@ -1537,6 +1570,7 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 	set_event_language( $saved_id, (string) $request->get_param( 'language' ) );
 	maybe_save_topics( $saved_id, $request );
 	maybe_save_directions( $saved_id, $request );
+	maybe_save_resources( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
@@ -1806,6 +1840,7 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 	set_event_language( $saved_id, $fields['language'] );
 	maybe_save_topics( $saved_id, $request );
 	maybe_save_directions( $saved_id, $request );
+	maybe_save_resources( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
@@ -1831,10 +1866,14 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 
 	maybe_save_rsvp_questions( $saved_id, $request );
 
+	// Back to the date the form was opened from: a series' own URL shows its
+	// next date, where what was just added to a past one isn't.
+	$date = (string) resolve_event_date( $saved_id, (string) $request->get_param( 'recurrence_id' ) );
+
 	return new WP_REST_Response(
 		array(
 			'id'        => $saved_id,
-			'permalink' => get_permalink( $saved_id ),
+			'permalink' => get_entry_url( $saved_id, $date ),
 			'title'     => get_the_title( $saved_id ),
 		)
 	);

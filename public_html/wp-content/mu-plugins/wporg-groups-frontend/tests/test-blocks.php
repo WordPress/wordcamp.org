@@ -20,6 +20,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		'wporg/event-hosts',
 		'wporg/event-language',
 		'wporg/event-manage',
+		'wporg/event-resources',
 		'wporg/event-rsvp',
 		'wporg/event-short-link',
 		'wporg/event-speakers',

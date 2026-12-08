@@ -10,6 +10,7 @@ namespace WordCamp\Importer_Tweaks;
 defined( 'WPINC' ) || die();
 
 add_filter( 'import_post_meta_key', __NAMESPACE__ . '\skip_file_path_meta' );
+add_filter( 'wp_import_posts', __NAMESPACE__ . '\skip_budget_requests' );
 
 /**
  * Skip imported post meta that stores a filesystem path.
@@ -49,5 +50,57 @@ function file_path_meta_keys() {
 		'_wp_attached_file',
 		'_wp_attachment_metadata',
 		'_wp_font_face_file',
+	);
+}
+
+/**
+ * Leave budget requests and their files out of imports. They are created on their own screens.
+ *
+ * @param mixed $posts The posts read from the WXR file.
+ *
+ * @return mixed
+ */
+function skip_budget_requests( $posts ) {
+	if ( ! is_array( $posts ) ) {
+		return $posts;
+	}
+
+	$skipped = array();
+
+	foreach ( $posts as $index => $post ) {
+		if ( in_array( $post['post_type'] ?? '', budget_request_post_types(), true ) ) {
+			$skipped[] = absint( $post['post_id'] ?? 0 );
+			unset( $posts[ $index ] );
+		}
+	}
+
+	$skipped = array_filter( $skipped );
+
+	foreach ( $posts as $index => $post ) {
+		if ( 'attachment' !== ( $post['post_type'] ?? '' ) ) {
+			continue;
+		}
+
+		$on_a_request = in_array( absint( $post['post_parent'] ?? 0 ), $skipped, true );
+		$marked       = in_array( '_wcorg_budget_file', array_column( (array) ( $post['postmeta'] ?? array() ), 'key' ), true );
+
+		if ( $on_a_request || $marked ) {
+			unset( $posts[ $index ] );
+		}
+	}
+
+	return $posts;
+}
+
+/**
+ * The budget request post types.
+ *
+ * @return string[]
+ */
+function budget_request_post_types() {
+	return array(
+		'wcp_payment_request',
+		'wcb_reimbursement',
+		'wcb_sponsor_invoice',
 	);
 }

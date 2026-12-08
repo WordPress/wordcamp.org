@@ -242,19 +242,18 @@ window.camptix = window.camptix || { models: {}, views: {}, collections: {} };
 
 		var QuestionForm = Backbone.View.extend({
 			template: null,
-			data: {},
 
 			initialize: function() {
 				this.$container = $( '#tix-question-form' );
 				this.$action = $( '#tix-add-question-action' );
 
-				this.template = _.template( $( this.template ).html(), null, camptix.template_options );
 				this.render.apply( this );
 				return this;
 			},
 
 			render: function() {
-				this.$el.html( this.template( this.data ) );
+				// The forms are finished HTML that includes question text, so braces in them are literal.
+				this.$el.html( $( this.template ).html() );
 				this.hide.apply( this );
 
 				this.$container.append( this.$el );

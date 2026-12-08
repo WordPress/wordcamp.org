@@ -590,6 +590,45 @@ class Test_Intake extends Database_TestCase {
 	}
 
 	/**
+	 * The vetting sort applies to the sponsor list only, and leaves the rows another list shows to that list.
+	 */
+	public function test_filter_sponsors_by_vetting_leaves_other_lists_alone(): void {
+		$main_query = $GLOBALS['wp_the_query'];
+		$list_query = new \WP_Query();
+		$hook       = 'WordCamp\Sponsor_Vetting\filter_sponsors_by_vetting';
+		$scope      = static function ( \WP_Query $query ): void {
+			if ( $query->is_main_query() ) {
+				$query->set( 'post__in', array( 0 ) );
+			}
+		};
+
+		$GLOBALS['wp_the_query'] = $list_query; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The list's query is the main query.
+		add_action( 'pre_get_posts', $scope, 9 );
+		add_action( 'pre_get_posts', $hook );
+
+		$listed = $this->on_site(
+			self::$year_dot_2018_site_id,
+			static function () use ( $list_query ): array {
+				self::factory()->post->create();
+
+				return $list_query->query(
+					array(
+						'post_type' => 'post',
+						'orderby'   => 'sv_vetting',
+						'fields'    => 'ids',
+					)
+				);
+			}
+		);
+
+		remove_action( 'pre_get_posts', $hook );
+		remove_action( 'pre_get_posts', $scope, 9 );
+		$GLOBALS['wp_the_query'] = $main_query; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores the main query.
+
+		$this->assertSame( array(), $listed );
+	}
+
+	/**
 	 * Data provider for test_filter_sponsors_by_vetting().
 	 *
 	 * @return array[]

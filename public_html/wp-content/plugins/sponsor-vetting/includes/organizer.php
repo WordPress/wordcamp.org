@@ -504,7 +504,7 @@ function filter_sponsors_by_vetting( \WP_Query $query ): void {
 	$picked  = get_picked_vetting_status();
 	$sorting = 'sv_vetting' === $query->get( 'orderby' );
 
-	if ( ! $query->is_main_query() || ( '' === $picked && ! $sorting ) ) {
+	if ( ! $query->is_main_query() || 'wcb_sponsor' !== $query->get( 'post_type' ) || ( '' === $picked && ! $sorting ) ) {
 		return;
 	}
 

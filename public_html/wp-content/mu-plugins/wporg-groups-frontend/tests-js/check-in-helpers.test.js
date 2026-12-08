@@ -1,4 +1,11 @@
-import { checkInPath, filterAttendees, MAX_WALK_INS, stepWalkInCount, withCheckIn } from '../src/blocks/event-manage/check-in-helpers';
+import {
+	checkInPath,
+	countLeftToCheckIn,
+	filterAttendees,
+	MAX_WALK_INS,
+	stepWalkInCount,
+	withCheckIn,
+} from '../src/blocks/event-manage/check-in-helpers';
 
 const list = {
 	attendees: [
@@ -13,6 +20,7 @@ describe( 'check-in helpers', () => {
 	it( 'builds the route path, with the date when there is one', () => {
 		expect( checkInPath( 5 ) ).toBe( '/wporg-groups/v1/event/5/check-in' );
 		expect( checkInPath( 5, '/9' ) ).toBe( '/wporg-groups/v1/event/5/check-in/9' );
+		expect( checkInPath( 5, '/all' ) ).toBe( '/wporg-groups/v1/event/5/check-in/all' );
 		expect( checkInPath( 5, '', '2026-10-01 18:00' ) ).toBe(
 			'/wporg-groups/v1/event/5/check-in?recurrence_id=2026-10-01%2018%3A00'
 		);
@@ -52,5 +60,17 @@ describe( 'check-in helpers', () => {
 		expect( stepWalkInCount( 0, -1 ) ).toBe( 0 );
 		expect( stepWalkInCount( MAX_WALK_INS, 1 ) ).toBe( MAX_WALK_INS );
 		expect( stepWalkInCount( undefined, 1 ) ).toBe( 1 );
+	} );
+	it( 'counts who "Check in everyone" would check in (#2468)', () => {
+		expect(
+			countLeftToCheckIn( [
+				{ status: 'attending', checkedIn: false },
+				{ status: 'attending', checkedIn: true },
+				{ status: 'waiting_list', checkedIn: false },
+				{ status: 'attending', checkedIn: false },
+			] )
+		).toBe( 2 );
+		expect( countLeftToCheckIn( [ { status: 'attending', checkedIn: true } ] ) ).toBe( 0 );
+		expect( countLeftToCheckIn( [] ) ).toBe( 0 );
 	} );
 } );

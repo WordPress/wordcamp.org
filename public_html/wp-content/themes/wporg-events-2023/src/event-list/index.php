@@ -100,7 +100,7 @@ function render( $attributes, $content, $block ) {
 			'var globalEventsPayload = globalEventsPayload || {};
 			globalEventsPayload[%s] = %s;',
 			wp_json_encode( (string) $attributes['id'] ),
-			wp_json_encode( $payload )
+			wp_json_encode( $payload, JSON_HEX_TAG | JSON_HEX_AMP )
 		),
 		'before'
 	);

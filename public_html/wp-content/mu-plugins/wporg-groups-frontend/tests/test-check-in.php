@@ -400,6 +400,79 @@ class Test_Groups_Check_In extends Groups_TestCase {
 	}
 
 	/**
+	 * Dispatch "Check in everyone".
+	 *
+	 * @param int    $event_id      Event post ID.
+	 * @param string $recurrence_id Date of a series, or `''`.
+	 */
+	private function check_in_everyone( int $event_id, string $recurrence_id = '' ): \WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', "/wporg-groups/v1/event/{$event_id}/check-in/all" );
+
+		if ( '' !== $recurrence_id ) {
+			$request->set_body_params( array( 'recurrence_id' => $recurrence_id ) );
+		}
+
+		$response = rest_do_request( $request );
+		Context::set( null );
+
+		return $response;
+	}
+
+	/**
+	 * "Check in everyone" checks in every attending RSVP (#2468), leaves the
+	 * waiting list and anyone who declined alone, and keeps check-ins that
+	 * were already there.
+	 */
+	public function test_check_in_everyone() {
+		$event_id            = $this->create_event();
+		list( , $already )   = $this->rsvp( $event_id );
+		list( , $attending ) = $this->rsvp( $event_id );
+		list( , $declined )  = $this->rsvp( $event_id, 'not_attending' );
+		list( , $waiting )   = $this->rsvp( $event_id );
+		wp_set_object_terms( $waiting, 'waiting_list', '_gatherpress_rsvp_status' );
+
+		$this->toggle( $event_id, $already, true );
+
+		$response = $this->check_in_everyone( $event_id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( is_checked_in( $already ) );
+		$this->assertTrue( is_checked_in( $attending ) );
+		$this->assertFalse( is_checked_in( $declined ) );
+		$this->assertFalse( is_checked_in( $waiting ) );
+		$this->assertTrue( event_has_check_ins( $event_id ) );
+		$this->assertSame( 2, $response->get_data()['checkedInCount'] );
+
+		// Someone who didn't come can then be unticked as usual.
+		$this->assertSame( 1, $this->toggle( $event_id, $attending, false )->get_data()['checkedInCount'] );
+	}
+
+	/**
+	 * Before check-in opens, "Check in everyone" changes nothing.
+	 */
+	public function test_check_in_everyone_waits_for_check_in_to_open() {
+		$event_id             = $this->create_event( '+3 days' );
+		list( , $comment_id ) = $this->rsvp( $event_id );
+
+		$this->assertSame( 400, $this->check_in_everyone( $event_id )->get_status() );
+		$this->assertFalse( is_checked_in( $comment_id ) );
+	}
+
+	/**
+	 * On a series, "Check in everyone" only touches the date in the request.
+	 */
+	public function test_check_in_everyone_is_per_date() {
+		list( $event_id, $past, $past_rsvp, , $future_rsvp ) = $this->create_series();
+
+		$this->assertSame( 400, $this->check_in_everyone( $event_id )->get_status() );
+		$this->assertFalse( is_checked_in( $past_rsvp ) );
+
+		$this->assertSame( 200, $this->check_in_everyone( $event_id, $past->recurrence_id )->get_status() );
+		$this->assertTrue( is_checked_in( $past_rsvp ) );
+		$this->assertFalse( is_checked_in( $future_rsvp ) );
+	}
+
+	/**
 	 * Before check-in opens, the list can be read but nothing can change.
 	 */
 	public function test_future_event_is_not_open() {

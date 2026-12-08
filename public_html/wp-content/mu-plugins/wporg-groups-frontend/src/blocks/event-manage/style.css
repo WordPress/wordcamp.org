@@ -152,6 +152,18 @@
 	font-size: var(--wp--preset--font-size--small);
 }
 
+.wporg-groups-check-in-modal__everyone {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wp--preset--spacing--10);
+}
+
+.wporg-groups-check-in-modal__everyone-help {
+	color: var(--wp--preset--color--charcoal-4);
+	font-size: var(--wp--preset--font-size--small);
+}
+
 .wporg-groups-check-in-modal__stepper {
 	display: flex;
 	align-items: center;

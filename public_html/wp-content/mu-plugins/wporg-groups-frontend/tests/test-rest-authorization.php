@@ -164,6 +164,11 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				$request->set_body_params( array( 'checked_in' => true ) );
 				return $request;
 
+			case 'POST /event/{id}/check-in/all':
+				$this->make_event_past();
+				( new \GatherPress\Core\Rsvp\Rsvp( $this->event_id ) )->save( $this->actors['member'], 'attending' );
+				return new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/check-in/all' );
+
 			case 'POST /event/{id}/walk-in':
 				$this->make_event_past();
 				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/walk-in' );
@@ -349,6 +354,13 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				'outsider'        => 403,
 			),
 			'POST /event/{id}/check-in/{comment_id}' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
+			'POST /event/{id}/check-in/all' => array(
 				'anonymous'       => 401,
 				'member'          => 403,
 				'event_organiser' => 403,

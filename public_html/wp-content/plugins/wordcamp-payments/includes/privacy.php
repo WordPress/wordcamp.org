@@ -28,6 +28,7 @@ add_filter( 'wp_insert_attachment_data',          __NAMESPACE__ . '\hide_budget_
 add_filter( 'xmlrpc_prepare_media_item',          __NAMESPACE__ . '\redact_others_payment_files', 10, 2 );
 add_filter( 'wp_prepare_attachment_for_js',       __NAMESPACE__ . '\redact_others_payment_files', 10, 2 );
 add_filter( 'wp_unique_filename',                 __NAMESPACE__ . '\obscure_payment_file_names', 10, 2 );
+add_filter( 'wp_insert_post_data',                __NAMESPACE__ . '\keep_requester', 10, 2 );
 add_filter( 'wp_privacy_personal_data_exporters', __NAMESPACE__ . '\register_personal_data_exporters' );
 add_filter( 'wp_privacy_personal_data_erasers',   __NAMESPACE__ . '\register_personal_data_erasers'   );
 
@@ -104,6 +105,30 @@ function get_budget_request_post_types() {
 	return array( REIMBURSEMENT_POST_TYPE, PAYMENT_REQUEST_POST_TYPE );
 }
 
+
+/**
+ * Keep a vendor payment or reimbursement request with the person who made it.
+ *
+ * The requester can be changed by a super admin, or from the command line.
+ *
+ * @param array $post_data     The post data about to be saved.
+ * @param array $post_data_raw The post data as passed to `wp_insert_post()`.
+ *
+ * @return array
+ */
+function keep_requester( $post_data, $post_data_raw ) {
+	if ( empty( $post_data_raw['ID'] ) || is_super_admin() || is_cli_request() ) {
+		return $post_data;
+	}
+
+	$stored = get_post( (int) $post_data_raw['ID'] );
+
+	if ( $stored && in_array( $stored->post_type, get_budget_request_post_types(), true ) ) {
+		$post_data['post_author'] = $stored->post_author;
+	}
+
+	return $post_data;
+}
 
 /**
  * Whether the current user holds the capability that decides who reads another user's `private` attachment.

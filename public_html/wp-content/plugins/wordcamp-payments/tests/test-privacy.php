@@ -1014,6 +1014,26 @@ class Test_Privacy extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A person's export lists the reimbursements they filed, and nobody else's.
+	 */
+	public function test_reimbursements_export_lists_only_the_requesters_own() {
+		$other_id = self::create_request( self::$organizer_c );
+
+		wp_set_current_user( 0 );
+
+		$exported = static function ( $user_id ) {
+			$export = \WordCamp\Budgets\Privacy\reimbursements_exporter( get_userdata( $user_id )->user_email, 1 );
+
+			return wp_list_pluck( $export['data'], 'item_id' );
+		};
+
+		$this->assertSame( array(), $exported( self::$organizer_b ) );
+		$this->assertSame( array( Reimbursement_Requests\POST_TYPE . "-$other_id" ), $exported( self::$organizer_c ) );
+		$this->assertNotEmpty( $exported( self::$organizer_a ) );
+		$this->assertNotContains( Reimbursement_Requests\POST_TYPE . "-$other_id", $exported( self::$organizer_a ) );
+	}
+
+	/**
 	 * A file uploaded onto a request is stored as the request's own, whatever happens to the request later.
 	 *
 	 * @dataProvider data_request_statuses_files_are_uploaded_against

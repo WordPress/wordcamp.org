@@ -1112,7 +1112,7 @@ function get_post_wp_query( $query_type, $page, $email_address ) {
 				return null;
 			}
 
-			$query_args = array_merge( $query_args, array( 'post_author' => $user->ID ) );
+			$query_args = array_merge( $query_args, array( 'author' => $user->ID ) );
 			break;
 
 		case PAYMENT_REQUEST_POST_TYPE:

@@ -3,7 +3,8 @@
  *
  * Lists group members with role management, removal, search, and pagination,
  * lets organizers message every member (#2409), and ban people and lift bans
- * (#2395).
+ * (#2395). Organizers also see how often each member came and didn't, counted
+ * on dates where attendance was taken (#2468).
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -28,6 +29,36 @@ import OwnershipTransferPanel from './ownership-transfer-panel';
 import MessageMembersModal from '../../event-manage/message-members-modal';
 import RemoveMemberModal from './remove-member-modal';
 import BannedList from './banned-list';
+
+/**
+ * How often a member came and didn't, for organizers (#2468).
+ *
+ * Counted only on dates where attendance was taken, so a member with
+ * neither has nothing to show rather than two zeros.
+ *
+ * @param {Object}  props            Component props.
+ * @param {?Object} props.attendance `{ attended, noShows }`, or nothing for someone who can't see it.
+ * @return {?Element} The record, or nothing.
+ */
+export function AttendanceRecord( { attendance } ) {
+	const attended = attendance?.attended || 0;
+	const noShows = attendance?.noShows || 0;
+
+	if ( ! attended && ! noShows ) {
+		return null;
+	}
+
+	return h(
+		'span',
+		{ className: 'wporg-members-tab__attendance' },
+		sprintf(
+			/* translators: 1: events the member was checked in at, 2: events they RSVPed to and missed. */
+			__( 'Attended %1$s, no-shows %2$s', 'wordcamporg' ),
+			attended.toLocaleString(),
+			noShows.toLocaleString()
+		)
+	);
+}
 
 const ROLE_OPTIONS = [
 	{ label: __( 'Member', 'wordcamporg' ), value: 'subscriber' },
@@ -225,7 +256,8 @@ export default function MembersTab( { canManageRoles = false } ) {
 						height: 40,
 					} ),
 					h( 'div', { className: 'wporg-members-tab__info' },
-						h( 'span', { className: 'wporg-members-tab__name' }, member.name )
+						h( 'span', { className: 'wporg-members-tab__name' }, member.name ),
+						h( AttendanceRecord, { attendance: member.attendance } )
 					),
 					canEditRole
 						? h( SelectControl, {

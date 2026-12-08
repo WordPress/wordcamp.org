@@ -10,6 +10,7 @@
 
 namespace WordCamp\Groups\Frontend\Members;
 
+use WordCamp\Groups\Frontend\Attendance_Record;
 use WordCamp\Groups\Frontend\Leave_Cleanup;
 use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
@@ -321,9 +322,20 @@ class Members_Controller extends \WP_REST_Users_Controller {
 
 		list( $users, $total ) = self::query_members( $per_page, $page, $search );
 
+		// Organizers also see how often each member came and didn't (#2468).
+		$attendance = \WordCamp\Groups\Frontend\Capabilities\current_user_can_manage_events()
+			? Attendance_Record\get_counts( wp_list_pluck( $users, 'ID' ) )
+			: array();
+
 		$data = array();
 		foreach ( $users as $user ) {
-			$data[] = $this->prepare_member( $user );
+			$member = $this->prepare_member( $user );
+
+			if ( isset( $attendance[ $user->ID ] ) ) {
+				$member['attendance'] = $attendance[ $user->ID ];
+			}
+
+			$data[] = $member;
 		}
 
 		$response = rest_ensure_response( $data );
@@ -948,6 +960,18 @@ class Members_Controller extends \WP_REST_Users_Controller {
 				),
 				'roleLabel'  => array(
 					'type' => 'string',
+				),
+				'attendance' => array(
+					'description' => 'Dates attended and no-shows, counted only on dates that took attendance. Organizers only.',
+					'type'        => 'object',
+					'properties'  => array(
+						'attended' => array(
+							'type' => 'integer',
+						),
+						'noShows'  => array(
+							'type' => 'integer',
+						),
+					),
 				),
 			),
 		);

@@ -1,6 +1,7 @@
 /**
  * The group settings Members tab keeps its search field mounted while a
- * search loads, so typing doesn't lose focus after every letter (#2487).
+ * search loads, so typing doesn't lose focus after every letter (#2487), and
+ * shows organizers each member's attended and no-show counts (#2468).
  */
 
 import { act, create } from 'react-test-renderer';
@@ -47,7 +48,8 @@ jest.mock(
 	'@wordpress/i18n',
 	() => ( {
 		__: ( text ) => text,
-		sprintf: ( format, ...args ) => args.reduce( ( text, arg ) => text.replace( '%s', arg ), format ),
+		sprintf: ( format, ...args ) =>
+			format.replace( /%(?:(\d+)\$)?s/g, ( match, position ) => args[ position ? position - 1 : 0 ] ),
 	} ),
 	{ virtual: true }
 );
@@ -59,7 +61,7 @@ jest.mock( '../src/blocks/group-settings/components/banned-list', () => () => nu
 
 const apiFetch = require( '@wordpress/api-fetch' );
 const { SearchControl, Spinner } = require( '@wordpress/components' );
-const MembersTab = require( '../src/blocks/group-settings/components/members-tab' ).default;
+const { default: MembersTab, AttendanceRecord } = require( '../src/blocks/group-settings/components/members-tab' );
 
 const MEMBERS = [
 	{ id: 1, name: 'Ana', role: 'subscriber', avatar: '' },
@@ -72,6 +74,19 @@ function respondWith( data ) {
 		json: () => Promise.resolve( data ),
 	} );
 }
+
+describe( 'AttendanceRecord', () => {
+	test( 'shows attended and no-show counts', () => {
+		const renderer = create( <AttendanceRecord attendance={ { attended: 3, noShows: 1 } } /> );
+
+		expect( renderer.toJSON().children.join( '' ) ).toBe( 'Attended 3, no-shows 1' );
+	} );
+
+	test( 'shows nothing without a record', () => {
+		expect( create( <AttendanceRecord /> ).toJSON() ).toBeNull();
+		expect( create( <AttendanceRecord attendance={ { attended: 0, noShows: 0 } } /> ).toJSON() ).toBeNull();
+	} );
+} );
 
 describe( 'MembersTab search', () => {
 	afterEach( () => {

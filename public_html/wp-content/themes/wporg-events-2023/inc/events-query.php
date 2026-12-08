@@ -98,7 +98,7 @@ function inject_events_into_query( $posts, WP_Query $query ) {
 	foreach ( $events as $event ) {
 		$post = (object) array(
 			'ID'             => $id_gap + $event->id,
-			'post_title'     => $event->title,
+			'post_title'     => esc_html( $event->title ),
 			'post_status'    => 'publish',
 			'post_name'      => 'wporg-event-' . $event->id,
 			'guid'           => $event->url,

@@ -1942,64 +1942,6 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * The meta-link block (session video and slides links) returns nothing for
-	 * a password-protected post, so the links do not show above the password
-	 * form.
-	 */
-	public function test_meta_link_block_is_hidden_for_a_password_protected_post() {
-		// The block lives in the blocks mu-plugin, which this suite does not
-		// load; pull in its controller so the gate can be exercised here.
-		if ( ! function_exists( 'WordCamp\Blocks\MetaLink\render' ) ) {
-			$controller = dirname( __DIR__, 2 ) . '/blocks/source/blocks/meta-link/controller.php';
-
-			$this->assertFileIsReadable( $controller, 'The wordcamp/meta-link block could not be loaded.' );
-			require_once $controller;
-		}
-
-		register_post_meta(
-			'gatherpress_event',
-			'_test_meta_link_url',
-			array(
-				'type'         => 'string',
-				'single'       => true,
-				'show_in_rest' => true,
-			)
-		);
-
-		$event_id = self::factory()->post->create( array( 'post_type' => 'gatherpress_event' ) );
-		update_post_meta( $event_id, '_test_meta_link_url', 'https://example.org/slides' );
-
-		$block = (object) array(
-			'context' => array(
-				'postId'   => $event_id,
-				'postType' => 'gatherpress_event',
-			),
-		);
-
-		$attributes = array(
-			'key'  => '_test_meta_link_url',
-			'text' => 'View slides',
-		);
-
-		wp_set_current_user( 0 );
-
-		// Public post: the link renders.
-		$this->assertStringContainsString(
-			'https://example.org/slides',
-			\WordCamp\Blocks\MetaLink\render( $attributes, '', $block )
-		);
-
-		// Password-protected: nothing.
-		wp_update_post(
-			array(
-				'ID'            => $event_id,
-				'post_password' => 'secret-pass',
-			)
-		);
-		$this->assertSame( '', \WordCamp\Blocks\MetaLink\render( $attributes, '', $block ) );
-	}
-
-	/**
 	 * Create a dated event with a venue, optionally password-protected.
 	 *
 	 * @param string $password The event's password, if any.

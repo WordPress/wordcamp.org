@@ -32,17 +32,12 @@ function render( $attributes, $content, $block ) {
 		return '';
 	}
 
-	$meta_keys = array_merge(
-		get_registered_meta_keys( 'post' ),
-		get_registered_meta_keys( 'post', $block->context['postType'] )
-	);
-	// If the meta value is not visible in the API, it should not be visible here. This prevents leaking data
-	// that should not be public.
-	if ( ! isset( $meta_keys[ $attributes['key'] ] ) || ! $meta_keys[ $attributes['key'] ]['show_in_rest'] ) {
+	$post_ID = $block->context['postId'];
+	$key     = $attributes['key'] ?? '';
+
+	if ( ! in_array( $key, get_link_keys( get_post_type( $post_ID ) ), true ) ) {
 		return '';
 	}
-
-	$post_ID = $block->context['postId'];
 
 	// A password-protected post withholds its content; its meta links must
 	// follow the same gate rather than printing above the password form.
@@ -50,8 +45,8 @@ function render( $attributes, $content, $block ) {
 		return '';
 	}
 
-	$url     = get_post_meta( $post_ID, $attributes['key'], true );
-	$text    = $attributes['text'];
+	$url  = get_post_meta( $post_ID, $key, true );
+	$text = $attributes['text'] ?? '';
 
 	if ( ! $url ) {
 		return '';
@@ -68,6 +63,21 @@ function render( $attributes, $content, $block ) {
 		esc_url( $url ),
 		wp_kses_post( $text )
 	);
+}
+
+/**
+ * The meta keys the block links to, for a post type.
+ *
+ * @param string|false $post_type The post type.
+ * @return string[]
+ */
+function get_link_keys( $post_type ) {
+	$keys = array(
+		'wcb_session' => array( '_wcpt_session_slides', '_wcpt_session_video' ),
+		'wcb_sponsor' => array( '_wcpt_sponsor_website' ),
+	);
+
+	return $keys[ (string) $post_type ] ?? array();
 }
 
 /**

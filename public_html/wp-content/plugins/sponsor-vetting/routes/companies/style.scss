@@ -7,6 +7,15 @@
 	white-space: nowrap;
 }
 
+// A company's name in the narrow list: its status goes beside it where the row has the room, and under it where not.
+.sponsor-vetting__name {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-sm);
+	justify-content: space-between;
+}
+
 // The bar above a list: the tabs reach down to its rule, the controls sit in its middle.
 .sponsor-vetting__list-header {
 	border-bottom: 1px solid var(--wpds-color-stroke-surface-neutral);

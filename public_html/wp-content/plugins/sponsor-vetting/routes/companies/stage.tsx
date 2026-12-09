@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { useRecordActions } from './actions';
 import { AddCompany } from './add-company';
 import { COMPANY, SPONSORSHIP } from './entities';
+import { StatusBesideName } from './fields';
 import { getErrorMessage, useCompanyList, useOpenRecord, useSponsorshipList } from './hooks';
 import type { RecordList } from './hooks';
 import { LayoutMenu } from './layout-menu';
@@ -168,20 +169,22 @@ function Companies() {
 	}
 
 	return (
-		<DataViews< Company > { ...props }>
-			<ListContents
-				searchLabel={ __( 'Search companies', 'wordcamporg' ) }
-				layoutMenu={
-					! isNarrow && (
-						<LayoutMenu
-							view={ list.view }
-							onChangeView={ list.updateView }
-							choices={ COMPANY_LAYOUT_CHOICES }
-						/>
-					)
-				}
-			/>
-		</DataViews>
+		<StatusBesideName.Provider value={ isNarrow }>
+			<DataViews< Company > { ...props }>
+				<ListContents
+					searchLabel={ __( 'Search companies', 'wordcamporg' ) }
+					layoutMenu={
+						! isNarrow && (
+							<LayoutMenu
+								view={ list.view }
+								onChangeView={ list.updateView }
+								choices={ COMPANY_LAYOUT_CHOICES }
+							/>
+						)
+					}
+				/>
+			</DataViews>
+		</StatusBesideName.Provider>
 	);
 }
 

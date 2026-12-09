@@ -3,6 +3,7 @@
  */
 
 import type { Field } from '@wordpress/dataviews';
+import { createContext, useContext } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 import { Badge, Link, Stack, Text } from '@wordpress/ui';
@@ -48,9 +49,13 @@ export function StatusBadge( { status, label }: { status: string; label: string 
  *
  * @param props       Props.
  * @param props.flags The flags.
- * @return The flags, one per line.
+ * @return The flags, one per line, or nothing for none, so a list row keeps no line for them.
  */
 export function Flags( { flags }: { flags: Flag[] } ) {
+	if ( ! flags.length ) {
+		return null;
+	}
+
 	return (
 		<Stack direction="column" gap="xs">
 			{ flags.map( ( flag ) => (
@@ -191,6 +196,52 @@ function getFollowUpField< Item >(
 }
 
 /**
+ * Whether a list shows a company's status beside its name, which the narrow list beside an open record does.
+ */
+export const StatusBesideName = createContext( false );
+
+type CompanyCellProps = { company: Company; labels: Record< string, string > };
+
+/**
+ * A company's name in a list, with its status where the list shows that beside it.
+ *
+ * @param props         Props.
+ * @param props.company The company.
+ * @param props.labels  The statuses' labels, keyed by status.
+ * @return The name.
+ */
+function CompanyName( { company, labels }: CompanyCellProps ) {
+	const name = getName( company );
+
+	if ( ! useContext( StatusBesideName ) ) {
+		return name;
+	}
+
+	return (
+		<span className="sponsor-vetting__name">
+			{ name }
+			<StatusBadge status={ company.status } label={ labels[ company.status ] ?? company.status } />
+		</span>
+	);
+}
+
+/**
+ * A company's status in a list, unless the list shows it beside the name.
+ *
+ * @param props         Props.
+ * @param props.company The company.
+ * @param props.labels  The statuses' labels, keyed by status.
+ * @return The status.
+ */
+function CompanyStatus( { company, labels }: CompanyCellProps ) {
+	if ( useContext( StatusBesideName ) ) {
+		return null;
+	}
+
+	return <StatusBadge status={ company.status } label={ labels[ company.status ] ?? company.status } />;
+}
+
+/**
  * Builds the fields of the company list.
  *
  * @param statuses         The statuses.
@@ -210,6 +261,7 @@ export function getCompanyFields( {
 			enableHiding: false,
 			filterBy: false,
 			getValue: ( { item } ) => getName( item ),
+			render: ( { item } ) => <CompanyName company={ item } labels={ labels } />,
 		},
 		{
 			id: 'domains',
@@ -223,7 +275,7 @@ export function getCompanyFields( {
 		...getStatusFields< Company >(
 			[ ...company.map( ( { slug } ) => slug ), TRASH ].map( ( status ) => toOption( status, labels ) ),
 			( { status } ) => status,
-			( { item } ) => <StatusBadge status={ item.status } label={ labels[ item.status ] ?? item.status } />
+			( { item } ) => <CompanyStatus company={ item } labels={ labels } />
 		),
 		{
 			...getFollowUpField< Company >( ( { flags } ) => flags ),

@@ -73,9 +73,6 @@ function is_configured() {
  *
  * If it doesn't exist, it will be created.
  *
- * @todo All of the code related to the old Jetpack posts can be removed once all sites have migrated.
- *       That only happens once something triggers `admin_init`, though.
- *
  * @return WP_Post
  */
 function get_safe_css_post() {
@@ -86,97 +83,26 @@ function get_safe_css_post() {
 	) );
 
 	if ( isset( $posts[0] ) ) {
-		$post = $posts[0];
-	} else {
-		$jetpack_post = get_jetpack_post();
-
-		if ( $jetpack_post ) {
-			$post = migrate_jetpack_post( $jetpack_post );
-		} else {
-			$post = create_new_post();
-		}
+		return $posts[0];
 	}
 
-	return $post;
-}
-
-/**
- * Find Jetpack's safe CSS post
- *
- * Before WordPress 4.7 and Jetpack 4.2.2, Jetpack stored it's Custom CSS in a `safecss` post type, and Remote CSS
- * created it's own `safecss` post to store our sanitized CSS. Any site that hasn't been migrated to the
- * `wc_remote_css` post type yet will still have their CSS stored in a `safecss` post.
- *
- * @return WP_Post|false
- */
-function get_jetpack_post() {
-	$post = false;
-
-	$safe_css_post = get_posts( array(
-		'posts_per_page' => 1,
-		'post_type'      => 'safecss',
-		'post_status'    => 'private',
-		'name'           => SAFE_CSS_POST_SLUG,
-	) );
-
-	if ( $safe_css_post ) {
-		$post = $safe_css_post[0];
-	}
-
-	return $post;
-}
-
-/**
- * Migrate an old `safecss` post to the new `wc_remote_css` post type
- *
- * @see get_jetpack_post() for some background information
- *
- * We don't want to delete the old post, just in case something goes wrong and we need to restore it. It does need
- * to be disabled, though, because otherwise it could cause problems. For instance, if it's migrated without being
- * disabled, then the user deletes the Remote CSS URL in order to stop using the plugin. In that scenario, the old
- * post would be restored, and there would be no way for the user to stop using the plugin.
- *
- * @param WP_Post $jetpack_post
- *
- * @return WP_Post
- *
- * @throws Exception
- */
-function migrate_jetpack_post( $jetpack_post ) {
-	$new_post = create_new_post( $jetpack_post->post_content );
-
-	$jetpack_post->post_status = 'draft';
-	$jetpack_post->post_name   = SAFE_CSS_POST_SLUG . '_migrated';
-
-	$result = wp_update_post( $jetpack_post, true );
-
-	if ( is_wp_error( $result ) ) {
-		throw new Exception( sprintf(
-			// translators: %s is an email address.
-			__( 'Could not migrate Jetpack post. Please notify us at %s.', 'wordcamporg' ),
-			EMAIL_CENTRAL_SUPPORT
-		) );
-	}
-
-	return $new_post;
+	return create_new_post();
 }
 
 /**
  * Create a new Remote CSS post
  *
- * @param string $content
- *
  * @return WP_Post
  *
  * @throws Exception
  */
-function create_new_post( $content = '' ) {
+function create_new_post() {
 	$post = wp_insert_post(
 		array(
 			'post_type'    => POST_TYPE,
 			'post_name'    => SAFE_CSS_POST_SLUG,
 			'post_status'  => 'private',
-			'post_content' => $content,
+			'post_content' => '',
 		),
 		true
 	);

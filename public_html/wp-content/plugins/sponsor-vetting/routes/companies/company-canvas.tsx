@@ -4,7 +4,7 @@
 
 import apiFetch from '@wordpress/api-fetch';
 import { store as coreStore, useEntityRecord, useEntityRecords } from '@wordpress/core-data';
-import { useDispatch, useSelect } from '@wordpress/data';
+import { useSelect } from '@wordpress/data';
 import { DataForm, useFormValidity } from '@wordpress/dataviews';
 import { useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -144,7 +144,6 @@ function Verdict( {
 function Editor( { company, edited, hasEdits, edit, save, sponsorships, sponsorshipId }: EditorProps ) {
 	const { labels } = useStatuses();
 	const { open } = useOpenRecord();
-	const { deleteEntityRecord } = useDispatch( coreStore );
 	const { running, run } = useTask();
 	const changes = useSponsorshipChanges( run );
 	const [ moving, setMoving ] = useState< CompanySponsorship >();
@@ -259,14 +258,6 @@ function Editor( { company, edited, hasEdits, edit, save, sponsorships, sponsors
 			} );
 
 			return message;
-		} );
-
-	const onTrash = () =>
-		run( 'trash', async () => {
-			await deleteEntityRecord( 'postType', COMPANY, company.id, {}, { throwOnError: true } );
-			open();
-
-			return __( 'Company moved to the Trash.', 'wordcamporg' );
 		} );
 
 	return (
@@ -389,12 +380,6 @@ function Editor( { company, edited, hasEdits, edit, save, sponsorships, sponsors
 						</Stack>
 					</div>
 				</Part>
-
-				<Stack direction="row">
-					<Button variant="minimal" tone="neutral" loading={ running === 'trash' } onClick={ onTrash }>
-						{ __( 'Move to Trash', 'wordcamporg' ) }
-					</Button>
-				</Stack>
 			</Stack>
 			{ moving && (
 				<MoveSponsorship

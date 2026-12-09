@@ -477,7 +477,7 @@ function apply_status_side_effects( string $new_status, string $old_status, \WP_
 					'post_type'      => SPONSORSHIP_POST_TYPE,
 					'post_status'    => array( 'svs-approved', 'trash' ),
 					'post_parent'    => $post->ID,
-					'meta_key'       => '_sv_good_faith',
+					'meta_key'       => '_sv_good_faith', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Among one company's sponsorships.
 					'posts_per_page' => -1,
 					'fields'         => 'ids',
 					'no_found_rows'  => true,

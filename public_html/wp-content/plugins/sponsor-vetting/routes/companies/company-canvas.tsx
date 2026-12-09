@@ -95,7 +95,7 @@ function Verdict( {
 			<Stack direction="row" gap="sm" wrap="wrap">
 				{ canApprove && (
 					<Button
-						disabled={ isDisabled }
+						disabled={ isDisabled || !! running }
 						focusableWhenDisabled
 						loading={ running === 'approve' }
 						onClick={ onApprove }
@@ -106,7 +106,7 @@ function Verdict( {
 				{ sponsorship && (
 					<Button
 						variant="outline"
-						disabled={ isDisabled }
+						disabled={ isDisabled || !! running }
 						focusableWhenDisabled
 						loading={ running === 'send' }
 						onClick={ () => onSend( sponsorship.id ) }

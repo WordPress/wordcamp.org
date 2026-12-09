@@ -437,7 +437,7 @@ class Test_Abilities extends Database_TestCase {
 					array( 'Pending (no company linked yet)', $pending_reached, 0 ),
 					array( 'Approved', $approved_reached, $company_id ),
 				),
-				array( 'Acme Inc.', 'acme.test', 'https://acme.test/', 2500.0, 'USD', 'wcbsi_submitted', array( 'name', 'date', 'end' ) ),
+				array( 'Acme Inc.', 'acme.test', 'https://acme.test/', '2500.00', 'USD', 'wcbsi_submitted', array( 'name', 'date', 'end' ) ),
 			),
 			array(
 				$listed['total'],

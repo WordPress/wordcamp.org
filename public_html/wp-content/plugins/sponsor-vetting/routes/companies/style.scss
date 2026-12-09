@@ -16,13 +16,9 @@
 	justify-content: space-between;
 }
 
-// A row of the narrow list with nothing to show under its name is only as tall as the name.
+// A list's row with nothing to show under its name is only as tall as the name.
 .dataviews-view-list div[role="row"] .dataviews-view-list__field-wrapper:not(:has(.dataviews-view-list__field-value:not(:empty))) {
 	min-height: 0;
-
-	.dataviews-view-list__fields {
-		display: none;
-	}
 }
 
 // The bar above a list: the tabs reach down to its rule, the controls sit in its middle.

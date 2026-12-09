@@ -305,6 +305,39 @@ class Test_Workflow extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A Good Faith approval stands for the changes the sponsor still owes: once the company is Compliant, it's an
+	 * approval like any other, also for a sponsorship that sat in the trash meanwhile.
+	 */
+	public function test_becoming_compliant_settles_good_faith_approvals(): void {
+		$company_id = $this->create_company( 'sv-compliance-req', (int) strtotime( '-1 month' ) );
+		$kept_id    = $this->create_sponsorship( $company_id );
+		$trashed_id = $this->create_sponsorship( $company_id );
+
+		$this->assertTrue( approve_sponsorship( $kept_id, true ) );
+		$this->assertTrue( approve_sponsorship( $trashed_id, true ) );
+
+		wp_trash_post( $trashed_id );
+		wp_update_post(
+			array(
+				'ID'          => $company_id,
+				'post_status' => 'sv-compliant',
+			)
+		);
+		wp_untrash_post( $trashed_id );
+
+		$this->assertSame(
+			array( 'svs-approved', false, 'svs-approved', false ),
+			array(
+				get_post_status( $kept_id ),
+				metadata_exists( 'post', $kept_id, '_sv_good_faith' ),
+				get_post_status( $trashed_id ),
+				metadata_exists( 'post', $trashed_id, '_sv_good_faith' ),
+			)
+		);
+		$this->assertStringNotContainsString( 'good faith', get_approval_summary( $kept_id ) );
+	}
+
+	/**
 	 * Restoring an approved sponsorship from the trash restores its approval, even one given in good faith, which
 	 * the approval check alone would refuse. Once restored, a direct save can't approve it that way.
 	 */

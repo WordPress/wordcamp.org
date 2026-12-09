@@ -116,7 +116,7 @@ function get_jetpack_post() {
 		'posts_per_page' => 1,
 		'post_type'      => 'safecss',
 		'post_status'    => 'private',
-		'post_name'      => SAFE_CSS_POST_SLUG,
+		'name'           => SAFE_CSS_POST_SLUG,
 	) );
 
 	if ( $safe_css_post ) {

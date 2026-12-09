@@ -6,6 +6,7 @@ use WP;
 defined( 'WPINC' ) || die();
 
 add_filter( 'wp_headers', __NAMESPACE__ . '\modify_front_end_http_headers', 10, 2 );
+add_filter( 'request', __NAMESPACE__ . '\serve_rest_requests_from_front_end' );
 
 /**
  * Modify the response HTTP headers for front-end requests
@@ -30,4 +31,19 @@ function modify_front_end_http_headers( $headers, $wp ) {
 	}
 
 	return $headers;
+}
+
+/**
+ * Serve REST requests from the front end only, not from admin screens that run the main query.
+ *
+ * @param array $query_vars
+ *
+ * @return array
+ */
+function serve_rest_requests_from_front_end( $query_vars ) {
+	if ( is_admin() ) {
+		unset( $query_vars['rest_route'] );
+	}
+
+	return $query_vars;
 }

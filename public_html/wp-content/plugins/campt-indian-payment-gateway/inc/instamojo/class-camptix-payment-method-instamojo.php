@@ -39,21 +39,12 @@ class CampTix_Payment_Method_Instamojo extends CampTix_Payment_Method {
 		// IPN Listener		
 		if ( $this->is_gateway_enable() ) {
 			add_action( 'template_redirect', array( $this, 'template_redirect' ) );
-			add_filter( 'camptix_form_register_complete_attendee_object', array( $this, 'add_attendee_info' ), 10, 3 );
 		}
 	}
 
 	public function is_gateway_enable() {
 		return isset( $this->camptix_options['payment_methods'][ $this->id ] );
 	}
-
-	public function add_attendee_info( $attendee, $attendee_info, $current_count ) {
-		if ( ! empty( $_POST['tix_attendee_info'][ $current_count ]['phone'] ) ) {
-			$attendee->phone = trim( $_POST['tix_attendee_info'][ $current_count ]['phone'] );
-		}
-		return $attendee;
-	}
-
 
 	function payment_settings_fields() {
 		// code change by me start

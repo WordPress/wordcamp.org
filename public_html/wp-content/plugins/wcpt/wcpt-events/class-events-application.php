@@ -180,12 +180,12 @@ ADDRESS;
 
 		add_post_meta( $post_id, 'Organizer Name', $data['q_first_name'] . ' ' . $data['q_last_name'] );
 		add_post_meta( $post_id, 'Email Address', $data['q_email'] );
-		add_post_meta( $post_id, 'City', $data['q_event_location'] );
+		add_post_meta( $post_id, 'City', wcorg_sanitize_plain_text( $data['q_event_location'] ) );
 		add_post_meta( $post_id, 'Mailing Address', $organizer_address );
 		add_post_meta( $post_id, 'WordPress.org Username', $data['q_wporg_username'] );
 		add_post_meta( $post_id, 'Slack', $data['q_slack_username'] );
 		add_post_meta( $post_id, 'Date Applied', time() );
-		add_post_meta( $post_id, 'Location', $data['q_event_location'] );
+		add_post_meta( $post_id, 'Location', wcorg_sanitize_plain_text( $data['q_event_location'] ) );
 
 		$status_log_id = add_post_meta(
 			$post_id,

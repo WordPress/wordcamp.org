@@ -666,4 +666,49 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 
 		$this->assertSame( array(), $this->attempted_site_urls( $event ) );
 	}
+
+	/**
+	 * A save that rejected the lead organizer's username creates no site, since they would own it, and says so.
+	 *
+	 * @covers WordCamp_New_Site::maybe_create_new_sites
+	 */
+	public function test_maybe_create_new_sites_waits_for_a_recognized_lead_organizer() {
+		global $wp_actions;
+
+		$admin         = $GLOBALS['wordcamp_admin'];
+		$network_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$event         = $this->create_event( array(
+			'URL'                        => 'https://typocamp.wordcamp.test/2027/',
+			'Multi-Event Sponsor Region' => self::factory()->term->create( array( 'taxonomy' => \MES_Region::TAXONOMY_SLUG ) ),
+		) );
+
+		$GLOBALS['super_admins'] = array( get_userdata( $network_admin )->user_login ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unset below.
+		wp_set_current_user( $network_admin );
+
+		// Sites are only created on the first `wcpt_metabox_save_done` of a request.
+		$wp_actions['wcpt_metabox_save_done'] = 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The test case restores hook globals.
+
+		$_POST = array(
+			wcpt_key_to_str( 'create-site-in-network-wcpt_url', 'wcpt_' ) => 'on',
+			wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) => 'nosuchorganizer',
+		);
+
+		try {
+			$this->new_site->maybe_create_new_sites( $event );
+
+			$location = $admin->add_admin_notices_to_redirect_url( admin_url( 'post.php' ), $event );
+		} finally {
+			$admin->active_admin_notices = array();
+			unset( $GLOBALS['super_admins'] );
+		}
+
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+
+		$_REQUEST['wcpt_messages'] = $query['wcpt_messages'] ?? '';
+		$GLOBALS['post']           = get_post( $event ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- `post.php` sets this.
+		set_current_screen( 'post.php' );
+
+		$this->assertNull( domain_exists( 'typocamp.wordcamp.test', '/2027/', WORDCAMP_NETWORK_ID ) );
+		$this->assertStringContainsString( 'The site wasn’t created', get_echo( array( $admin, 'print_admin_notices' ) ) );
+	}
 }

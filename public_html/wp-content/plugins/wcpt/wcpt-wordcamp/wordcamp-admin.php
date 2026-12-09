@@ -1477,6 +1477,11 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 					'type'   => 'updated',
 					'notice' => __( 'This Campus Connect application has been moved to Needs Orientation and a note has been added to the log. The organizer notification email is sent by the Automated Reminder assigned to the "Campus Connect application needs orientation" trigger — if no reminder is assigned, no email goes out.', 'wordcamporg' ),
 				),
+
+				6 => array(
+					'type'   => 'error',
+					'notice' => __( 'The site wasn’t created because the lead organizer’s WordPress.org username wasn’t recognized.', 'wordcamporg' ),
+				),
 			);
 
 		}

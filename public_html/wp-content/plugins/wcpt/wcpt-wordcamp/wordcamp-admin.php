@@ -194,8 +194,8 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 				return;
 			}
 
-			//phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in `metabox_save` in class-event-admin.php.
-			$username = $_POST[ wcpt_key_to_str( 'Mentor WordPress.org User Name', 'wcpt_' ) ] ?? '';
+			// The saved value rather than the submitted one, which isn't saved when the name is unknown.
+			$username = get_post_meta( $post_id, 'Mentor WordPress.org User Name', true );
 
 			$this->add_mentor( get_post( $post_id ), $username );
 

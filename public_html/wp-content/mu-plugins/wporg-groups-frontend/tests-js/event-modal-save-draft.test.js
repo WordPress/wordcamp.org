@@ -62,6 +62,8 @@ jest.mock( '../src/components/event-form/event-form', () => {
 	};
 } );
 
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
 const apiFetch = require( '@wordpress/api-fetch' );
 
 function openModal( mode, eventId = 0 ) {
@@ -75,9 +77,13 @@ function openModal( mode, eventId = 0 ) {
 	trigger.remove();
 }
 
-global.IS_REACT_ACT_ENVIRONMENT = true;
+function posts() {
+	return apiFetch.mock.calls.map( ( [ args ] ) => args ).filter( ( args ) => 'POST' === args.method ).map( ( args ) => args.path );
+}
 
 describe( 'Event modal Save draft', () => {
+	let resolveDraft;
+
 	beforeAll( () => {
 		const root = document.createElement( 'div' );
 		root.id = 'wporg-groups-event-modal-root';
@@ -89,25 +95,83 @@ describe( 'Event modal Save draft', () => {
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockImplementation( ( { path } ) => Promise.resolve( path.endsWith( '/draft' ) ? { id: 42 } : [] ) );
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/draft' ) ) {
+				return new Promise( ( resolve ) => {
+					resolveDraft = () => resolve( { id: 42 } );
+				} );
+			}
+			return Promise.resolve( path.includes( '/draft/' ) ? { id: 42 } : [] );
+		} );
 		Object.keys( mockFormProps ).forEach( ( key ) => delete mockFormProps[ key ] );
+	} );
+
+	// Closing the modal unmounts it, so the next test starts without a draft.
+	afterEach( async () => {
+		jest.useRealTimers();
+		window.confirm = () => true;
+		await act( async () => {
+			mockFormProps.onCancel();
+		} );
 	} );
 
 	it( 'saves a new event as a draft, then updates that draft', async () => {
 		openModal( 'create' );
 
-		await act( async () => {
+		act( () => {
 			mockFormProps.onSaveDraft();
 		} );
+		expect( mockFormProps.isSavingDraft ).toBe( true );
+		await act( async () => {
+			resolveDraft();
+		} );
+		expect( mockFormProps.isSavingDraft ).toBe( false );
 		await act( async () => {
 			mockFormProps.onSaveDraft();
 		} );
 
-		const saves = apiFetch.mock.calls.map( ( [ args ] ) => args ).filter( ( args ) => 'POST' === args.method );
-		expect( saves ).toEqual( [
-			{ path: '/wporg-groups/v1/draft', method: 'POST', data: { title: 'Meetup' } },
-			{ path: '/wporg-groups/v1/draft/42', method: 'POST', data: { title: 'Meetup' } },
-		] );
+		expect( posts() ).toEqual( [ '/wporg-groups/v1/draft', '/wporg-groups/v1/draft/42' ] );
+	} );
+
+	it( 'publishes the draft being saved rather than a second event', async () => {
+		delete window.location;
+		window.location = { href: '', reload: () => {} };
+		openModal( 'create' );
+
+		act( () => {
+			mockFormProps.onSaveDraft();
+		} );
+		let published;
+		act( () => {
+			published = mockFormProps.onSubmitPayload( { title: 'Meetup' } );
+		} );
+		await act( async () => {
+			resolveDraft();
+			await published;
+		} );
+
+		expect( posts() ).toEqual( [ '/wporg-groups/v1/draft', '/wporg-groups/v1/draft/42/publish' ] );
+	} );
+
+	it( 'keeps edits made during a save for the next autosave', async () => {
+		jest.useFakeTimers();
+		openModal( 'create' );
+
+		act( () => {
+			mockFormProps.onDirty();
+			mockFormProps.onSaveDraft();
+		} );
+		act( () => {
+			mockFormProps.onDirty();
+		} );
+		await act( async () => {
+			resolveDraft();
+		} );
+		await act( async () => {
+			jest.advanceTimersByTime( 5000 );
+		} );
+
+		expect( posts() ).toEqual( [ '/wporg-groups/v1/draft', '/wporg-groups/v1/draft/42' ] );
 	} );
 
 	it( 'offers no Save draft when editing an existing event', () => {

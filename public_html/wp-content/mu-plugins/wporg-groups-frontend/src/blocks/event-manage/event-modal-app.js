@@ -46,7 +46,13 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 		// Drafts: list of available drafts (create mode only) and the id
 		// of the draft we're currently autosaving to (0 = none yet).
 		const [ drafts, setDrafts ] = useState( [] );
-		const [ draftId, setDraftId ] = useState( 0 );
+		const [ draftId, setDraftIdState ] = useState( 0 );
+		// Read by in-flight requests, which would otherwise see the draft id of the render that started them.
+		const draftIdRef = useRef( 0 );
+		const setDraftId = ( id ) => {
+			draftIdRef.current = id;
+			setDraftIdState( id );
+		};
 
 		// Templates: the group's published events a new one can start from
 		// (create mode only), and the one the form was last filled from.
@@ -68,7 +74,11 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 		const [ changeCount, setChangeCount ] = useState( 0 );
 		const restartAutosave = () => setChangeCount( ( c ) => c + 1 );
 
+		// Counts edits, so a draft save only marks the form clean when nothing changed while it ran.
+		const editCountRef = useRef( 0 );
+
 		const markDirty = () => {
+			editCountRef.current += 1;
 			if ( ! dirtyRef.current ) {
 				setDirty( true );
 			}
@@ -87,34 +97,43 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				.catch( () => {} );
 		}, [ isFresh ] );
 
-		// Set while a draft save is in flight, so autosave and the Save draft button can't both create one.
-		const draftSavingRef = useRef( false );
+		// The draft save in flight, if any, which publishing waits for.
+		const draftRequestRef = useRef( null );
+		const [ savingDraft, setSavingDraft ] = useState( false );
 
 		const saveDraft = () => {
 			const form = formRef.current;
-			if ( draftSavingRef.current || ! form || form.isSaving() || form.isLoading() ) {
+			if ( draftRequestRef.current || ! form || form.isSaving() || form.isLoading() ) {
 				return;
 			}
-			draftSavingRef.current = true;
+			const requestDraftId = draftIdRef.current;
+			const requestEditCount = editCountRef.current;
+			setSavingDraft( true );
 			setAutosaveStatus( 'saving' );
-			const payload = form.getPayload();
-			const path = draftId
-				? `/${ NS }/draft/${ draftId }`
+			const path = requestDraftId
+				? `/${ NS }/draft/${ requestDraftId }`
 				: `/${ NS }/draft`;
-			apiFetch( { path, method: 'POST', data: payload } )
+			draftRequestRef.current = apiFetch( { path, method: 'POST', data: form.getPayload() } )
 				.then( ( res ) => {
-					if ( res && res.id && ! draftId ) {
+					// Another draft, a template or a fresh start may have been picked while this ran.
+					if ( draftIdRef.current !== requestDraftId ) {
+						return;
+					}
+					if ( res && res.id && ! requestDraftId ) {
 						setDraftId( res.id );
 					}
 					setAutosaveStatus( 'saved' );
 					setAutosaveTime( new Date() );
-					setDirty( false );
+					if ( editCountRef.current === requestEditCount ) {
+						setDirty( false );
+					}
 				} )
 				.catch( () => {
 					setAutosaveStatus( 'error' );
 				} )
 				.finally( () => {
-					draftSavingRef.current = false;
+					draftRequestRef.current = null;
+					setSavingDraft( false );
 				} );
 		};
 
@@ -166,13 +185,13 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 			formRef.current.loadTemplate( parseInt( id, 10 ) );
 		};
 
-		const submitPayload = ( payload ) => {
+		const submitPayload = ( payload ) => Promise.resolve( draftRequestRef.current ).then( () => {
 			let path;
 			if ( isEdit ) {
 				path = `/${ NS }/event/${ eventId }`;
-			} else if ( draftId ) {
+			} else if ( draftIdRef.current ) {
 				// Promoting a draft to a published event.
-				path = `/${ NS }/draft/${ draftId }/publish`;
+				path = `/${ NS }/draft/${ draftIdRef.current }/publish`;
 			} else {
 				path = `/${ NS }/event`;
 			}
@@ -188,7 +207,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 						window.location.reload();
 					}
 				} );
-		};
+		} );
 
 		// `handleClose` prompts before closing only when the user has
 		// actually interacted with the form. We *don't* poke at form values
@@ -278,6 +297,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				onSubmitPayload: submitPayload,
 				onCancel: handleClose,
 				onSaveDraft: isEdit ? undefined : saveDraft,
+				isSavingDraft: savingDraft,
 				onOpenVenueEditor: ( id ) => {
 					setVenueEditorId( id );
 					setVenueEditorOpen( true );

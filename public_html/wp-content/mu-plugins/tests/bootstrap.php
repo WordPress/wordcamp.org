@@ -42,6 +42,7 @@ function manually_load_plugins() {
 	require_once dirname( __DIR__ ) . '/pingbacks.php';
 	require_once dirname( __DIR__ ) . '/script-translations.php';
 	require_once dirname( __DIR__ ) . '/security.php';
+	require_once dirname( __DIR__ ) . '/list-screens.php';
 }
 
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugins' );

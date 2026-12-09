@@ -229,6 +229,7 @@ class Meetup_Application extends Event_Application {
 
 		// Populate the meta fields.
 		add_post_meta( $post_id, '_application_data', $data );
+		add_post_meta( $post_id, '_application_submitter_ip_address', $_SERVER['REMOTE_ADDR'] ); // Read by `is_rate_limited()`.
 
 		$organizer_address = <<<ADDRESS
 {$data['q_address_line_1']}

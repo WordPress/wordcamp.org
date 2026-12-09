@@ -7,13 +7,22 @@
 	white-space: nowrap;
 }
 
-// A company's name in the narrow list: its status goes beside it where the row has the room, and under it where not.
+// A record's name in the narrow list: its status goes beside it where the row has the room, and under it where not.
 .sponsor-vetting__name {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--wpds-dimension-gap-xs) var(--wpds-dimension-gap-sm);
 	justify-content: space-between;
+}
+
+// A row of the narrow list with nothing to show under its name is only as tall as the name.
+.dataviews-view-list div[role="row"] .dataviews-view-list__field-wrapper:not(:has(.dataviews-view-list__field-value:not(:empty))) {
+	min-height: 0;
+
+	.dataviews-view-list__fields {
+		display: none;
+	}
 }
 
 // The bar above a list: the tabs reach down to its rule, the controls sit in its middle.

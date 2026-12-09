@@ -160,6 +160,11 @@ class Meetup_Application extends Event_Application {
 			}
 		}
 
+		// The form posts slashed data, which `create_post()` unslashes.
+		if ( ! is_string( $safe_data['q_email'] ) || ! is_email( wp_unslash( $safe_data['q_email'] ) ) ) {
+			return new WP_Error( 'invalid_email', "Please click on your browser's Back button, and enter a valid email address." );
+		}
+
 		$sanitized_usernames = Event_Admin::standardize_usernames( array( $safe_data['q_wporg_username'] ), 'error' );
 
 		if ( is_wp_error( $sanitized_usernames ) ) {
@@ -229,6 +234,7 @@ class Meetup_Application extends Event_Application {
 
 		// Populate the meta fields.
 		add_post_meta( $post_id, '_application_data', $data );
+		add_post_meta( $post_id, '_application_submitter_ip_address', $_SERVER['REMOTE_ADDR'] ); // Read by `is_rate_limited()`.
 
 		$organizer_address = <<<ADDRESS
 {$data['q_address_line_1']}
@@ -283,7 +289,7 @@ ADDRESS;
 	 */
 	public function get_organizer_email() {
 		if ( isset( $this->post->ID ) ) {
-			return get_post_meta( $this->post->ID, 'Email' );
+			return get_post_meta( $this->post->ID, 'Email', true );
 		}
 
 		return null;

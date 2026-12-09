@@ -1,6 +1,8 @@
 <?php
 
 namespace WordCamp\WCPT\Tests;
+use WordPress_Community\Applications\Events_Application;
+use WordPress_Community\Applications\Meetup_Application;
 use WordPress_Community\Applications\WordCamp_Application;
 use WP_UnitTestCase;
 
@@ -190,5 +192,120 @@ class Test_Event_Application_Rate_Limit extends WP_UnitTestCase {
 
 		$this->assertFalse( $limited_without_statuses, 'Should not count where the statuses are unregistered.' );
 		$this->assertTrue( $this->application->is_rate_limited(), 'Restoring the statuses restores counting.' );
+	}
+
+	/**
+	 * Each application form, with the name of its email field.
+	 *
+	 * @return array[]
+	 */
+	public function data_application_forms() {
+		return array(
+			'WordCamp' => array( WordCamp_Application::class, 'q_1079059_email' ),
+			'Events'   => array( Events_Application::class, 'q_email' ),
+			'Meetup'   => array( Meetup_Application::class, 'q_email' ),
+		);
+	}
+
+	/**
+	 * Every form records the submitter, so the cap applies to each of them.
+	 *
+	 * @dataProvider data_application_forms
+	 *
+	 * @covers WordPress_Community\Applications\Event_Application::submit_application
+	 *
+	 * @param string $class_name  The form's class.
+	 * @param string $email_field Name of its email field.
+	 */
+	public function test_each_form_stops_at_the_threshold( $class_name, $email_field ) {
+		add_filter( 'wcpt_slack_notifications_enabled', '__return_false' );
+		add_filter( 'pre_wp_mail', '__return_true' );
+
+		// The Events and Meetup forms fall back to this account as an author.
+		self::factory()->user->create( array( 'user_email' => 'support@wordcamp.org' ) );
+
+		$applicant = self::factory()->user->create_and_get( array( 'user_login' => 'applicant' ) );
+		wp_set_current_user( $applicant->ID );
+
+		/** @var \WordPress_Community\Applications\Event_Application $application */
+		$application = new $class_name();
+		$data        = array();
+
+		foreach ( $application->get_default_application_values() as $key => $default ) {
+			$data[ $key ] = is_array( $default ) ? array() : 'Answer';
+		}
+
+		foreach ( array( 'q_4236565_wporg_username', 'q_wporg_username' ) as $field ) {
+			$data[ $field ] = $applicant->user_login;
+		}
+
+		$data['q_1079060_country'] = '';
+		$data[ $email_field ]      = 'ana@example.org';
+		$notices              = array();
+
+		for ( $i = 0; $i <= self::LIMIT; $i++ ) {
+			ob_start();
+			$application->submit_application( $data );
+			$notices[] = ob_get_clean();
+		}
+
+		$created = get_posts( array(
+			'post_type'      => $application->get_event_type(),
+			'post_status'    => get_post_stati(),
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+		) );
+
+		$this->assertCount( self::LIMIT, $created );
+		$this->assertStringContainsString( 'notice-success', $notices[ self::LIMIT - 1 ] );
+		$this->assertStringContainsString( 'notice-error', $notices[ self::LIMIT ] );
+
+		foreach ( $created as $id ) {
+			$this->assertSame( self::IP, get_post_meta( $id, '_application_submitter_ip_address', true ) );
+		}
+	}
+
+	/**
+	 * The address is stored with the post, before the rest of its fields.
+	 *
+	 * @covers WordPress_Community\Applications\WordCamp_Application::create_post
+	 */
+	public function test_address_is_stored_before_the_other_fields() {
+		add_filter( 'wcpt_slack_notifications_enabled', '__return_false' );
+		add_filter( 'pre_wp_mail', '__return_true' );
+
+		$applicant = self::factory()->user->create_and_get( array( 'user_login' => 'applicant' ) );
+		wp_set_current_user( $applicant->ID );
+
+		$application = new \WordPress_Community\Applications\WordCamp_Application();
+		$data        = array();
+
+		foreach ( $application->get_default_application_values() as $key => $default ) {
+			$data[ $key ] = is_array( $default ) ? array() : 'Answer';
+		}
+
+		$data['q_4236565_wporg_username'] = $applicant->user_login;
+		$data['q_1079059_email']          = 'ana@example.org';
+		$data['q_1079060_country']        = array( 'PT' );
+
+		ob_start();
+		try {
+			$application->submit_application( $data );
+		} catch ( \TypeError $error ) {
+			// The country lookup doesn't expect a list.
+			unset( $error );
+		} finally {
+			ob_end_clean();
+		}
+
+		$created = get_posts( array(
+			'post_type'      => WCPT_POST_TYPE_ID,
+			'post_status'    => get_post_stati(),
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+		) );
+
+		$this->assertCount( 1, $created );
+		$this->assertSame( self::IP, get_post_meta( $created[0], '_application_submitter_ip_address', true ) );
 	}
 }

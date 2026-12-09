@@ -95,6 +95,11 @@ class Events_Application extends WordCamp_Application {
 			}
 		}
 
+		// The form posts slashed data, which `create_post()` unslashes.
+		if ( ! is_string( $safe_data['q_email'] ) || ! is_email( wp_unslash( $safe_data['q_email'] ) ) ) {
+			return new \WP_Error( 'invalid_email', "Please click on your browser's Back button, and enter a valid email address." );
+		}
+
 		return $safe_data;
 	}
 
@@ -170,6 +175,7 @@ class Events_Application extends WordCamp_Application {
 
 		// Populate the meta fields.
 		add_post_meta( $post_id, '_application_data', $data );
+		add_post_meta( $post_id, '_application_submitter_ip_address', $_SERVER['REMOTE_ADDR'] ); // Read by `is_rate_limited()`.
 
 		$organizer_address = <<<ADDRESS
 {$data['q_add1']}
@@ -180,12 +186,12 @@ ADDRESS;
 
 		add_post_meta( $post_id, 'Organizer Name', $data['q_first_name'] . ' ' . $data['q_last_name'] );
 		add_post_meta( $post_id, 'Email Address', $data['q_email'] );
-		add_post_meta( $post_id, 'City', $data['q_event_location'] );
+		add_post_meta( $post_id, 'City', wcorg_sanitize_plain_text( $data['q_event_location'] ) );
 		add_post_meta( $post_id, 'Mailing Address', $organizer_address );
 		add_post_meta( $post_id, 'WordPress.org Username', $data['q_wporg_username'] );
 		add_post_meta( $post_id, 'Slack', $data['q_slack_username'] );
 		add_post_meta( $post_id, 'Date Applied', time() );
-		add_post_meta( $post_id, 'Location', $data['q_event_location'] );
+		add_post_meta( $post_id, 'Location', wcorg_sanitize_plain_text( $data['q_event_location'] ) );
 
 		$status_log_id = add_post_meta(
 			$post_id,

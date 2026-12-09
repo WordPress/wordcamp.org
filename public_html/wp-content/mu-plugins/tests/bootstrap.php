@@ -41,6 +41,7 @@ function manually_load_plugins() {
 	require_once dirname( __DIR__ ) . '/sponsor-agreements.php';
 	require_once dirname( __DIR__ ) . '/pingbacks.php';
 	require_once dirname( __DIR__ ) . '/script-translations.php';
+	require_once dirname( __DIR__ ) . '/security.php';
 	require_once dirname( __DIR__ ) . '/list-screens.php';
 }
 

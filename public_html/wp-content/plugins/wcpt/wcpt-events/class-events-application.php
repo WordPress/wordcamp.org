@@ -95,6 +95,11 @@ class Events_Application extends WordCamp_Application {
 			}
 		}
 
+		// The form posts slashed data, which `create_post()` unslashes.
+		if ( ! is_string( $safe_data['q_email'] ) || ! is_email( wp_unslash( $safe_data['q_email'] ) ) ) {
+			return new \WP_Error( 'invalid_email', "Please click on your browser's Back button, and enter a valid email address." );
+		}
+
 		return $safe_data;
 	}
 

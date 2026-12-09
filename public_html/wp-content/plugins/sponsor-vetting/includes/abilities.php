@@ -213,7 +213,7 @@ function get_vetting_prompt( ?array $input = null ): array {
 	$steps = sprintf(
 		'A company is vetted once. Each event that takes its sponsorship has a sponsorship under it, which can be approved once the company is Compliant and was vetted within the last %d months. Read the wordcamp://sponsor-vetting/vetting-process and wordcamp://sponsor-vetting/gpl-checklist resources first: they say what a review checks. They describe the work in Airtable; here each step is a tool.
 
-1. New sponsorships wait for a company: sponsor-vetting-list-sponsorships with company 0. Link each to the company suggested, or another one, with sponsor-vetting-link-sponsorship, or create one with sponsor-vetting-create-company. Look a website up with sponsor-vetting-list-companies and its domain before creating a company.
+1. Start with the invoices: sponsor-vetting-list-invoices lists the submitted sponsor invoices, oldest first, each with its vetting. One marked “Not requested” hasn’t been sent for vetting yet, and one marked “Pending (no company linked yet)” is waiting for a company. New sponsorships wait for a company: sponsor-vetting-list-sponsorships with company 0. Link each to the company suggested, or another one, with sponsor-vetting-link-sponsorship, or create one with sponsor-vetting-create-company. Look a website up with sponsor-vetting-list-companies and its domain before creating a company.
 2. Work through the queue from sponsor-vetting-list-companies. It lists 20 companies a page, oldest first, so go through every page (total_pages), then start with the soonest next_event.
 3. Open the company with sponsor-vetting-get-company. If it’s Needs Vetting, set it to In Progress with sponsor-vetting-set-company-status while you vet it, so no one else does. If it’s already In Progress, someone may be vetting it: check its log, and skip it unless the person you’re working with asked you to take it on. Leave a company in Compliance Requested where it is: moving it forgets the sponsor’s reply and rules out approving in good faith.
 4. Review its websites for trademark and GPL compliance, as the handbook describes, and write what you find with sponsor-vetting-update-company: the GPL and trademark findings, in Markdown, and the contact if it’s missing. With no issues, write “All good” in both. The findings are what a compliance request emails to the sponsor, so write them to the sponsor.
@@ -453,6 +453,39 @@ function get_abilities(): array {
 				),
 			),
 			'execute_callback' => __NAMESPACE__ . '\list_sponsorships',
+			'meta'             => $reads,
+		),
+		'sponsor-vetting/list-invoices'           => array(
+			'label'            => 'List sponsor invoices',
+			'description'      => 'Lists sponsor invoices from the network index the invoices dashboard reads, oldest modified first: by default the submitted ones awaiting approval. Each comes with its event, sponsor and website, its amount and currency, its status, its sponsorship and company, and its vetting: “Not requested” and “Pending (no company linked yet)” are where intake starts.',
+			'input_schema'     => array(
+				'type'       => 'object',
+				'default'    => array(),
+				'properties' => array(
+					'status'   => array(
+						'type'        => 'array',
+						'items'       => array(
+							'type' => 'string',
+							'enum' => INVOICE_STATUSES,
+						),
+						'description' => 'The invoice statuses to list.',
+					),
+					'page'     => $page,
+					'per_page' => $per_page,
+				),
+			),
+			'output_schema'    => array(
+				'type'       => 'object',
+				'properties' => array(
+					'invoices'   => array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'object' ),
+					),
+					'total'       => array( 'type' => 'integer' ),
+					'total_pages' => array( 'type' => 'integer' ),
+				),
+			),
+			'execute_callback' => __NAMESPACE__ . '\list_invoices',
 			'meta'             => $reads,
 		),
 		'sponsor-vetting/get-sponsorship'         => array(
@@ -949,6 +982,73 @@ function list_sponsorships( ?array $input = null ): array|\WP_Error {
 		),
 		'total'        => (int) $response->get_headers()['X-WP-Total'],
 		'total_pages'  => (int) $response->get_headers()['X-WP-TotalPages'],
+	);
+}
+
+/**
+ * Lists sponsor invoices, with each one's vetting.
+ *
+ * @param array|null $input The ability's input.
+ * @return array|\WP_Error
+ */
+function list_invoices( ?array $input = null ): array|\WP_Error {
+	$input    = (array) $input;
+	$statuses = array_map( 'strval', (array) ( $input['status'] ?? array() ) );
+	$page     = max( 1, (int) ( $input['page'] ?? 1 ) );
+	$per_page = min( 100, max( 1, (int) ( $input['per_page'] ?? 20 ) ) );
+
+	// Loaded with the REST fields, which an ability may run before.
+	require_once __DIR__ . '/records.php';
+
+	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+	register_types();
+
+	$listed = get_index_invoices( $statuses, $page, $per_page );
+
+	if ( is_wp_error( $listed ) ) {
+		restore_current_blog();
+
+		return $listed;
+	}
+
+	$rows     = $listed['rows'];
+	$events   = get_events( wp_list_pluck( $rows, 'blog_id' ) );
+	$by_row   = get_invoice_sponsorships( $rows );
+	$invoices = array();
+
+	foreach ( $rows as $row ) {
+		$blog_id     = (int) $row->blog_id;
+		$entry       = $by_row[ $blog_id . ':' . $row->invoice_id ];
+		$sponsorship = $entry['sponsorship'];
+		$sponsor     = $entry['sponsor_id'] ? get_camp_sponsor( $blog_id, $entry['sponsor_id'] ) : null;
+		$website     = $sponsor['website'] ?? '';
+
+		$invoices[] = array(
+			'blog_id'         => $blog_id,
+			'invoice_id'      => (int) $row->invoice_id,
+			'event'           => $events[ $blog_id ] ?? array(
+				'name' => decode_name( (string) $row->wordcamp_name ),
+				'date' => '',
+				'end'  => '',
+			),
+			'sponsor_name'    => decode_name( $sponsor['name'] ?? (string) $row->sponsor_name ),
+			'sponsor_website' => $website,
+			'sponsor_domain'  => normalize_domain( $website ),
+			'amount'          => (float) $row->amount,
+			'currency'        => (string) $row->currency,
+			'status'          => (string) $row->status,
+			'sponsorship_id'  => $sponsorship ? $sponsorship->ID : 0,
+			'company_id'      => $sponsorship ? (int) $sponsorship->post_parent : 0,
+			'vetting'         => $sponsorship ? get_invoice_vetting_label( $sponsorship ) : __( 'Not requested', 'wordcamporg' ),
+		);
+	}
+
+	restore_current_blog();
+
+	return array(
+		'invoices'    => $invoices,
+		'total'       => $listed['total'],
+		'total_pages' => (int) ceil( $listed['total'] / $per_page ),
 	);
 }
 

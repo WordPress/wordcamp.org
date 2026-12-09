@@ -214,12 +214,14 @@ function Events() {
 	}
 
 	return (
-		<DataViews< Sponsorship > { ...props }>
-			<ListContents
-				searchLabel={ __( 'Search events and sponsors', 'wordcamporg' ) }
-				layoutMenu={ ! isNarrow && <DataViews.LayoutSwitcher /> }
-			/>
-		</DataViews>
+		<StatusBesideName.Provider value={ isNarrow }>
+			<DataViews< Sponsorship > { ...props }>
+				<ListContents
+					searchLabel={ __( 'Search events and sponsors', 'wordcamporg' ) }
+					layoutMenu={ ! isNarrow && <DataViews.LayoutSwitcher /> }
+				/>
+			</DataViews>
+		</StatusBesideName.Provider>
 	);
 }
 

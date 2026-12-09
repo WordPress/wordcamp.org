@@ -924,7 +924,7 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 
 				$wc_location = wcpt_get_wordcamp_location();
 				if ( $wc_location ) {
-					$wc['location'] = $wc_location;
+					$wc['location'] = esc_html( $wc_location );
 				}
 
 				$wc_url = make_clickable( wcpt_get_wordcamp_url() );

@@ -45,78 +45,84 @@ type EditorProps = {
 };
 
 /**
- * The form that sends a company's compliance request for one of its pending sponsorships, which names the event
- * and copies it in.
+ * What a vetter does with their findings: approves the company, or sends them to its sponsor as a compliance
+ * request for one of its pending sponsorships, which names the event and copies it in.
  *
- * @param props          Props.
- * @param props.pending  The company's pending sponsorships, the one to offer first.
- * @param props.hasEdits Whether the company has changes that sending saves first.
- * @param props.isValid  Whether the changes can be saved.
- * @param props.isBusy   Whether the request is being sent.
- * @param props.onSend   Sends the request for a sponsorship.
- * @return The form.
+ * @param props            Props.
+ * @param props.pending    The company's pending sponsorships, the one to offer first.
+ * @param props.canApprove Whether the company can become Compliant.
+ * @param props.isDisabled Whether the company has changes that can't be saved, which both save first.
+ * @param props.running    The change that's running, if any.
+ * @param props.onApprove  Approves the company.
+ * @param props.onSend     Sends the request for a sponsorship.
+ * @return The buttons, with the event the request is for.
  */
-function ComplianceRequest( {
+function Verdict( {
 	pending,
-	hasEdits,
-	isValid,
-	isBusy,
+	canApprove,
+	isDisabled,
+	running,
+	onApprove,
 	onSend,
 }: {
 	pending: CompanySponsorship[];
-	hasEdits: boolean;
-	isValid: boolean;
-	isBusy: boolean;
+	canApprove: boolean;
+	isDisabled: boolean;
+	running: string | undefined;
+	onApprove: () => void;
 	onSend: ( sponsorshipId: number ) => void;
 } ) {
 	const [ picked, setPicked ] = useState< number >();
 	const sponsorship = pending.find( ( { id } ) => id === picked ) ?? pending[ 0 ];
 
-	if ( ! sponsorship ) {
-		return (
-			<Hint>
-				{ __(
-					'A compliance request needs a pending event, which it names and copies in.',
-					'wordcamporg'
-				) }
-			</Hint>
-		);
-	}
-
 	return (
 		<Stack direction="column" gap="sm">
-			<DataForm
-				data={ { sponsorship: sponsorship.id } }
-				fields={ [
-					{
-						id: 'sponsorship',
-						type: 'integer',
-						label: __( 'Event', 'wordcamporg' ),
-						elements: pending.map( ( { id, event } ) => ( { value: id, label: event.name } ) ),
-					},
-				] }
-				form={ { fields: [ 'sponsorship' ] } }
-				onChange={ ( edits ) => setPicked( Number( edits.sponsorship ) ) }
-			/>
-			<Stack direction="row">
-				<Button
-					variant="outline"
-					disabled={ hasEdits && ! isValid }
-					focusableWhenDisabled
-					loading={ isBusy }
-					onClick={ () => onSend( sponsorship.id ) }
-				>
-					{ hasEdits
-						? __( 'Save and send compliance request', 'wordcamporg' )
-						: __( 'Send compliance request', 'wordcamporg' ) }
-				</Button>
-			</Stack>
-			<Hint>
-				{ __(
-					'Emails the findings to the contact from the Community mailbox, copying the event, and moves the company to Compliance Requested.',
-					'wordcamporg'
+			{ sponsorship && (
+				<DataForm
+					data={ { sponsorship: sponsorship.id } }
+					fields={ [
+						{
+							id: 'sponsorship',
+							type: 'integer',
+							label: __( 'Event of the compliance request', 'wordcamporg' ),
+							elements: pending.map( ( { id, event } ) => ( { value: id, label: event.name } ) ),
+						},
+					] }
+					form={ { fields: [ 'sponsorship' ] } }
+					onChange={ ( edits ) => setPicked( Number( edits.sponsorship ) ) }
+				/>
+			) }
+			<Stack direction="row" gap="sm" wrap="wrap">
+				{ canApprove && (
+					<Button
+						disabled={ isDisabled }
+						focusableWhenDisabled
+						loading={ running === 'approve' }
+						onClick={ onApprove }
+					>
+						{ __( 'Approve', 'wordcamporg' ) }
+					</Button>
 				) }
-			</Hint>
+				{ sponsorship && (
+					<Button
+						variant="outline"
+						disabled={ isDisabled }
+						focusableWhenDisabled
+						loading={ running === 'send' }
+						onClick={ () => onSend( sponsorship.id ) }
+					>
+						{ __( 'Send compliance request', 'wordcamporg' ) }
+					</Button>
+				) }
+			</Stack>
+			{ ! sponsorship && (
+				<Hint>
+					{ __(
+						'A compliance request needs a pending event, which it names and copies in.',
+						'wordcamporg'
+					) }
+				</Hint>
+			) }
 		</Stack>
 	);
 }
@@ -175,68 +181,70 @@ function Editor( { company, edited, hasEdits, edit, save, sponsorships, sponsors
 	 * A status change is from the status the vetter was shown, so the server refuses it from another: a company
 	 * loaded before someone else's change would otherwise undo it.
 	 */
-	const saveChanges = async () => {
-		if ( edited.status !== company.status ) {
-			edit( { original_status: company.status } );
+	const saveChanges = async ( status = edited.status ) => {
+		if ( status !== company.status ) {
+			edit( { status, original_status: company.status } );
 		}
 
 		try {
 			await save();
 		} catch ( error ) {
-			edit( { original_status: undefined } );
+			edit( { status: edited.status, original_status: undefined } );
 
 			throw error;
 		}
 	};
 
-	const onSave = () =>
-		run( 'save', async () => {
-			// Becoming Compliant approves the pending events and emails them, which the save itself doesn't say.
-			const waiting =
-				edited.status === 'sv-compliant' && company.status !== 'sv-compliant'
-					? pending.map( ( sponsorship ) => sponsorship.id )
-					: [];
+	const saveAs = async ( status: string ) => {
+		// Becoming Compliant approves the pending events and emails them, which the save itself doesn't say.
+		const waiting =
+			status === 'sv-compliant' && company.status !== 'sv-compliant'
+				? pending.map( ( sponsorship ) => sponsorship.id )
+				: [];
 
-			await saveChanges();
+		await saveChanges( status );
 
-			const { approved, unsent } = waiting.length
-				? await countApprovals( waiting )
-				: { approved: 0, unsent: 0 };
+		const { approved, unsent } = waiting.length ? await countApprovals( waiting ) : { approved: 0, unsent: 0 };
 
-			if ( ! approved ) {
-				return __( 'Company saved.', 'wordcamporg' );
-			}
+		if ( ! approved ) {
+			return __( 'Company saved.', 'wordcamporg' );
+		}
 
-			const message = sprintf(
-				/* translators: %d: Number of events. */
-				_n(
-					'Company saved. %d pending event was approved automatically.',
-					'Company saved. %d pending events were approved automatically.',
-					approved,
-					'wordcamporg'
-				),
-				approved
+		const message = sprintf(
+			/* translators: %d: Number of events. */
+			_n(
+				'Company saved. %d pending event was approved automatically.',
+				'Company saved. %d pending events were approved automatically.',
+				approved,
+				'wordcamporg'
+			),
+			approved
+		);
+
+		if ( unsent ) {
+			throw new Error(
+				message +
+					' ' +
+					sprintf(
+						/* translators: %d: Number of emails. */
+						_n(
+							'%d approval email wasn’t sent (see history). Send it again from its event.',
+							'%d approval emails weren’t sent (see history). Send them again from their events.',
+							unsent,
+							'wordcamporg'
+						),
+						unsent
+					)
 			);
+		}
 
-			if ( unsent ) {
-				throw new Error(
-					message +
-						' ' +
-						sprintf(
-							/* translators: %d: Number of emails. */
-							_n(
-								'%d approval email wasn’t sent (see history). Send it again from its event.',
-								'%d approval emails weren’t sent (see history). Send them again from their events.',
-								unsent,
-								'wordcamporg'
-							),
-							unsent
-						)
-				);
-			}
+		return message;
+	};
 
-			return message;
-		} );
+	const onSave = () => run( 'save', () => saveAs( edited.status ) );
+
+	// Approving is the save that makes the company Compliant, without the trip to its status.
+	const onApprove = () => run( 'approve', () => saveAs( 'sv-compliant' ) );
 
 	const onSend = ( sponsorship: number ) =>
 		run( 'send', async () => {
@@ -348,11 +356,12 @@ function Editor( { company, edited, hasEdits, edit, save, sponsorships, sponsors
 										( { type } ) => type === 'compliance'
 									) }
 								/>
-								<ComplianceRequest
+								<Verdict
 									pending={ pending }
-									hasEdits={ hasEdits }
-									isValid={ isValid }
-									isBusy={ running === 'send' }
+									canApprove={ company.allowed_statuses.includes( 'sv-compliant' ) }
+									isDisabled={ hasEdits && ! isValid }
+									running={ running }
+									onApprove={ onApprove }
 									onSend={ onSend }
 								/>
 							</Section>

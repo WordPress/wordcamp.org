@@ -272,7 +272,7 @@ function Editor( { company, edited, hasEdits, edit, save, sponsorships, sponsors
 						{ hasEdits && <Hint>{ __( 'Unsaved changes', 'wordcamporg' ) }</Hint> }
 						<Button
 							size="compact"
-							disabled={ ! hasEdits || ! isValid }
+							disabled={ ! hasEdits || ! isValid || !! running }
 							focusableWhenDisabled
 							loading={ running === 'save' }
 							onClick={ onSave }

@@ -155,6 +155,8 @@ class Database_TestCase extends WP_UnitTestCase {
 			wp_delete_site( self::$slash_year_2016_site_id );
 			wp_delete_site( self::$slash_year_2018_dev_site_id );
 			wp_delete_site( self::$slash_year_2020_site_id );
+			wp_delete_site( self::$yearless_site_id );
+			wp_delete_site( self::$slash_year_with_yearless_site_id );
 			wp_delete_site( self::$events_rome_training_site_id );
 		}
 

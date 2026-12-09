@@ -869,7 +869,7 @@ class Test_Groups_REST extends Groups_TestCase {
 		$update = $this->event_request( $this->base_event_params() + array( 'id' => $event_id ) );
 		$this->assertNotWPError( update_event( $update ) );
 
-		$this->assertSame( '', get_post_meta( $event_id, 'gatherpress_is_all_day', true ) );
+		$this->assertFalse( metadata_exists( 'post', $event_id, 'gatherpress_is_all_day' ) );
 		$this->assertStringEndsWith(
 			'18:00:00',
 			( new \GatherPress\Core\Event\Event( $event_id ) )->get_datetime()['datetime_start']

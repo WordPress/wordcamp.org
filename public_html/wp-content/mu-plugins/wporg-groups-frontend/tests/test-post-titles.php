@@ -219,7 +219,11 @@ class Test_Groups_Post_Titles extends Groups_TestCase {
 
 		$post_id = $this->create_via_core_rest( 'post', 'Hall < 100 > seats' );
 
-		// Core's own behaviour, unchanged: kses drops the whole span.
-		$this->assertSame( 'Hall  seats', (string) get_post_field( 'post_title', $post_id, 'raw' ) );
+		// Core's own behaviour, unchanged. The legacy kses parser drops the whole
+		// span, the HTML API one that WordPress 7.2 switched to escapes it.
+		$this->assertSame(
+			wp_kses( 'Hall < 100 > seats', 'title_save_pre' ),
+			(string) get_post_field( 'post_title', $post_id, 'raw' )
+		);
 	}
 }

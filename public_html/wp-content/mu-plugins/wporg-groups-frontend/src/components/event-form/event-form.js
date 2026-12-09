@@ -86,6 +86,7 @@ const EMPTY_FORM = {
  * @param {string}   props.className         Class of the `<form>` element.
  * @param {Function} props.onSubmitPayload   Receives the payload, returns a promise; a rejection's message is shown as the save error.
  * @param {Function} props.onCancel
+ * @param {Function} props.onSaveDraft       Optional; shows a Save draft button that calls it.
  * @param {Function} props.onOpenVenueEditor Receives the venue id (0 = new venue).
  * @param {Function} props.onChange          Optional; called when a field value changes.
  * @param {Function} props.onDirty           Optional; called on any edit, including the description.
@@ -104,6 +105,7 @@ function EventForm(
 		className,
 		onSubmitPayload,
 		onCancel,
+		onSaveDraft,
 		onOpenVenueEditor,
 		onChange,
 		onDirty,
@@ -513,6 +515,11 @@ function EventForm(
 				<Button variant="tertiary" onClick={ onCancel } disabled={ saving }>
 					{ _x( 'Cancel', 'abort current action', 'wordcamporg' ) }
 				</Button>
+				{ onSaveDraft && (
+					<Button variant="secondary" onClick={ onSaveDraft } disabled={ saving }>
+						{ __( 'Save draft', 'wordcamporg' ) }
+					</Button>
+				) }
 				<Button variant="primary" type="submit" isBusy={ saving } disabled={ saving }>
 					{ isEdit
 						? __( 'Save changes', 'wordcamporg' )

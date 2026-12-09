@@ -87,39 +87,52 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				.catch( () => {} );
 		}, [ isFresh ] );
 
-		// Autosave: every AUTOSAVE_INTERVAL_MS, if the form is dirty and we
-		// aren't already saving, push a draft. Only runs in create mode —
-		// for edit mode, autosaving over a published event would be too
-		// surprising. The user's safety net there is the close-confirm
-		// prompt instead.
+		// Set while a draft save is in flight, so autosave and the Save draft button can't both create one.
+		const draftSavingRef = useRef( false );
+
+		const saveDraft = () => {
+			const form = formRef.current;
+			if ( draftSavingRef.current || ! form || form.isSaving() || form.isLoading() ) {
+				return;
+			}
+			draftSavingRef.current = true;
+			setAutosaveStatus( 'saving' );
+			const payload = form.getPayload();
+			const path = draftId
+				? `/${ NS }/draft/${ draftId }`
+				: `/${ NS }/draft`;
+			apiFetch( { path, method: 'POST', data: payload } )
+				.then( ( res ) => {
+					if ( res && res.id && ! draftId ) {
+						setDraftId( res.id );
+					}
+					setAutosaveStatus( 'saved' );
+					setAutosaveTime( new Date() );
+					setDirty( false );
+				} )
+				.catch( () => {
+					setAutosaveStatus( 'error' );
+				} )
+				.finally( () => {
+					draftSavingRef.current = false;
+				} );
+		};
+
+		// Autosave: every AUTOSAVE_INTERVAL_MS, if the form is dirty, push a
+		// draft. Only runs in create mode — for edit mode, autosaving over a
+		// published event would be too surprising. The user's safety net
+		// there is the close-confirm prompt instead.
 		useEffect( () => {
 			if ( isEdit ) {
 				return undefined;
 			}
 			const interval = setInterval( () => {
-				const form = formRef.current;
-				if ( ! dirtyRef.current || ! form || form.isSaving() || form.isLoading() ) {
-					return;
+				if ( dirtyRef.current ) {
+					saveDraft();
 				}
-				setAutosaveStatus( 'saving' );
-				const payload = form.getPayload();
-				const path = draftId
-					? `/${ NS }/draft/${ draftId }`
-					: `/${ NS }/draft`;
-				apiFetch( { path, method: 'POST', data: payload } )
-					.then( ( res ) => {
-						if ( res && res.id && ! draftId ) {
-							setDraftId( res.id );
-						}
-						setAutosaveStatus( 'saved' );
-						setAutosaveTime( new Date() );
-						setDirty( false );
-					} )
-					.catch( () => {
-						setAutosaveStatus( 'error' );
-					} );
 			}, AUTOSAVE_INTERVAL_MS );
 			return () => clearInterval( interval );
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 		}, [ isEdit, draftId, changeCount ] );
 
 		const handleSelectDraft = ( id ) => {
@@ -264,6 +277,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				className: 'wporg-groups-event-modal__form',
 				onSubmitPayload: submitPayload,
 				onCancel: handleClose,
+				onSaveDraft: isEdit ? undefined : saveDraft,
 				onOpenVenueEditor: ( id ) => {
 					setVenueEditorId( id );
 					setVenueEditorOpen( true );

@@ -527,8 +527,13 @@ function handle_clear_error_rate_limiting_files() {
  *
  * This always runs on `shutdown` and `switch_blog`, but can also be hooked to other actions where high usage
  * is suspected, in order to get debugging info before it's lost to a fatal error.
+ *
+ * Warns when the peak first passes 90%, then again each time it climbs another 10 points (100%, 110%, ...).
+ * The peak never goes down, so warning on every call would repeat on each `switch_blog` in a loop over sites.
  */
 function warn_high_memory_usage() {
+	static $last_warned_step = 0;
+
 	// Using `memory_limit` instead of `WP_MEMORY_LIMIT` because the latter isn't updated when the former changes
 	// at runtime.
 	$limit = ini_get( 'memory_limit' );
@@ -546,7 +551,11 @@ function warn_high_memory_usage() {
 	$peak_percent = memory_get_peak_usage( true ) / wp_convert_hr_to_bytes( $limit );
 	$peak_percent = round( $peak_percent * 100, 1 );
 
-	if ( $peak_percent >= 90 ) {
+	$step = (int) floor( $peak_percent / 10 );
+
+	if ( $peak_percent >= 90 && $step > $last_warned_step ) {
+		$last_warned_step = $step;
+
 		trigger_error(
 			sprintf(
 				'Peak memory usage at %s%%. Current action/filter: %s.',

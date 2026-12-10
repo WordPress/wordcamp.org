@@ -71,15 +71,34 @@ function ctx_vl_decrypt( $value ) {
 }
 
 /**
+ * The visa letter metas that are encrypted at rest.
+ *
+ * A passport's number, issue date and expiry date together identify it, so the dates
+ * are sealed with the number.
+ *
+ * @return string[]
+ */
+function ctx_vl_sealed_keys() {
+	return array( 'passport_number', 'passport_issue_date', 'passport_expiry_date' );
+}
+
+/**
  * Encrypt the sensitive fields of a visa letter metas array before storage.
  *
  * @param mixed $metas Metas array.
  * @return mixed
  */
 function ctx_vl_seal_metas( $metas ) {
-	if ( is_array( $metas ) && isset( $metas['passport_number'] ) ) {
-		$metas['passport_number'] = ctx_vl_encrypt( $metas['passport_number'] );
+	if ( ! is_array( $metas ) ) {
+		return $metas;
 	}
+
+	foreach ( ctx_vl_sealed_keys() as $key ) {
+		if ( isset( $metas[ $key ] ) ) {
+			$metas[ $key ] = ctx_vl_encrypt( $metas[ $key ] );
+		}
+	}
+
 	return $metas;
 }
 
@@ -90,9 +109,16 @@ function ctx_vl_seal_metas( $metas ) {
  * @return mixed
  */
 function ctx_vl_open_metas( $metas ) {
-	if ( is_array( $metas ) && isset( $metas['passport_number'] ) ) {
-		$metas['passport_number'] = ctx_vl_decrypt( $metas['passport_number'] );
+	if ( ! is_array( $metas ) ) {
+		return $metas;
 	}
+
+	foreach ( ctx_vl_sealed_keys() as $key ) {
+		if ( isset( $metas[ $key ] ) ) {
+			$metas[ $key ] = ctx_vl_decrypt( $metas[ $key ] );
+		}
+	}
+
 	return $metas;
 }
 
@@ -406,27 +432,33 @@ function ctx_vl_save_letter_details( $post_id ) {
 	check_admin_referer( 'edit-visa-letter-' . absint( $_POST['user_ID'] ) . '-' . absint( $_POST['post_ID'] ), 'edit-visa-letter' );
 
 	$default_metas = array(
-		'email'              => '',
-		'first_name'         => '',
-		'last_name'          => '',
-		'passport_country'   => '',
-		'passport_number'    => '',
-		'date_of_birth'      => '',
-		'nationality'        => '',
-		'mailing_address'    => '',
+		'email'                => '',
+		'first_name'           => '',
+		'last_name'            => '',
+		'passport_country'     => '',
+		'passport_authority'   => '',
+		'passport_number'      => '',
+		'passport_issue_date'  => '',
+		'passport_expiry_date' => '',
+		'date_of_birth'        => '',
+		'nationality'          => '',
+		'mailing_address'      => '',
 	);
 
 	$metas = wp_parse_args( $_POST['visa_letter_metas'], $default_metas );
 
 	$final_metas = array(
-		'email'              => sanitize_email( $metas['email'] ),
-		'first_name'         => sanitize_text_field( $metas['first_name'] ),
-		'last_name'          => sanitize_text_field( $metas['last_name'] ),
-		'passport_country'   => sanitize_text_field( $metas['passport_country'] ),
-		'passport_number'    => sanitize_text_field( $metas['passport_number'] ),
-		'date_of_birth'      => sanitize_text_field( $metas['date_of_birth'] ),
-		'nationality'        => sanitize_text_field( $metas['nationality'] ),
-		'mailing_address'    => sanitize_textarea_field( $metas['mailing_address'] ),
+		'email'                => sanitize_email( $metas['email'] ),
+		'first_name'           => sanitize_text_field( $metas['first_name'] ),
+		'last_name'            => sanitize_text_field( $metas['last_name'] ),
+		'passport_country'     => sanitize_text_field( $metas['passport_country'] ),
+		'passport_authority'   => sanitize_text_field( $metas['passport_authority'] ),
+		'passport_number'      => sanitize_text_field( $metas['passport_number'] ),
+		'passport_issue_date'  => sanitize_text_field( $metas['passport_issue_date'] ),
+		'passport_expiry_date' => sanitize_text_field( $metas['passport_expiry_date'] ),
+		'date_of_birth'        => sanitize_text_field( $metas['date_of_birth'] ),
+		'nationality'          => sanitize_text_field( $metas['nationality'] ),
+		'mailing_address'      => sanitize_textarea_field( $metas['mailing_address'] ),
 	);
 
 	update_post_meta( $post_id, 'visa_letter_metas', ctx_vl_seal_metas( $final_metas ) );
@@ -557,7 +589,7 @@ function ctx_vl_submitted_details() {
 	}
 
 	$details = array();
-	$keys    = array( 'email', 'first_name', 'last_name', 'passport_country', 'passport_number', 'date_of_birth', 'nationality', 'mailing_address', 'entry_date', 'exit_date', 'accommodation' );
+	$keys    = array( 'email', 'first_name', 'last_name', 'passport_country', 'passport_authority', 'passport_number', 'passport_issue_date', 'passport_expiry_date', 'date_of_birth', 'nationality', 'mailing_address', 'entry_date', 'exit_date', 'accommodation' );
 	foreach ( $keys as $key ) {
 		$field = 'visa-letter-' . str_replace( '_', '-', $key );
 		if ( ! isset( $_POST[ $field ] ) ) {
@@ -762,12 +794,16 @@ function ctx_vl_data_exporter( $email_address, $page ) {
 					$label = __( 'Passport Country', 'wordcamporg' );
 					break;
 
+				case 'passport_authority':
+					$label = __( 'Passport Issuing Authority', 'wordcamporg' );
+					break;
+
 				case 'nationality':
 					$label = __( 'Nationality', 'wordcamporg' );
 					break;
 
 				case 'mailing_address':
-					$label = __( 'Mailing Address', 'wordcamporg' );
+					$label = __( 'Home Address', 'wordcamporg' );
 					break;
 
 				case 'entry_date':
@@ -782,7 +818,7 @@ function ctx_vl_data_exporter( $email_address, $page ) {
 					$label = __( 'Accommodation', 'wordcamporg' );
 					break;
 
-				// Deliberately exclude passport_number and date_of_birth from export.
+				// Deliberately exclude passport_number, its issue and expiry dates, and date_of_birth from export.
 				default:
 					continue 2;
 			}
@@ -855,17 +891,20 @@ function ctx_vl_erase_letter( $letter_id ) {
 		$metas = array();
 	}
 
-	$metas['email']            = function_exists( 'wp_privacy_anonymize_data' ) ? wp_privacy_anonymize_data( 'email', $metas['email'] ?? '' ) : '';
-	$metas['first_name']       = '';
-	$metas['last_name']        = '';
-	$metas['passport_country'] = '';
-	$metas['passport_number']  = '';
-	$metas['date_of_birth']    = '';
-	$metas['nationality']      = '';
-	$metas['mailing_address']  = '';
-	$metas['entry_date']       = '';
-	$metas['exit_date']        = '';
-	$metas['accommodation']    = '';
+	$metas['email']                = function_exists( 'wp_privacy_anonymize_data' ) ? wp_privacy_anonymize_data( 'email', $metas['email'] ?? '' ) : '';
+	$metas['first_name']           = '';
+	$metas['last_name']            = '';
+	$metas['passport_country']     = '';
+	$metas['passport_authority']   = '';
+	$metas['passport_number']      = '';
+	$metas['passport_issue_date']  = '';
+	$metas['passport_expiry_date'] = '';
+	$metas['date_of_birth']        = '';
+	$metas['nationality']          = '';
+	$metas['mailing_address']      = '';
+	$metas['entry_date']           = '';
+	$metas['exit_date']            = '';
+	$metas['accommodation']        = '';
 
 	update_post_meta( $letter_id, 'visa_letter_metas', $metas );
 

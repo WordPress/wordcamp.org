@@ -667,11 +667,15 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 			return $attendee_info;
 		}//end if
 
+		$passport_dates = self::validate_passport_dates();
+
 		if ( empty( $_POST['visa-letter-email'] )
 			|| empty( $_POST['visa-letter-first-name'] )
 			|| empty( $_POST['visa-letter-last-name'] )
 			|| empty( $_POST['visa-letter-passport-country'] )
+			|| empty( $_POST['visa-letter-passport-authority'] )
 			|| empty( $_POST['visa-letter-passport-number'] )
+			|| false === $passport_dates
 			|| empty( $_POST['visa-letter-date-of-birth'] )
 			|| empty( $_POST['visa-letter-nationality'] )
 			|| empty( $_POST['visa-letter-mailing-address'] )
@@ -679,16 +683,23 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 
 			$camptix->error_flag( 'visa_letter_nope' );
 
+		} elseif ( is_wp_error( $passport_dates ) ) {
+
+			$camptix->error_flag( 'visa_letter_passport_dates' );
+
 		} else {
 
-			$attendee_info['visa-letter-email']            = sanitize_email( wp_unslash( $_POST['visa-letter-email'] ) );
-			$attendee_info['visa-letter-first-name']       = sanitize_text_field( wp_unslash( $_POST['visa-letter-first-name'] ) );
-			$attendee_info['visa-letter-last-name']        = sanitize_text_field( wp_unslash( $_POST['visa-letter-last-name'] ) );
-			$attendee_info['visa-letter-passport-country'] = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-country'] ) );
-			$attendee_info['visa-letter-passport-number']  = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-number'] ) );
-			$attendee_info['visa-letter-date-of-birth']    = sanitize_text_field( wp_unslash( $_POST['visa-letter-date-of-birth'] ) );
-			$attendee_info['visa-letter-nationality']      = sanitize_text_field( wp_unslash( $_POST['visa-letter-nationality'] ) );
-			$attendee_info['visa-letter-mailing-address']  = sanitize_textarea_field( wp_unslash( $_POST['visa-letter-mailing-address'] ) );
+			$attendee_info['visa-letter-email']              = sanitize_email( wp_unslash( $_POST['visa-letter-email'] ) );
+			$attendee_info['visa-letter-first-name']         = sanitize_text_field( wp_unslash( $_POST['visa-letter-first-name'] ) );
+			$attendee_info['visa-letter-last-name']          = sanitize_text_field( wp_unslash( $_POST['visa-letter-last-name'] ) );
+			$attendee_info['visa-letter-passport-country']   = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-country'] ) );
+			$attendee_info['visa-letter-passport-authority'] = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-authority'] ) );
+			$attendee_info['visa-letter-passport-number']    = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-number'] ) );
+			$attendee_info['visa-letter-date-of-birth']      = sanitize_text_field( wp_unslash( $_POST['visa-letter-date-of-birth'] ) );
+			$attendee_info['visa-letter-nationality']        = sanitize_text_field( wp_unslash( $_POST['visa-letter-nationality'] ) );
+			$attendee_info['visa-letter-mailing-address']    = sanitize_textarea_field( wp_unslash( $_POST['visa-letter-mailing-address'] ) );
+
+			$attendee_info = array_merge( $attendee_info, $passport_dates );
 
 		}//end if
 
@@ -701,6 +712,45 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 
 		// phpcs:enable
 		return $attendee_info;
+	}
+
+	/**
+	 * Validate and sanitize the passport's issue and expiry dates from $_POST.
+	 *
+	 * @return array|WP_Error|false Sanitized visa-letter-* keys, WP_Error when a date
+	 *                              is not a date or the passport expires before it was
+	 *                              issued, false when either date is missing.
+	 */
+	public static function validate_passport_dates() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- validated upstream by the calling flow.
+		$issue  = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-issue-date'] ?? '' ) );
+		$expiry = sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-expiry-date'] ?? '' ) );
+		// phpcs:enable
+
+		if ( '' === $issue || '' === $expiry ) {
+			return false;
+		}//end if
+
+		$issue_ts  = strtotime( $issue );
+		$expiry_ts = strtotime( $expiry );
+
+		if ( ! $issue_ts || ! $expiry_ts || $expiry_ts <= $issue_ts ) {
+			return new WP_Error( 'visa_letter_passport_dates', self::passport_dates_message() );
+		}//end if
+
+		return array(
+			'visa-letter-passport-issue-date'  => $issue,
+			'visa-letter-passport-expiry-date' => $expiry,
+		);
+	}
+
+	/**
+	 * The message for passport issue and expiry dates that are not dates, or are out of order.
+	 *
+	 * @return string
+	 */
+	public static function passport_dates_message() {
+		return __( 'Please provide valid passport issue and expiry dates.', 'wordcamporg' );
 	}
 
 	/**
@@ -758,14 +808,17 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 	public static function attendee_object( $attendee, $attendee_info ) {
 		if ( ! empty( $attendee_info['visa-letter-email'] ) ) {
 			$attendee->visa_letter = array(
-				'email'            => $attendee_info['visa-letter-email'],
-				'first_name'       => $attendee_info['visa-letter-first-name'],
-				'last_name'        => $attendee_info['visa-letter-last-name'],
-				'passport_country' => $attendee_info['visa-letter-passport-country'],
-				'passport_number'  => $attendee_info['visa-letter-passport-number'],
-				'date_of_birth'    => $attendee_info['visa-letter-date-of-birth'],
-				'nationality'      => $attendee_info['visa-letter-nationality'],
-				'mailing_address'  => $attendee_info['visa-letter-mailing-address'],
+				'email'                => $attendee_info['visa-letter-email'],
+				'first_name'           => $attendee_info['visa-letter-first-name'],
+				'last_name'            => $attendee_info['visa-letter-last-name'],
+				'passport_country'     => $attendee_info['visa-letter-passport-country'],
+				'passport_authority'   => $attendee_info['visa-letter-passport-authority'],
+				'passport_number'      => $attendee_info['visa-letter-passport-number'],
+				'passport_issue_date'  => $attendee_info['visa-letter-passport-issue-date'],
+				'passport_expiry_date' => $attendee_info['visa-letter-passport-expiry-date'],
+				'date_of_birth'        => $attendee_info['visa-letter-date-of-birth'],
+				'nationality'          => $attendee_info['visa-letter-nationality'],
+				'mailing_address'      => $attendee_info['visa-letter-mailing-address'],
 			);
 
 			if ( ! empty( $attendee_info['visa-letter-entry-date'] ) ) {
@@ -896,11 +949,15 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 
 		global $camptix;
 
+		$passport_dates = self::validate_passport_dates();
+
 		if ( empty( $_POST['visa-letter-email'] )
 			|| empty( $_POST['visa-letter-first-name'] )
 			|| empty( $_POST['visa-letter-last-name'] )
 			|| empty( $_POST['visa-letter-passport-country'] )
+			|| empty( $_POST['visa-letter-passport-authority'] )
 			|| empty( $_POST['visa-letter-passport-number'] )
+			|| false === $passport_dates
 			|| empty( $_POST['visa-letter-date-of-birth'] )
 			|| empty( $_POST['visa-letter-nationality'] )
 			|| empty( $_POST['visa-letter-mailing-address'] )
@@ -910,15 +967,23 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 			return;
 		}//end if
 
+		if ( is_wp_error( $passport_dates ) ) {
+			$camptix->error( $passport_dates->get_error_message() );
+			return;
+		}//end if
+
 		$metas = array(
-			'email'            => sanitize_email( wp_unslash( $_POST['visa-letter-email'] ) ),
-			'first_name'       => sanitize_text_field( wp_unslash( $_POST['visa-letter-first-name'] ) ),
-			'last_name'        => sanitize_text_field( wp_unslash( $_POST['visa-letter-last-name'] ) ),
-			'passport_country' => sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-country'] ) ),
-			'passport_number'  => sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-number'] ) ),
-			'date_of_birth'    => sanitize_text_field( wp_unslash( $_POST['visa-letter-date-of-birth'] ) ),
-			'nationality'      => sanitize_text_field( wp_unslash( $_POST['visa-letter-nationality'] ) ),
-			'mailing_address'  => sanitize_textarea_field( wp_unslash( $_POST['visa-letter-mailing-address'] ) ),
+			'email'                => sanitize_email( wp_unslash( $_POST['visa-letter-email'] ) ),
+			'first_name'           => sanitize_text_field( wp_unslash( $_POST['visa-letter-first-name'] ) ),
+			'last_name'            => sanitize_text_field( wp_unslash( $_POST['visa-letter-last-name'] ) ),
+			'passport_country'     => sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-country'] ) ),
+			'passport_authority'   => sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-authority'] ) ),
+			'passport_number'      => sanitize_text_field( wp_unslash( $_POST['visa-letter-passport-number'] ) ),
+			'passport_issue_date'  => $passport_dates['visa-letter-passport-issue-date'],
+			'passport_expiry_date' => $passport_dates['visa-letter-passport-expiry-date'],
+			'date_of_birth'        => sanitize_text_field( wp_unslash( $_POST['visa-letter-date-of-birth'] ) ),
+			'nationality'          => sanitize_text_field( wp_unslash( $_POST['visa-letter-nationality'] ) ),
+			'mailing_address'      => sanitize_textarea_field( wp_unslash( $_POST['visa-letter-mailing-address'] ) ),
 		);
 		// phpcs:enable
 
@@ -961,8 +1026,12 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 			$camptix->error( __( 'As you have requested a visa letter, please fill in all required fields.', 'wordcamporg' ) );
 		}//end if
 
-		// A flag rather than a message from attendee_info(), which runs once per attendee: the
-		// visa form is shared by the whole order, so the message must show once.
+		// Flags rather than messages from attendee_info(), which runs once per attendee: the
+		// visa form is shared by the whole order, so each message must show once.
+		if ( ! empty( $camptix->error_flags['visa_letter_passport_dates'] ) ) {
+			$camptix->error( self::passport_dates_message() );
+		}//end if
+
 		if ( ! empty( $camptix->error_flags['visa_letter_canadian_dates'] ) ) {
 			$camptix->error( self::canadian_dates_message() );
 		}//end if

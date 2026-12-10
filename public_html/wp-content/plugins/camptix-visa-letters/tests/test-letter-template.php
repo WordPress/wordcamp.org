@@ -108,6 +108,67 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The letter names the passport's issuing authority and states its dates, formatted.
+	 */
+	public function test_letter_states_the_passport_authority_and_dates() {
+		list( , $letter_id ) = $this->make_paid_letter( 'passportdetails' );
+
+		$this->set_visa_options( array( 'visa-letter-date-format' => 'F j, Y' ) );
+
+		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
+
+		$this->assertStringContainsString( 'The issuing authority of the passport is Ministry of the Interior, Zagreb.', $html );
+		$this->assertStringContainsString( 'The passport was issued on March 5, 2021 and is valid until March 5, 2031.', $html );
+		$this->assertStringNotContainsString( '2021-03-05', $html );
+		$this->assertStringNotContainsString( '2031-03-05', $html );
+	}
+
+	/**
+	 * A letter issued before these fields existed says nothing about them.
+	 */
+	public function test_letter_without_passport_details_omits_them() {
+		list( , $letter_id ) = $this->make_paid_letter(
+			'nopassportdetails',
+			array(
+				'passport_authority'   => '',
+				'passport_issue_date'  => '',
+				'passport_expiry_date' => '',
+			)
+		);
+
+		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
+
+		$this->assertStringNotContainsString( 'issuing authority', $html );
+		$this->assertStringNotContainsString( 'The passport was issued on', $html );
+		$this->assertStringNotContainsString( 'valid until', $html );
+	}
+
+	/**
+	 * With only one of the two dates, the letter states just that one.
+	 */
+	public function test_letter_with_only_an_expiry_date_states_just_that() {
+		list( , $letter_id ) = $this->make_paid_letter( 'expiryonly', array( 'passport_issue_date' => '' ) );
+
+		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
+
+		$this->assertStringContainsString( 'The passport is valid until March 5, 2031.', $html );
+		$this->assertStringNotContainsString( 'The passport was issued on', $html );
+	}
+
+	/**
+	 * The address is presented as the attendee's home address.
+	 */
+	public function test_letter_presents_the_address_as_the_home_address() {
+		list( , $letter_id ) = $this->make_paid_letter( 'homeaddress' );
+
+		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
+
+		$this->assertStringContainsString( 'The home address of Eva Horvat is:', $html );
+		$this->assertStringContainsString( '1 Example Street, Zagreb, Croatia', $html );
+		$this->assertStringNotContainsString( 'mailing address', $html );
+	}
+
+	/**
 	 * Nationality reads as an adjective, and the passport is attributed to its issuer.
 	 *
 	 * The prototype produced "a citizen of Croatian" and did not say who issued the

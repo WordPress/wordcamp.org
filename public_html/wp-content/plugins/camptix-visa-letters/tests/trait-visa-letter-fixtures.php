@@ -114,14 +114,17 @@ trait Visa_Letter_Fixtures {
 	protected function letter_details( $extra = array() ) {
 		return array_merge(
 			array(
-				'email'            => 'eva@example.org',
-				'first_name'       => 'Eva',
-				'last_name'        => 'Horvat',
-				'passport_country' => 'Croatia',
-				'passport_number'  => 'AB1234567',
-				'date_of_birth'    => '1990-04-17',
-				'nationality'      => 'Croatian',
-				'mailing_address'  => '1 Example Street, Zagreb, Croatia',
+				'email'                => 'eva@example.org',
+				'first_name'           => 'Eva',
+				'last_name'            => 'Horvat',
+				'passport_country'     => 'Croatia',
+				'passport_authority'   => 'Ministry of the Interior, Zagreb',
+				'passport_number'      => 'AB1234567',
+				'passport_issue_date'  => '2021-03-05',
+				'passport_expiry_date' => '2031-03-05',
+				'date_of_birth'        => '1990-04-17',
+				'nationality'          => 'Croatian',
+				'mailing_address'      => '1 Example Street, Zagreb, Croatia',
 			),
 			$extra
 		);
@@ -136,15 +139,18 @@ trait Visa_Letter_Fixtures {
 	protected function posted_fields( $overrides = array() ) {
 		$fields = array_merge(
 			array(
-				'camptix-need-visa-letter'     => '1',
-				'visa-letter-email'            => 'eva@example.org',
-				'visa-letter-first-name'       => 'Eva',
-				'visa-letter-last-name'        => 'Horvat',
-				'visa-letter-passport-country' => 'Croatia',
-				'visa-letter-passport-number'  => 'AB1234567',
-				'visa-letter-date-of-birth'    => '1990-04-17',
-				'visa-letter-nationality'      => 'Croatian',
-				'visa-letter-mailing-address'  => '1 Example Street, Zagreb, Croatia',
+				'camptix-need-visa-letter'         => '1',
+				'visa-letter-email'                => 'eva@example.org',
+				'visa-letter-first-name'           => 'Eva',
+				'visa-letter-last-name'            => 'Horvat',
+				'visa-letter-passport-country'     => 'Croatia',
+				'visa-letter-passport-authority'   => 'Ministry of the Interior, Zagreb',
+				'visa-letter-passport-number'      => 'AB1234567',
+				'visa-letter-passport-issue-date'  => '2021-03-05',
+				'visa-letter-passport-expiry-date' => '2031-03-05',
+				'visa-letter-date-of-birth'        => '1990-04-17',
+				'visa-letter-nationality'          => 'Croatian',
+				'visa-letter-mailing-address'      => '1 Example Street, Zagreb, Croatia',
 			),
 			$overrides
 		);

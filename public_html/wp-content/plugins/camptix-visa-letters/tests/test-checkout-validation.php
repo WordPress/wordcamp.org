@@ -45,7 +45,11 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 	public function tear_down() {
 		global $camptix;
 
-		unset( $camptix->error_flags['visa_letter_nope'], $camptix->error_flags['visa_letter_canadian_dates'] );
+		unset(
+			$camptix->error_flags['visa_letter_nope'],
+			$camptix->error_flags['visa_letter_passport_dates'],
+			$camptix->error_flags['visa_letter_canadian_dates']
+		);
 		$this->camptix_errors( array() );
 
 		$this->tear_down_visa_fixtures();
@@ -60,7 +64,9 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 	protected function request_was_rejected() {
 		global $camptix;
 
-		return ! empty( $camptix->error_flags['visa_letter_nope'] ) || ! empty( $camptix->error_flags['visa_letter_canadian_dates'] );
+		return ! empty( $camptix->error_flags['visa_letter_nope'] )
+			|| ! empty( $camptix->error_flags['visa_letter_passport_dates'] )
+			|| ! empty( $camptix->error_flags['visa_letter_canadian_dates'] );
 	}
 
 	/**
@@ -129,6 +135,97 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 		CampTix_Addon_Visa_Letters::attendee_info( array() );
 
 		$this->assertTrue( $this->request_was_rejected() );
+	}
+
+	/**
+	 * A complete request carries the passport's issuing authority and dates onto the attendee.
+	 */
+	public function test_complete_request_carries_the_passport_details() {
+		$_POST = $this->posted_fields();
+
+		$info     = CampTix_Addon_Visa_Letters::attendee_info( array() );
+		$attendee = CampTix_Addon_Visa_Letters::attendee_object( new stdClass(), $info );
+
+		$this->assertFalse( $this->request_was_rejected() );
+		$this->assertSame( 'Ministry of the Interior, Zagreb', $attendee->visa_letter['passport_authority'] );
+		$this->assertSame( '2021-03-05', $attendee->visa_letter['passport_issue_date'] );
+		$this->assertSame( '2031-03-05', $attendee->visa_letter['passport_expiry_date'] );
+	}
+
+	/**
+	 * The passport's issuing authority and both of its dates are required.
+	 *
+	 * @testWith ["visa-letter-passport-authority"]
+	 *           ["visa-letter-passport-issue-date"]
+	 *           ["visa-letter-passport-expiry-date"]
+	 *
+	 * @param string $field The field left out of the request.
+	 */
+	public function test_missing_passport_detail_is_rejected( $field ) {
+		$_POST = $this->posted_fields( array( $field => null ) );
+
+		$info = CampTix_Addon_Visa_Letters::attendee_info( array() );
+		CampTix_Addon_Visa_Letters::error_flag();
+
+		$this->assertTrue( $this->request_was_rejected() );
+		$this->assertArrayNotHasKey( 'visa-letter-email', $info );
+		$this->assertSame( array( 'As you have requested a visa letter, please fill in all required fields.' ), $this->camptix_errors() );
+	}
+
+	/**
+	 * A passport that expires before it was issued is a typo, and is rejected with its own message.
+	 */
+	public function test_expiry_before_issue_is_rejected_with_its_own_message() {
+		$_POST = $this->posted_fields(
+			array(
+				'visa-letter-passport-issue-date'  => '2031-03-05',
+				'visa-letter-passport-expiry-date' => '2021-03-05',
+			)
+		);
+
+		$info = CampTix_Addon_Visa_Letters::attendee_info( array() );
+		CampTix_Addon_Visa_Letters::error_flag();
+
+		$this->assertTrue( $this->request_was_rejected() );
+		$this->assertArrayNotHasKey( 'visa-letter-email', $info );
+		$this->assertSame( array( 'Please provide valid passport issue and expiry dates.' ), $this->camptix_errors() );
+	}
+
+	/**
+	 * Text that is not a date is rejected too.
+	 */
+	public function test_unreadable_passport_date_is_rejected() {
+		$_POST = $this->posted_fields( array( 'visa-letter-passport-issue-date' => 'not a date' ) );
+
+		CampTix_Addon_Visa_Letters::attendee_info( array() );
+
+		$this->assertTrue( $this->request_was_rejected() );
+	}
+
+	/**
+	 * The passport dates message shows once for a multi-ticket order, like the Canadian one.
+	 */
+	public function test_passport_dates_message_shows_once_for_a_multi_ticket_order() {
+		$_POST = $this->posted_fields( array( 'visa-letter-passport-expiry-date' => '2020-01-01' ) );
+
+		CampTix_Addon_Visa_Letters::attendee_info( array() );
+		CampTix_Addon_Visa_Letters::attendee_info( array() );
+		CampTix_Addon_Visa_Letters::error_flag();
+
+		$this->assertCount( 1, $this->camptix_errors() );
+	}
+
+	/**
+	 * The checkout form asks for the passport details, and for a home address.
+	 */
+	public function test_checkout_form_asks_for_the_passport_details() {
+		$html = $this->render_checkout_form( $this->set_visa_options() );
+
+		$this->assertStringContainsString( 'name="visa-letter-passport-authority"', $html );
+		$this->assertStringContainsString( 'name="visa-letter-passport-issue-date"', $html );
+		$this->assertStringContainsString( 'name="visa-letter-passport-expiry-date"', $html );
+		$this->assertStringContainsString( 'Home address', $html );
+		$this->assertStringNotContainsString( 'Mailing address', $html );
 	}
 
 	/**
@@ -310,6 +407,9 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/id="camptix-need-visa-letter"\s+checked=/', $html );
 		$this->assertStringContainsString( 'value="AB1234567"', $html );
 		$this->assertStringContainsString( 'value="1990-04-17"', $html );
+		$this->assertStringContainsString( 'value="Ministry of the Interior, Zagreb"', $html );
+		$this->assertStringContainsString( 'value="2021-03-05"', $html );
+		$this->assertStringContainsString( 'value="2031-03-05"', $html );
 		$this->assertStringContainsString( '1 Example Street, Zagreb, Croatia</textarea>', $html );
 	}
 

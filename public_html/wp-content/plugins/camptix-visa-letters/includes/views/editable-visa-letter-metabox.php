@@ -85,6 +85,48 @@ defined( 'WPINC' ) || die();
 	</tr>
 	<tr>
 		<th scope="row">
+			<label for="visa_letter_metas[passport_authority]"><?php echo esc_html__( 'Passport issuing authority', 'wordcamporg' ); ?></label>
+		</th>
+		<td>
+			<input
+				name="visa_letter_metas[passport_authority]"
+				id="visa_letter_metas[passport_authority]"
+				value="<?php echo esc_attr( empty( $metas['passport_authority'] ) ? '' : $metas['passport_authority'] ); ?>"
+				type="text"
+				class="widefat"
+			/>
+		<td>
+	</tr>
+	<tr>
+		<th scope="row">
+			<label for="visa_letter_metas[passport_issue_date]"><?php echo esc_html__( 'Passport issue date', 'wordcamporg' ); ?></label>
+		</th>
+		<td>
+			<input
+				name="visa_letter_metas[passport_issue_date]"
+				id="visa_letter_metas[passport_issue_date]"
+				value="<?php echo esc_attr( empty( $metas['passport_issue_date'] ) ? '' : $metas['passport_issue_date'] ); ?>"
+				type="date"
+				class="widefat"
+			/>
+		<td>
+	</tr>
+	<tr>
+		<th scope="row">
+			<label for="visa_letter_metas[passport_expiry_date]"><?php echo esc_html__( 'Passport expiry date', 'wordcamporg' ); ?></label>
+		</th>
+		<td>
+			<input
+				name="visa_letter_metas[passport_expiry_date]"
+				id="visa_letter_metas[passport_expiry_date]"
+				value="<?php echo esc_attr( empty( $metas['passport_expiry_date'] ) ? '' : $metas['passport_expiry_date'] ); ?>"
+				type="date"
+				class="widefat"
+			/>
+		<td>
+	</tr>
+	<tr>
+		<th scope="row">
 			<label for="visa_letter_metas[date_of_birth]"><?php echo esc_html__( 'Date of birth', 'wordcamporg' ); ?></label>
 		</th>
 		<td>
@@ -114,7 +156,7 @@ defined( 'WPINC' ) || die();
 	</tr>
 	<tr>
 		<th scope="row">
-			<label for="visa_letter_metas[mailing_address]"><?php echo esc_html__( 'Mailing address', 'wordcamporg' ); ?></label>
+			<label for="visa_letter_metas[mailing_address]"><?php echo esc_html__( 'Home address', 'wordcamporg' ); ?></label>
 		</th>
 		<td>
 			<textarea

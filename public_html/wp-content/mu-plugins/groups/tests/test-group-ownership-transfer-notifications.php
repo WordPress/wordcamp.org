@@ -136,19 +136,57 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	}
 
 	/**
-	 * The group name reads as typed: WordPress stores the site title HTML-escaped.
+	 * Every transfer email names the group as typed: WordPress stores the site title HTML-escaped.
+	 *
+	 * @dataProvider data_notifications
+	 *
+	 * @param callable $notify Notification to send, called with the site ID and the pending transfer.
 	 */
-	public function test_group_name_is_decoded() {
+	public function test_group_name_is_decoded( callable $notify ) {
 		update_option( 'blogname', "Tom's Builders & Co" );
 		$this->assertSame( 'Tom&#039;s Builders &amp; Co', get_option( 'blogname' ), 'Fixture precondition: the stored title is encoded.' );
 
 		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$this->create_network_admin();
 
-		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
+		$notify(
+			$this->group_site_id,
+			array(
+				'from_user_id' => $owner_id,
+				'to_user_id'   => $candidate_id,
+				'initiated_by' => $owner_id,
+			)
+		);
 
-		$this->assertStringContainsString( '"Tom\'s Builders & Co"', $this->sent_mail[0]['subject'] );
-		$this->assertStringContainsString( '"Tom\'s Builders & Co"', $this->sent_mail[0]['message'] );
+		$this->assertNotEmpty( $this->sent_mail, 'No email was sent.' );
+
+		foreach ( $this->sent_mail as $mail ) {
+			$this->assertStringContainsString( '"Tom\'s Builders & Co"', $mail['subject'] );
+			$this->assertStringContainsString( 'Tom\'s Builders & Co', $mail['message'] );
+		}
+	}
+
+	/**
+	 * The six transfer emails.
+	 *
+	 * @return array[]
+	 */
+	public function data_notifications(): array {
+		$namespace = 'WordCamp\\Groups\\Ownership_Transfer\\Notifications\\';
+
+		return array(
+			'nominated'         => array( $namespace . 'notify_candidate_nominated' ),
+			'awaiting approval' => array( $namespace . 'notify_admins_awaiting_approval' ),
+			'declined'          => array( $namespace . 'notify_initiator_declined' ),
+			'cancelled'         => array( $namespace . 'notify_candidate_cancelled' ),
+			'executed'          => array( $namespace . 'notify_parties_executed' ),
+			'rejected'          => array(
+				static function ( int $site_id, array $pending ) use ( $namespace ) {
+					call_user_func( $namespace . 'notify_parties_rejected', $site_id, $pending, '' );
+				},
+			),
+		);
 	}
 
 	/**

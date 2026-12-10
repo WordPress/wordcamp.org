@@ -49,6 +49,12 @@ export default function AboutTab() {
 	// submit a location change.
 	const [ locationDirty, setLocationDirty ] = useState( false );
 	const [ languageDirty, setLanguageDirty ] = useState( false );
+	// The name and tagline are loaded decoded, and the route runs them through
+	// `sanitize_text_field()`, which strips anything that looks like a tag. Sent
+	// back unedited, `We <3 WordPress -> join us!` would lose `<3 WordPress ->`,
+	// so they are only sent once the user edits them.
+	const [ titleDirty, setTitleDirty ] = useState( false );
+	const [ descriptionDirty, setDescriptionDirty ] = useState( false );
 
 	useEffect( () => {
 		apiFetch( { path: '/wporg-groups/v1/group-info' } )
@@ -89,10 +95,15 @@ export default function AboutTab() {
 		setSaving( true );
 		setNotice( '' );
 		try {
-			const data = {
-				title: form.blogname,
-				description: form.blogdescription,
-			};
+			const data = {};
+
+			if ( titleDirty ) {
+				data.title = form.blogname;
+			}
+
+			if ( descriptionDirty ) {
+				data.description = form.blogdescription;
+			}
 
 			if ( languageDirty ) {
 				data.site_language = form.siteLanguage;
@@ -118,6 +129,8 @@ export default function AboutTab() {
 				data,
 			} );
 			setLanguageDirty( false );
+			setTitleDirty( false );
+			setDescriptionDirty( false );
 			setNoticeType( 'success' );
 			setNotice( __( 'Settings saved.', 'wordcamporg' ) );
 		} catch ( err ) {
@@ -153,7 +166,10 @@ export default function AboutTab() {
 		h( TextControl, {
 			label: __( 'Group name', 'wordcamporg' ),
 			value: form.blogname,
-			onChange: ( v ) => setForm( { ...form, blogname: v } ),
+			onChange: ( v ) => {
+				setTitleDirty( true );
+				setForm( { ...form, blogname: v } );
+			},
 			disabled: loadFailed,
 			__nextHasNoMarginBottom: true,
 		} ),
@@ -161,7 +177,10 @@ export default function AboutTab() {
 		h( TextControl, {
 			label: __( 'Description', 'wordcamporg' ),
 			value: form.blogdescription,
-			onChange: ( v ) => setForm( { ...form, blogdescription: v } ),
+			onChange: ( v ) => {
+				setDescriptionDirty( true );
+				setForm( { ...form, blogdescription: v } );
+			},
 			disabled: loadFailed,
 			help: __( 'A short tagline for your group, used in the browser title and search results.', 'wordcamporg' ),
 			__nextHasNoMarginBottom: true,

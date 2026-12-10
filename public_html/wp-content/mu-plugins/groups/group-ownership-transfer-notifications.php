@@ -153,7 +153,7 @@ function warn_no_recipient( string $event, int $site_id, string $who ): void {
  * @return string
  */
 function group_name( int $site_id ): string {
-	return html_entity_decode( (string) get_blog_option( $site_id, 'blogname' ), ENT_QUOTES, 'UTF-8' );
+	return wp_specialchars_decode( (string) get_blog_option( $site_id, 'blogname' ), ENT_QUOTES );
 }
 
 /**

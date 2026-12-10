@@ -194,8 +194,8 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 				return;
 			}
 
-			//phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in `metabox_save` in class-event-admin.php.
-			$username = $_POST[ wcpt_key_to_str( 'Mentor WordPress.org User Name', 'wcpt_' ) ] ?? '';
+			// The saved value rather than the submitted one, which isn't saved when the name is unknown.
+			$username = get_post_meta( $post_id, 'Mentor WordPress.org User Name', true );
 
 			$this->add_mentor( get_post( $post_id ), $username );
 
@@ -1476,6 +1476,11 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 				5 => array(
 					'type'   => 'updated',
 					'notice' => __( 'This Campus Connect application has been moved to Needs Orientation and a note has been added to the log. The organizer notification email is sent by the Automated Reminder assigned to the "Campus Connect application needs orientation" trigger — if no reminder is assigned, no email goes out.', 'wordcamporg' ),
+				),
+
+				6 => array(
+					'type'   => 'error',
+					'notice' => __( 'The site wasn’t created because the lead organizer’s WordPress.org username wasn’t recognized.', 'wordcamporg' ),
 				),
 			);
 

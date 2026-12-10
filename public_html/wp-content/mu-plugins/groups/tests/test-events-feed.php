@@ -9,6 +9,7 @@ use WordPressdotorg\GatherPress_Recurring_Events\Context;
 use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
 use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
 
+use function WordCamp\Groups\Archive\update_group_listing;
 use function WordCamp\Groups\Frontend\REST\create_event;
 
 defined( 'WPINC' ) || die();
@@ -1043,6 +1044,36 @@ class Test_Groups_Events_Feed extends Groups_TestCase {
 		$this->assertNotContains( $hobart, $site_ids );
 		$this->assertArrayHasKey( $this->source_id( $brisbane, $listed ), $events );
 		$this->assertArrayNotHasKey( $this->source_id( $hobart, $archived ), $events );
+	}
+
+	/**
+	 * An unlisted group's events are left out (#2566), so the importer drops
+	 * them from events.wordpress.org, and its site can't be used as a cursor.
+	 * The daily group stats still cover it.
+	 *
+	 * @covers \WordCamp\Groups\Events_Feed\get_feed_site_ids
+	 */
+	public function test_unlisted_groups_are_left_out() {
+		$brisbane = $this->group_sites['brisbane'];
+		$hobart   = $this->group_sites['hobart'];
+		$listed   = $this->create_site_event( $brisbane );
+		$unlisted = $this->create_site_event( $hobart );
+
+		$this->assertTrue( update_group_listing( $hobart, true ) );
+
+		$events = $this->by_source_id( $this->get_page() );
+
+		$this->assertArrayHasKey( $this->source_id( $brisbane, $listed ), $events );
+		$this->assertArrayNotHasKey( $this->source_id( $hobart, $unlisted ), $events );
+		$this->assertNotContains( $hobart, Events_Feed\get_feed_site_ids() );
+		$this->assertContains( $hobart, Events_Feed\get_group_site_ids() );
+		$this->assertWPError( $this->get_page( $hobart ) );
+
+		// Listed again, its events come back.
+		$this->assertTrue( update_group_listing( $hobart, false ) );
+		wp_cache_flush_group( Events_Feed\CACHE_GROUP );
+
+		$this->assertArrayHasKey( $this->source_id( $hobart, $unlisted ), $this->by_source_id( $this->get_page() ) );
 	}
 
 	/**

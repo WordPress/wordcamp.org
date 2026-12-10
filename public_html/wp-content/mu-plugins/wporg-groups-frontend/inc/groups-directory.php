@@ -11,6 +11,7 @@
 namespace WordCamp\Groups\Frontend\Groups_Directory;
 
 use function WordCamp\Groups\Archive\get_group_sites;
+use function WordCamp\Groups\Archive\is_group_unlisted;
 use function WordCamp\Groups\Frontend\Blocks\register_block;
 use function WordCamp\Groups\Frontend\Group_Location\get_location_label;
 
@@ -135,7 +136,7 @@ function get_events_site_url( string $path = '/' ): string {
 }
 
 /**
- * Every active, named group in alphabetical order, each with an `id`, `name`, `url` and `location`.
+ * Every active, listed, named group in alphabetical order, each with an `id`, `name`, `url` and `location`.
  */
 function get_groups(): array {
 	// Per language: locations are labeled in the visitor's.
@@ -150,6 +151,11 @@ function get_groups(): array {
 
 	foreach ( get_group_sites() as $site ) {
 		$site_id = (int) $site->blog_id;
+
+		// A test group, or one hidden while a problem is sorted out (#2566).
+		if ( is_group_unlisted( $site_id ) ) {
+			continue;
+		}
 
 		switch_to_blog( $site_id );
 

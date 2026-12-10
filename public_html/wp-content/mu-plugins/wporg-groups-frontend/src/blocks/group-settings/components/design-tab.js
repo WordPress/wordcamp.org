@@ -1,8 +1,8 @@
 /**
  * Group Settings — Design tab.
  *
- * The group's logo, how it writes its event dates and times, and a link to the
- * Full Site Editor for everything else.
+ * The group's logo, cover image and site icon, how it writes its event dates
+ * and times, and a link to the Full Site Editor for everything else.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -22,6 +22,18 @@ import FeaturedImagePicker from '../../../components/event-form/featured-image-p
  * as a real option is what makes the choice reversible.
  */
 const THEME_DEFAULT = '';
+
+const NO_IMAGE = { id: 0, url: '' };
+
+/**
+ * Each image field, keyed the way the REST payload returns it, with the
+ * parameter that saves it.
+ */
+const IMAGE_PARAMS = {
+	logo: 'site_logo',
+	cover: 'cover_image',
+	icon: 'site_icon',
+};
 
 /**
  * Turn the REST choices into RadioControl options.
@@ -52,10 +64,15 @@ export default function DesignTab() {
 	const [ noticeType, setNoticeType ] = useState( 'success' );
 	const [ dateChoices, setDateChoices ] = useState( [] );
 	const [ timeChoices, setTimeChoices ] = useState( [] );
-	const [ logo, setLogo ] = useState( { id: 0, url: '' } );
-	// Only a changed logo is sent, so saving a date format can't undo a logo
-	// someone else has set since this tab was opened.
-	const [ logoDirty, setLogoDirty ] = useState( false );
+	// `cover` is null when the site has no Home page to hold one.
+	const [ images, setImages ] = useState( {
+		logo: NO_IMAGE,
+		cover: null,
+		icon: NO_IMAGE,
+	} );
+	// Only a changed image is sent, so saving a date format can't undo an
+	// image someone else has set since this tab was opened.
+	const [ dirtyImages, setDirtyImages ] = useState( [] );
 	const [ form, setForm ] = useState( {
 		dateFormat: THEME_DEFAULT,
 		timeFormat: THEME_DEFAULT,
@@ -66,7 +83,11 @@ export default function DesignTab() {
 			.then( ( data ) => {
 				setDateChoices( data.dateChoices || [] );
 				setTimeChoices( data.timeChoices || [] );
-				setLogo( data.logo || { id: 0, url: '' } );
+				setImages( {
+					logo: data.logo || NO_IMAGE,
+					cover: data.cover || null,
+					icon: data.icon || NO_IMAGE,
+				} );
 				setForm( {
 					dateFormat: data.dateFormat || THEME_DEFAULT,
 					timeFormat: data.timeFormat || THEME_DEFAULT,
@@ -94,10 +115,12 @@ export default function DesignTab() {
 				data: {
 					date_format: form.dateFormat,
 					time_format: form.timeFormat,
-					...( logoDirty ? { site_logo: logo.id } : {} ),
+					...Object.fromEntries(
+						dirtyImages.map( ( key ) => [ IMAGE_PARAMS[ key ], images[ key ].id ] )
+					),
 				},
 			} );
-			setLogoDirty( false );
+			setDirtyImages( [] );
 			setNoticeType( 'success' );
 			setNotice( __( 'Settings saved.', 'wordcamporg' ) );
 		} catch ( err ) {
@@ -106,6 +129,17 @@ export default function DesignTab() {
 		} finally {
 			setSaving( false );
 		}
+	};
+
+	/**
+	 * The picker's change handler for one image field.
+	 *
+	 * @param {string} key Key in IMAGE_PARAMS.
+	 * @return {Function} Handler taking the new attachment ID and URL.
+	 */
+	const changeImage = ( key ) => ( id, url ) => {
+		setImages( ( current ) => ( { ...current, [ key ]: { id, url } } ) );
+		setDirtyImages( ( current ) => ( current.includes( key ) ? current : [ ...current, key ] ) );
 	};
 
 	if ( loading ) {
@@ -127,18 +161,46 @@ export default function DesignTab() {
 			),
 
 		h( FeaturedImagePicker, {
-			imageId: logo.id,
-			imageUrl: logo.url,
-			onChange: ( id, url ) => {
-				setLogo( { id, url } );
-				setLogoDirty( true );
-			},
+			imageId: images.logo.id,
+			imageUrl: images.logo.url,
+			onChange: changeImage( 'logo' ),
 			classPrefix: 'wporg-settings-logo',
 			label: __( 'Group logo', 'wordcamporg' ),
 			frameTitle: __( 'Select a logo', 'wordcamporg' ),
 			chooseLabel: __( 'Choose logo', 'wordcamporg' ),
 			help: __(
 				'Shown next to your group’s name on the home page. Leave it empty to show only the name.',
+				'wordcamporg'
+			),
+			disabled: loadFailed,
+		} ),
+
+		images.cover &&
+			h( FeaturedImagePicker, {
+				imageId: images.cover.id,
+				imageUrl: images.cover.url,
+				onChange: changeImage( 'cover' ),
+				classPrefix: 'wporg-settings-cover',
+				label: __( 'Cover image', 'wordcamporg' ),
+				frameTitle: __( 'Select a cover image', 'wordcamporg' ),
+				chooseLabel: __( 'Choose cover image', 'wordcamporg' ),
+				help: __(
+					'Shown beside your group’s name at the top of the home page, cropped to 16:9. It’s also the Home page’s featured image. Leave it empty and the name takes the full width.',
+					'wordcamporg'
+				),
+				disabled: loadFailed,
+			} ),
+
+		h( FeaturedImagePicker, {
+			imageId: images.icon.id,
+			imageUrl: images.icon.url,
+			onChange: changeImage( 'icon' ),
+			classPrefix: 'wporg-settings-icon',
+			label: __( 'Site icon', 'wordcamporg' ),
+			frameTitle: __( 'Select a site icon', 'wordcamporg' ),
+			chooseLabel: __( 'Choose site icon', 'wordcamporg' ),
+			help: __(
+				'Shown in browser tabs and when someone adds your group’s site to their phone’s home screen. Use a square image, at least 512 × 512 pixels.',
 				'wordcamporg'
 			),
 			disabled: loadFailed,
@@ -193,7 +255,7 @@ export default function DesignTab() {
 			__( 'Everything else', 'wordcamporg' )
 		),
 		h( 'p', {},
-			__( 'Use the WordPress Site Editor to customize your group site — change colors, fonts, the hero image, page layouts, and more.', 'wordcamporg' )
+			__( 'Use the WordPress Site Editor to customize your group site — change colors, fonts, page layouts, and more.', 'wordcamporg' )
 		),
 		h(
 			Button,

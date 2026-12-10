@@ -1,0 +1,253 @@
+<?php
+
+namespace WordCamp\Groups\Tests;
+
+use WP_REST_Request;
+use WP_REST_Response;
+
+defined( 'WPINC' ) || die();
+
+require_once __DIR__ . '/class-groups-testcase.php';
+
+/**
+ * The group's cover image and site icon, set on the settings screen's Design tab (#2438).
+ *
+ * Who may use the route is covered by the authorization matrix in
+ * `test-rest-authorization.php`.
+ *
+ * @group groups
+ */
+class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
+
+	/**
+	 * The group's Home page.
+	 *
+	 * @var int
+	 */
+	private $front_page_id;
+
+	/**
+	 * Act as an organizer on a site with a static Home page, as every group has.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->front_page_id = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Home',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->front_page_id );
+	}
+
+	/**
+	 * Remove what a test set.
+	 */
+	protected function tearDown(): void {
+		delete_option( 'site_icon' );
+		delete_option( 'page_on_front' );
+		update_option( 'show_on_front', 'posts' );
+
+		parent::tearDown();
+	}
+
+	/**
+	 * An image in the media library, with the size its metadata records.
+	 *
+	 * @param int    $width  Width in pixels.
+	 * @param int    $height Height in pixels.
+	 * @param string $file   File name.
+	 */
+	private function create_image( int $width = 1600, int $height = 900, string $file = 'cover.jpg' ): int {
+		$image_id = self::factory()->attachment->create_object(
+			array(
+				'file'           => $file,
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		wp_update_attachment_metadata(
+			$image_id,
+			array(
+				'width'  => $width,
+				'height' => $height,
+				'file'   => $file,
+			)
+		);
+
+		return $image_id;
+	}
+
+	/**
+	 * Save group settings through the REST API, so the argument schema applies.
+	 *
+	 * @param array $params Settings to send.
+	 */
+	private function save( array $params ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/group-info' );
+		$request->set_body_params( $params );
+
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Read group settings through the REST API.
+	 */
+	private function read(): array {
+		return rest_do_request( new WP_REST_Request( 'GET', '/wporg-groups/v1/group-info' ) )->get_data();
+	}
+
+	/**
+	 * The cover is the Home page's featured image, which the hero already shows.
+	 */
+	public function test_saves_the_cover_as_the_home_pages_featured_image() {
+		$image_id = $this->create_image();
+		$response = $this->save( array( 'cover_image' => $image_id ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $this->front_page_id ) );
+		$this->assertSame( $image_id, $response->get_data()['cover']['id'] );
+		$this->assertStringContainsString( 'cover.jpg', $response->get_data()['cover']['url'] );
+	}
+
+	/**
+	 * A featured image set by editing the Home page shows up in the form too.
+	 */
+	public function test_reads_a_featured_image_set_on_the_home_page() {
+		$image_id = $this->create_image();
+		set_post_thumbnail( $this->front_page_id, $image_id );
+
+		$this->assertSame( $image_id, $this->read()['cover']['id'] );
+	}
+
+	/**
+	 * Removing the cover leaves the hero with the name only.
+	 */
+	public function test_zero_removes_the_cover() {
+		set_post_thumbnail( $this->front_page_id, $this->create_image() );
+
+		$response = $this->save( array( 'cover_image' => 0 ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertFalse( has_post_thumbnail( $this->front_page_id ) );
+		$this->assertSame(
+			array(
+				'id'  => 0,
+				'url' => '',
+			),
+			$response->get_data()['cover']
+		);
+	}
+
+	/**
+	 * Anything but an image is refused, and nothing else in the request is saved.
+	 */
+	public function test_rejects_a_cover_that_is_not_an_image() {
+		$name     = get_option( 'blogname' );
+		$response = $this->save(
+			array(
+				'title'       => 'Renamed Group',
+				'cover_image' => self::factory()->post->create(),
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_invalid_cover_image', $response->get_data()['code'] );
+		$this->assertFalse( has_post_thumbnail( $this->front_page_id ) );
+		$this->assertSame( $name, get_option( 'blogname' ) );
+	}
+
+	/**
+	 * Without a static Home page there's nowhere to keep a cover, so the form hides the field.
+	 */
+	public function test_no_cover_without_a_home_page() {
+		update_option( 'show_on_front', 'posts' );
+
+		$response = $this->save( array( 'cover_image' => $this->create_image() ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_no_front_page', $response->get_data()['code'] );
+		$this->assertNull( $this->read()['cover'] );
+	}
+
+	/**
+	 * The icon goes into core's option, so core prints it in the page's head.
+	 */
+	public function test_saves_a_square_icon_where_core_reads_it() {
+		$image_id = $this->create_image( 512, 512, 'icon.jpg' );
+		$response = $this->save( array( 'site_icon' => $image_id ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $image_id, (int) get_option( 'site_icon' ) );
+		$this->assertSame( $image_id, $response->get_data()['icon']['id'] );
+		$this->assertStringContainsString( 'icon.jpg', get_site_icon_url() );
+	}
+
+	/**
+	 * Images that would be squashed or blurry as an icon are refused.
+	 *
+	 * @dataProvider data_unusable_icon_sizes
+	 *
+	 * @param int $width  Width in pixels.
+	 * @param int $height Height in pixels.
+	 */
+	public function test_rejects_an_icon_that_is_not_square_or_too_small( int $width, int $height ) {
+		$response = $this->save( array( 'site_icon' => $this->create_image( $width, $height, 'icon.jpg' ) ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_invalid_site_icon', $response->get_data()['code'] );
+		$this->assertFalse( get_option( 'site_icon' ) );
+	}
+
+	/**
+	 * Sizes the icon field refuses.
+	 */
+	public function data_unusable_icon_sizes(): array {
+		return array(
+			'wide'      => array( 1024, 512 ),
+			'tall'      => array( 512, 1024 ),
+			'too small' => array( 256, 256 ),
+		);
+	}
+
+	/**
+	 * Anything but an image is refused as an icon.
+	 */
+	public function test_rejects_an_icon_that_is_not_an_image() {
+		$response = $this->save( array( 'site_icon' => self::factory()->post->create() ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_invalid_site_icon', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Removing the icon gives the browser's default back.
+	 */
+	public function test_zero_removes_the_icon() {
+		update_option( 'site_icon', $this->create_image( 512, 512, 'icon.jpg' ) );
+
+		$this->save( array( 'site_icon' => 0 ) );
+
+		$this->assertFalse( get_option( 'site_icon' ) );
+		$this->assertSame( 0, $this->read()['icon']['id'] );
+	}
+
+	/**
+	 * Saving the other settings, on this tab or another, keeps both images.
+	 */
+	public function test_a_request_without_them_leaves_them_alone() {
+		$cover_id = $this->create_image();
+		$icon_id  = $this->create_image( 512, 512, 'icon.jpg' );
+		set_post_thumbnail( $this->front_page_id, $cover_id );
+		update_option( 'site_icon', $icon_id );
+
+		$this->save( array( 'date_format' => '' ) );
+
+		$this->assertSame( $cover_id, (int) get_post_thumbnail_id( $this->front_page_id ) );
+		$this->assertSame( $icon_id, (int) get_option( 'site_icon' ) );
+	}
+}

@@ -364,6 +364,19 @@ function register_routes(): void {
 						'required' => false,
 						'minimum'  => 0,
 					),
+					// The Home page's featured image, which the hero shows
+					// beside the group's name. 0 removes it.
+					'cover_image' => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
+					// Core's site icon: the browser tab and home screen icon. 0 removes it.
+					'site_icon'   => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
 					'site_language' => array(
 						'type'              => 'string',
 						'required'          => false,
@@ -414,7 +427,27 @@ function get_group_info(): WP_REST_Response {
 			'dateChoices'   => build_choices( get_date_formats() ),
 			'timeChoices'   => build_choices( get_time_formats() ),
 			'logo'          => get_group_logo(),
+			'cover'         => get_group_cover(),
+			'icon'          => image_choice( (int) get_option( 'site_icon' ) ),
 		)
+	);
+}
+
+/**
+ * An image, in the shape the settings form's image picker uses.
+ *
+ * An image that was deleted from the media library counts as none, so the
+ * form offers to choose another.
+ *
+ * @param int $attachment_id Attachment ID, or 0.
+ * @return array{id: int, url: string}
+ */
+function image_choice( int $attachment_id ): array {
+	$url = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'medium' ) : false;
+
+	return array(
+		'id'  => $url ? $attachment_id : 0,
+		'url' => (string) $url,
 	);
 }
 
@@ -422,18 +455,66 @@ function get_group_info(): WP_REST_Response {
  * The group's logo, in the shape the settings form's image picker uses.
  *
  * Read the way core's Site Logo block reads it, so a logo set in the Site
- * Editor shows up here too. A logo whose image was deleted counts as none.
+ * Editor shows up here too.
  *
  * @return array{id: int, url: string}
  */
 function get_group_logo(): array {
-	$logo_id = (int) get_theme_mod( 'custom_logo' );
-	$url     = $logo_id ? wp_get_attachment_image_url( $logo_id, 'medium' ) : false;
+	return image_choice( (int) get_theme_mod( 'custom_logo' ) );
+}
 
-	return array(
-		'id'  => $url ? $logo_id : 0,
-		'url' => (string) $url,
-	);
+/**
+ * The group's cover image: the Home page's featured image, which the hero
+ * shows beside the group's name.
+ *
+ * @return array{id: int, url: string}|null Null when the site has no static
+ *                                          Home page to hold the image.
+ */
+function get_group_cover(): ?array {
+	$front_page_id = get_front_page_id();
+
+	return $front_page_id ? image_choice( (int) get_post_thumbnail_id( $front_page_id ) ) : null;
+}
+
+/**
+ * The page the front-page template renders as the group's home, or 0.
+ *
+ * Its featured image is the hero's cover image.
+ */
+function get_front_page_id(): int {
+	$page_id = (int) get_option( 'page_on_front' );
+
+	if ( 'page' !== get_option( 'show_on_front' ) || ! $page_id || 'page' !== get_post_type( $page_id ) ) {
+		return 0;
+	}
+
+	return $page_id;
+}
+
+/**
+ * Check a submitted site icon.
+ *
+ * Browsers and phones show the icon square, and core asks for at least
+ * 512 × 512 pixels so it stays sharp on a home screen. The media library
+ * picker can't crop, so anything else is refused rather than squashed.
+ *
+ * @param int $attachment_id Attachment ID.
+ * @return true|WP_Error
+ */
+function validate_site_icon( int $attachment_id ) {
+	$meta   = wp_get_attachment_metadata( $attachment_id );
+	$width  = (int) ( $meta['width'] ?? 0 );
+	$height = (int) ( $meta['height'] ?? 0 );
+
+	if ( ! wp_attachment_is_image( $attachment_id ) || $width !== $height || $width < 512 ) {
+		return new WP_Error(
+			'wporg_groups_invalid_site_icon',
+			__( 'The site icon must be a square image, at least 512 × 512 pixels.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	return true;
 }
 
 /**
@@ -516,6 +597,37 @@ function update_group_info( WP_REST_Request $request ) {
 		);
 	}
 
+	$has_cover_image = $request->has_param( 'cover_image' );
+	$cover_image     = (int) $request->get_param( 'cover_image' );
+	$front_page_id   = get_front_page_id();
+
+	if ( $has_cover_image && ! $front_page_id ) {
+		return new WP_Error(
+			'wporg_groups_no_front_page',
+			__( 'This group has no Home page to show a cover image on.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	if ( $has_cover_image && $cover_image && ! wp_attachment_is_image( $cover_image ) ) {
+		return new WP_Error(
+			'wporg_groups_invalid_cover_image',
+			__( 'Choose an image from the media library for the cover image.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$has_site_icon = $request->has_param( 'site_icon' );
+	$site_icon     = (int) $request->get_param( 'site_icon' );
+
+	if ( $has_site_icon && $site_icon ) {
+		$valid_icon = validate_site_icon( $site_icon );
+
+		if ( is_wp_error( $valid_icon ) ) {
+			return $valid_icon;
+		}
+	}
+
 	if ( null !== $title ) {
 		update_option( 'blogname', $title );
 	}
@@ -534,6 +646,22 @@ function update_group_info( WP_REST_Request $request ) {
 			update_option( 'site_logo', $site_logo );
 		} else {
 			delete_option( 'site_logo' );
+		}
+	}
+
+	if ( $has_cover_image ) {
+		if ( $cover_image ) {
+			set_post_thumbnail( $front_page_id, $cover_image );
+		} else {
+			delete_post_thumbnail( $front_page_id );
+		}
+	}
+
+	if ( $has_site_icon ) {
+		if ( $site_icon ) {
+			update_option( 'site_icon', $site_icon );
+		} else {
+			delete_option( 'site_icon' );
 		}
 	}
 

@@ -252,7 +252,7 @@ trait Visa_Letter_Fixtures {
 	 * @return string The recorded filename.
 	 */
 	protected function attach_stub_pdf( $letter_id ) {
-		$filename = 'stub-' . $letter_id . '-' . wp_generate_password( 8, false, false ) . '.pdf';
+		$filename = 'stub-' . $letter_id . '-' . wp_generate_password( 12, false, false ) . '.pdf';
 		$tmp_path = $this->create_temp_file( '%PDF-1.4 stub' );
 
 		$recorded = CampTix_Addon_Visa_Letters::record_letter_document( $letter_id, $tmp_path, $filename );

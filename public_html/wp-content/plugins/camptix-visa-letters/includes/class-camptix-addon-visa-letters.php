@@ -473,18 +473,35 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 			return false;
 		}
 
-		$letter_number  = get_post_meta( $letter_id, 'visa_letter_number', true );
 		$letter_content = self::render_letter_html( $letter_id );
+		$filename       = self::get_document_filename( $letter_id );
+		$pdf_generator  = new WordCamp_Docs_PDF_Generator();
 
-		$filename = get_post_meta( $letter_id, 'visa_letter_document', true );
-		if ( empty( $filename ) ) {
-			$filename = $letter_number . '-' . wp_generate_password( 12, false, false ) . '.pdf';
+		// The working folder holds a copy of the letter, so it goes whatever the outcome.
+		try {
+			$tmp_path = $pdf_generator->generate_pdf_from_string( $letter_content, $filename );
+
+			return self::record_letter_document( $letter_id, $tmp_path, $filename );
+		} finally {
+			$pdf_generator->delete_tmp_folder();
+		}
+	}
+
+	/**
+	 * The file name to store a letter's PDF under: the one it has, or a new one.
+	 *
+	 * @param int $letter_id The visa letter ID.
+	 * @return string
+	 */
+	public static function get_document_filename( $letter_id ) {
+		$filename = ctx_vl_sanitize_letter_document( get_post_meta( $letter_id, 'visa_letter_document', true ) );
+
+		if ( '' === $filename ) {
+			$letter_number = ctx_vl_sanitize_letter_number( get_post_meta( $letter_id, 'visa_letter_number', true ) );
+			$filename      = $letter_number . '-' . wp_generate_password( 12, false, false ) . '.pdf';
 		}
 
-		$pdf_generator = new WordCamp_Docs_PDF_Generator();
-		$tmp_path      = $pdf_generator->generate_pdf_from_string( $letter_content, $filename );
-
-		return self::record_letter_document( $letter_id, $tmp_path, $filename );
+		return $filename;
 	}
 
 	/**
@@ -515,6 +532,16 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 		if ( ! $tmp_path || ! file_exists( $tmp_path ) || ! filesize( $tmp_path ) ) {
 			$camptix->log(
 				__( 'Visa letter PDF generation failed: the PDF generator produced no output.', 'wordcamporg' ),
+				$letter_id,
+				array( 'filename' => $filename )
+			);
+
+			return false;
+		}
+
+		if ( ctx_vl_sanitize_letter_document( $filename ) !== $filename ) {
+			$camptix->log(
+				__( 'Visa letter PDF generation failed: the file name is not one the add-on generates.', 'wordcamporg' ),
 				$letter_id,
 				array( 'filename' => $filename )
 			);
@@ -581,6 +608,12 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 		}
 
 		delete_post_meta( $letter_id, 'visa_letter_document' );
+
+		// Only a name the add-on generated is a letter's file.
+		$filename = ctx_vl_sanitize_letter_document( $filename );
+		if ( '' === $filename ) {
+			return;
+		}
 
 		$letters_dirname = ctx_vl_get_letters_dir();
 		if ( $letters_dirname ) {

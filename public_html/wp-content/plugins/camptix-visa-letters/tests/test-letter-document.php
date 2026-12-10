@@ -234,11 +234,11 @@ class Test_CampTix_Visa_Letters_Document extends WP_UnitTestCase {
 		$letter_id = $this->create_published_letter();
 		$generated = $this->create_temp_file( '%PDF-1.4 test' );
 
-		$recorded = CampTix_Addon_Visa_Letters::record_letter_document( $letter_id, $generated, 'issued.pdf' );
+		$recorded = CampTix_Addon_Visa_Letters::record_letter_document( $letter_id, $generated, '1-VL-2026-1-AbCdEf123456.pdf' );
 
 		$this->assertTrue( $recorded );
-		$this->assertSame( 'issued.pdf', get_post_meta( $letter_id, 'visa_letter_document', true ) );
-		$this->assertFileExists( ctx_vl_get_letters_dir() . '/issued.pdf' );
+		$this->assertSame( '1-VL-2026-1-AbCdEf123456.pdf', get_post_meta( $letter_id, 'visa_letter_document', true ) );
+		$this->assertFileExists( ctx_vl_get_letters_dir() . '/1-VL-2026-1-AbCdEf123456.pdf' );
 		$this->assertFileDoesNotExist( $generated );
 	}
 }

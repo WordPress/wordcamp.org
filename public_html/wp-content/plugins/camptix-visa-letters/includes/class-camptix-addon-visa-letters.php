@@ -444,6 +444,30 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 	}
 
 	/**
+	 * Get the local image files a letter refers to: its logo and, when one is set, its signature.
+	 *
+	 * DomPDF only reads local files from its working folder, so the PDF generator copies these
+	 * in as assets, and the letter template refers to each one by its filename.
+	 *
+	 * @return string[] Full paths to the image files that are readable.
+	 */
+	public static function get_letter_image_files() {
+		$camptix_opts = get_option( 'camptix_options' );
+
+		$logo      = CTX_VL_DIR . '/admin/images/wp-community-support.png';
+		$signature = '';
+
+		if ( ! empty( $camptix_opts['visa-letter-logo'] ) ) {
+			$logo = get_attached_file( $camptix_opts['visa-letter-logo'] );
+		}
+		if ( ! empty( $camptix_opts['visa-letter-signature'] ) ) {
+			$signature = get_attached_file( $camptix_opts['visa-letter-signature'] );
+		}
+
+		return array_values( array_filter( array( $logo, $signature ), 'is_readable' ) );
+	}
+
+	/**
 	 * Create a PDF document for the given visa letter.
 	 *
 	 * @param int $letter_id The visa letter ID.
@@ -482,7 +506,11 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 		}
 
 		$pdf_generator = new WordCamp_Docs_PDF_Generator();
-		$tmp_path      = $pdf_generator->generate_pdf_from_string( $letter_content, $filename );
+		$tmp_path      = $pdf_generator->generate_pdf_from_string(
+			$letter_content,
+			$filename,
+			array( 'assets' => self::get_letter_image_files() )
+		);
 
 		return self::record_letter_document( $letter_id, $tmp_path, $filename );
 	}

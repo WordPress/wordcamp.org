@@ -145,7 +145,7 @@ if ( function_exists( 'get_wordcamp_post' ) ) {
 <div class="wrap">
 
 	<div class="logo-wrapper">
-		<img src="<?php echo esc_url( $logo ); ?>" alt="">
+		<img src="<?php echo esc_attr( basename( $logo ) ); ?>" alt="">
 	</div>
 
 	<div class="letter-header">
@@ -300,7 +300,7 @@ if ( function_exists( 'get_wordcamp_post' ) ) {
 		<p><?php esc_html_e( 'Sincerely,', 'wordcamporg' ); ?></p>
 		<?php if ( ! empty( $signature_image ) ) : ?>
 			<div class="signature-image">
-				<img src="<?php echo esc_url( $signature_image ); ?>" alt="<?php esc_attr_e( 'Signature', 'wordcamporg' ); ?>">
+				<img src="<?php echo esc_attr( basename( $signature_image ) ); ?>" alt="<?php esc_attr_e( 'Signature', 'wordcamporg' ); ?>">
 			</div>
 		<?php else : ?>
 			<p>&nbsp;</p>

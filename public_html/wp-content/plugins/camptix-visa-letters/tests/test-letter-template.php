@@ -45,8 +45,66 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 	 * Tear down.
 	 */
 	public function tear_down() {
+		$this->remove_added_uploads();
 		$this->tear_down_visa_fixtures();
 		parent::tear_down();
+	}
+
+	/**
+	 * The default logo is referenced by its filename, and handed to the PDF generator.
+	 *
+	 * The template printed the logo's full path on the server. The PDF generator only lets
+	 * DomPDF read its own working folder, so the logo came out as a broken-image box.
+	 */
+	public function test_default_logo_is_referenced_by_filename() {
+		list( , $letter_id ) = $this->make_paid_letter( 'logo' );
+
+		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
+
+		$this->assertStringContainsString( '<img src="wp-community-support.png"', $html );
+		$this->assertStringNotContainsString( CTX_VL_DIR, $html );
+		$this->assertSame(
+			array( CTX_VL_DIR . '/admin/images/wp-community-support.png' ),
+			CampTix_Addon_Visa_Letters::get_letter_image_files()
+		);
+	}
+
+	/**
+	 * An uploaded logo and signature are handed to the generator and referenced by filename.
+	 */
+	public function test_uploaded_logo_and_signature_are_referenced_by_filename() {
+		$logo_id      = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$signature_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.png' );
+
+		list( , $letter_id ) = $this->make_paid_letter( 'uploads' );
+
+		$this->set_visa_options(
+			array(
+				'visa-letter-logo'      => $logo_id,
+				'visa-letter-signature' => $signature_id,
+			)
+		);
+
+		$logo      = get_attached_file( $logo_id );
+		$signature = get_attached_file( $signature_id );
+		$html      = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
+
+		$this->assertSame( array( $logo, $signature ), CampTix_Addon_Visa_Letters::get_letter_image_files() );
+		$this->assertStringContainsString( '<img src="' . basename( $logo ) . '"', $html );
+		$this->assertStringContainsString( '<img src="' . basename( $signature ) . '"', $html );
+		$this->assertStringNotContainsString( dirname( $logo ), $html );
+	}
+
+	/**
+	 * An image that is gone from disk is not handed to the generator, which would fail to copy it.
+	 */
+	public function test_missing_image_file_is_not_handed_to_the_generator() {
+		$logo_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		wp_delete_file( get_attached_file( $logo_id ) );
+
+		$this->set_visa_options( array( 'visa-letter-logo' => $logo_id ) );
+
+		$this->assertSame( array(), CampTix_Addon_Visa_Letters::get_letter_image_files() );
 	}
 
 	/**

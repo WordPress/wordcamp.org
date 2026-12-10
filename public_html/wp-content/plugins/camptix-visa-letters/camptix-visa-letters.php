@@ -2,7 +2,7 @@
 /**
  * Plugin name: Camptix Visa Letters for WordCamp.org
  * Description: Generate visa invitation letters for attendees.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: WordCamp.org Contributors
  * Author URI: https://central.wordcamp.org/
  *
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CTX_VL_VER', '1.0.0' );
+define( 'CTX_VL_VER', '1.0.1' );
 define( 'CTX_VL_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
 define( 'CTX_VL_DIR', untrailingslashit( __DIR__ ) );
 define( 'CTX_VL_ADMIN_URL', CTX_VL_URL . '/admin' );

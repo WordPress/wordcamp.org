@@ -381,6 +381,47 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Every required field's label carries the required star, and the optional one's does not.
+	 *
+	 * The checkout script marks a field as required in the browser when its row has the
+	 * star. It used to mark every field, so the form could not be sent while the optional
+	 * accommodation was empty.
+	 */
+	public function test_only_the_optional_accommodation_has_no_required_star() {
+		$html = $this->render_checkout_form( $this->set_visa_options( array( 'visa-letter-canadian' => 1 ) ) );
+
+		preg_match_all( '#<tr>.*?</tr>#s', $html, $rows );
+
+		$without_star = array_values(
+			array_filter(
+				$rows[0],
+				static fn( $row ) => ! str_contains( $row, 'tix-required-star' )
+			)
+		);
+
+		$this->assertCount( 14, $rows[0] );
+		$this->assertCount( 1, $without_star );
+		$this->assertStringContainsString( 'name="visa-letter-accommodation"', $without_star[0] );
+	}
+
+	/**
+	 * The checkout script is served under the plugin's current version, so a changed script is fetched.
+	 */
+	public function test_checkout_script_is_versioned_with_the_plugin() {
+		$this->set_visa_options();
+
+		CampTix_Addon_Visa_Letters::enqueue_assets();
+
+		$this->assertSame( CTX_VL_VER, wp_scripts()->registered['camptix-visa-letters']->ver );
+		$this->assertSame(
+			CTX_VL_VER,
+			get_file_data( CTX_VL_DIR . '/camptix-visa-letters.php', array( 'version' => 'Version' ) )['version']
+		);
+
+		wp_dequeue_script( 'camptix-visa-letters' );
+	}
+
+	/**
 	 * The checkout form renders nothing at all when the feature is inactive.
 	 */
 	public function test_checkout_form_renders_nothing_when_inactive() {

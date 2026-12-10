@@ -832,7 +832,7 @@ class Test_Groups_Events_Feed extends Groups_TestCase {
 	}
 
 	/**
-	 * Words in neighbouring blocks stay apart: not "Short intro.What to bringA laptop".
+	 * Words in neighboring blocks stay apart: not "Short intro.What to bringA laptop".
 	 *
 	 * @covers \WordCamp\Groups\Events_Feed\get_description
 	 *

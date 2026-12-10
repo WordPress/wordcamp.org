@@ -456,7 +456,7 @@ class Test_Groups_Site_Event_Cards extends Groups_TestCase {
 	}
 
 	/**
-	 * An event with no image keeps the same 16:9 region so its neighbours in
+	 * An event with no image keeps the same 16:9 region so its neighbors in
 	 * the grid row don't start their titles at a different height. Core
 	 * renders the featured-image block as an empty string in that case, so
 	 * the theme substitutes a decorative placeholder — flat blueberry-4 in
@@ -476,7 +476,7 @@ class Test_Groups_Site_Event_Cards extends Groups_TestCase {
 	/**
 	 * The placeholder links to its event, the way core links a real
 	 * thumbnail. Without it the media region of an image-less card opened
-	 * nothing while its neighbours' did (#2055).
+	 * nothing while its neighbors' did (#2055).
 	 *
 	 * The link is decorative — it repeats the title link right below it — so
 	 * it stays out of the tab order and inside the `aria-hidden` wrapper.

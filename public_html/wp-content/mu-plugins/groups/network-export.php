@@ -3,7 +3,7 @@
  * Network-admin export of event + RSVP-count history across all group sites.
  *
  * The network-wide half of the export feature (#1780): the per-group export in
- * `wporg-groups-frontend/inc/export.php` gives one group's organisers their
+ * `wporg-groups-frontend/inc/export.php` gives one group's organizers their
  * own full history; this gives Program Managers and Program Supporters the whole
  * network's picture in one file.
  *
@@ -94,7 +94,7 @@ const ROWS_OPTION_PREFIX = 'wporg_groups_export_rows_';
  */
 const EXPORT_OPTION = 'wporg_groups_export_artifact';
 
-/** Object-cache key serialising read-modify-write cycles on `JOB_OPTION`. */
+/** Object-cache key serializing read-modify-write cycles on `JOB_OPTION`. */
 const LOCK_KEY = 'job_lock';
 
 /** Object-cache group for `LOCK_KEY`. Registered global, see below. */
@@ -264,7 +264,7 @@ function queue_export( array $site_ids ): array {
  * interleaved, one silently overwrites the other. Same mutex mechanics as
  * `Messaging\with_jobs_lock()` — `wp_cache_add()` is atomic on a shared
  * backend; without a persistent object cache this degrades to the
- * unsynchronised behaviour it replaces.
+ * unsynchronized behavior it replaces.
  *
  * @param callable $callback Runs while the lock is held.
  * @param bool     $steal    Run the callback anyway if the lock can't be
@@ -720,7 +720,7 @@ function finalize_job( string $token ): bool {
  * Counts RSVPs with one grouped SQL query rather than reusing the per-group
  * collector: that one loads every RSVP comment, its meta, and a `WP_User` per
  * attendee to build records this export immediately discards — unbounded work
- * in an unattended cron process, and it would materialise attendee PII inside
+ * in an unattended cron process, and it would materialize attendee PII inside
  * the network-wide run this file exists to keep identities out of.
  *
  * @param int $site_id Group site ID.
@@ -1321,7 +1321,7 @@ function render_notice(): void {
 				number_format_i18n( $groups )
 			),
 		),
-		'cancelled'       => array( 'success', 'The running export was cancelled.' ),
+		'cancelled'       => array( 'success', 'The running export was canceled.' ),
 		'busy'            => array( 'error', 'An export is already running. Wait for it to finish, or cancel it, before starting another.' ),
 		'no-groups'       => array( 'error', 'There are no group sites to export.' ),
 		'queue-locked'    => array( 'error', 'The export could not be started because another update was in progress. Please try again.' ),

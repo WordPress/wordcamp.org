@@ -205,7 +205,7 @@ function save_recurring_event( int $post_id, WP_REST_Request $request, bool $sch
 	// The post is already `publish` by the time this fires, so the extension's
 	// published-schedule lock would block the very write the caller was
 	// entitled to make. `$schedule_editable` records that entitlement as of
-	// before the transition, so honour it.
+	// before the transition, so honor it.
 	Plugin::with_schedule_unlocked(
 		$post_id,
 		static function () use ( $post_id, $request ) {

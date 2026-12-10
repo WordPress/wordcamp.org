@@ -61,7 +61,7 @@ const JOBS_OPTION = 'wporg_groups_message_jobs';
 /** Network option holding a summary of the last completed job. */
 const SUMMARY_OPTION = 'wporg_groups_message_last_send';
 
-/** Object-cache key serialising read-modify-write cycles on `JOBS_OPTION`. */
+/** Object-cache key serializing read-modify-write cycles on `JOBS_OPTION`. */
 const LOCK_KEY = 'jobs_lock';
 
 /** Object-cache group for `LOCK_KEY`. Registered global, see below. */
@@ -295,8 +295,8 @@ function queue_message( string $subject, string $body, string $audience, array $
  *
  * `wp_cache_add()` is atomic on a shared backend (memcached in production),
  * which makes it a usable cross-process mutex. Without a persistent object
- * cache the lock is per-process and this degrades to the unsynchronised
- * behaviour it replaces — no worse than not having it.
+ * cache the lock is per-process and this degrades to the unsynchronized
+ * behavior it replaces — no worse than not having it.
  *
  * @param callable $callback Runs while the lock is held.
  * @param bool     $steal    Run the callback anyway if the lock can't be

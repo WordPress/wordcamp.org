@@ -631,7 +631,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 
 	/**
 	 * Every `final_status` `finalize_transfer()` can write has a translated
-	 * label; anything unrecognised still shows the raw value rather than
+	 * label; anything unrecognized still shows the raw value rather than
 	 * going blank.
 	 */
 	public function test_get_final_status_label_covers_every_final_status() {

@@ -200,7 +200,8 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'wporg_groups_invalid_site_icon', $response->get_data()['code'] );
-		$this->assertFalse( get_option( 'site_icon' ) );
+		// Core installs the option as '0', so "no icon" may be '0' or missing.
+		$this->assertSame( 0, (int) get_option( 'site_icon' ) );
 	}
 
 	/**

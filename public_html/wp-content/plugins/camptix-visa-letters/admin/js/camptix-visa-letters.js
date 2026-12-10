@@ -3,14 +3,20 @@
 jQuery( document ).ready( function( $ ) {
 	function toggleVisaLetterDetailsForm( showForm ) {
 		const $camptixVisaLetterDetailsForm = $( '.camptix-visa-letter-details' );
-		const $camptixVisaLetterDetailsFormFields = $camptixVisaLetterDetailsForm.find( 'input,textarea,select' );
+
+		// Only the fields whose label carries the required star. The others are optional,
+		// like the accommodation in Canadian mode, and must not block the form when empty.
+		const $camptixVisaLetterRequiredFields = $camptixVisaLetterDetailsForm
+			.find( 'tr' )
+			.has( '.tix-required-star' )
+			.find( 'input,textarea,select' );
 
 		if ( showForm ) {
 			$camptixVisaLetterDetailsForm.show();
-			$camptixVisaLetterDetailsFormFields.prop( 'required', true );
+			$camptixVisaLetterRequiredFields.prop( 'required', true );
 		} else {
 			$camptixVisaLetterDetailsForm.hide();
-			$camptixVisaLetterDetailsFormFields.prop( 'required', false );
+			$camptixVisaLetterRequiredFields.prop( 'required', false );
 		}
 	}
 

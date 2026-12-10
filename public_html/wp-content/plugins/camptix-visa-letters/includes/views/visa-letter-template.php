@@ -18,6 +18,11 @@ $date_of_birth    = ! empty( $letter_metas['date_of_birth'] ) ? $letter_metas['d
 $nationality      = ! empty( $letter_metas['nationality'] ) ? $letter_metas['nationality'] : '';
 $mailing_address  = ! empty( $letter_metas['mailing_address'] ) ? $letter_metas['mailing_address'] : '';
 
+// Letters issued before these were collected have none of them.
+$passport_authority   = ! empty( $letter_metas['passport_authority'] ) ? $letter_metas['passport_authority'] : '';
+$passport_issue_date  = ! empty( $letter_metas['passport_issue_date'] ) ? $letter_metas['passport_issue_date'] : '';
+$passport_expiry_date = ! empty( $letter_metas['passport_expiry_date'] ) ? $letter_metas['passport_expiry_date'] : '';
+
 $event_name      = ! empty( $camptix_opts['event_name'] ) ? $camptix_opts['event_name'] : '';
 $event_venue     = ! empty( $camptix_opts['visa-letter-event-venue'] ) ? $camptix_opts['visa-letter-event-venue'] : '';
 $organizer_name  = ! empty( $camptix_opts['visa-letter-organizer-name'] ) ? $camptix_opts['visa-letter-organizer-name'] : '';
@@ -33,6 +38,13 @@ if ( ! empty( $date_of_birth ) ) {
 	$dob_timestamp = strtotime( $date_of_birth );
 	if ( $dob_timestamp ) {
 		$date_of_birth = date_i18n( $letter_date_format, $dob_timestamp );
+	}
+}
+
+// Present the passport dates in the configured letter date format too.
+foreach ( array( 'passport_issue_date', 'passport_expiry_date' ) as $vl_date_var ) {
+	if ( ! empty( $$vl_date_var ) && strtotime( $$vl_date_var ) ) {
+		$$vl_date_var = date_i18n( $letter_date_format, strtotime( $$vl_date_var ) );
 	}
 }
 
@@ -145,7 +157,7 @@ if ( function_exists( 'get_wordcamp_post' ) ) {
 <div class="wrap">
 
 	<div class="logo-wrapper">
-		<img src="<?php echo esc_url( $logo ); ?>" alt="">
+		<img src="<?php echo esc_attr( basename( $logo ) ); ?>" alt="">
 	</div>
 
 	<div class="letter-header">
@@ -175,6 +187,42 @@ if ( function_exists( 'get_wordcamp_post' ) ) {
 			);
 			?>
 		</p>
+
+		<?php if ( ! empty( $passport_authority ) || ! empty( $passport_issue_date ) || ! empty( $passport_expiry_date ) ) : ?>
+		<p>
+			<?php
+			if ( ! empty( $passport_authority ) ) {
+				printf(
+					/* translators: %s: the authority that issued the passport, as printed on it */
+					esc_html__( 'The issuing authority of the passport is %s.', 'wordcamporg' ),
+					esc_html( $passport_authority )
+				);
+				echo ' ';
+			}
+
+			if ( ! empty( $passport_issue_date ) && ! empty( $passport_expiry_date ) ) {
+				printf(
+					/* translators: 1: passport issue date, 2: passport expiry date */
+					esc_html__( 'The passport was issued on %1$s and is valid until %2$s.', 'wordcamporg' ),
+					esc_html( $passport_issue_date ),
+					esc_html( $passport_expiry_date )
+				);
+			} elseif ( ! empty( $passport_issue_date ) ) {
+				printf(
+					/* translators: %s: passport issue date */
+					esc_html__( 'The passport was issued on %s.', 'wordcamporg' ),
+					esc_html( $passport_issue_date )
+				);
+			} elseif ( ! empty( $passport_expiry_date ) ) {
+				printf(
+					/* translators: %s: passport expiry date */
+					esc_html__( 'The passport is valid until %s.', 'wordcamporg' ),
+					esc_html( $passport_expiry_date )
+				);
+			}
+			?>
+		</p>
+		<?php endif; ?>
 
 		<?php if ( ! empty( $date_of_birth ) ) : ?>
 		<p>
@@ -270,7 +318,7 @@ if ( function_exists( 'get_wordcamp_post' ) ) {
 			<?php
 			printf(
 				/* translators: 1: first name, 2: last name */
-				esc_html__( 'The mailing address for %1$s %2$s is:', 'wordcamporg' ),
+				esc_html__( 'The home address of %1$s %2$s is:', 'wordcamporg' ),
 				esc_html( $first_name ),
 				esc_html( $last_name )
 			);
@@ -300,7 +348,7 @@ if ( function_exists( 'get_wordcamp_post' ) ) {
 		<p><?php esc_html_e( 'Sincerely,', 'wordcamporg' ); ?></p>
 		<?php if ( ! empty( $signature_image ) ) : ?>
 			<div class="signature-image">
-				<img src="<?php echo esc_url( $signature_image ); ?>" alt="<?php esc_attr_e( 'Signature', 'wordcamporg' ); ?>">
+				<img src="<?php echo esc_attr( basename( $signature_image ) ); ?>" alt="<?php esc_attr_e( 'Signature', 'wordcamporg' ); ?>">
 			</div>
 		<?php else : ?>
 			<p>&nbsp;</p>

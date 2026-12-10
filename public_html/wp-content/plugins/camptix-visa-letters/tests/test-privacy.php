@@ -72,13 +72,28 @@ class Test_CampTix_Visa_Letters_Privacy extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Eva', $dump );
 		$this->assertStringContainsString( 'Horvat', $dump );
 		$this->assertStringContainsString( 'Zagreb', $dump );
+		$this->assertStringContainsString( 'Ministry of the Interior', $dump );
 	}
 
 	/**
-	 * The export deliberately withholds the passport number and the date of birth.
+	 * The export labels the passport's issuing authority and the home address.
+	 */
+	public function test_export_labels_the_issuing_authority_and_home_address() {
+		$this->make_paid_letter( 'exportlabels' );
+
+		$export = ctx_vl_data_exporter( 'eva@example.org', 1 );
+		$names  = wp_list_pluck( $export['data'][0]['data'], 'name' );
+
+		$this->assertContains( 'Passport Issuing Authority', $names );
+		$this->assertContains( 'Home Address', $names );
+		$this->assertNotContains( 'Mailing Address', $names );
+	}
+
+	/**
+	 * The export deliberately withholds the passport number, its dates and the date of birth.
 	 *
 	 * An export request is authenticated by an emailed link, which is a weaker gate
-	 * than those two fields deserve.
+	 * than those fields deserve.
 	 */
 	public function test_export_withholds_the_passport_number_and_date_of_birth() {
 		$this->make_paid_letter( 'exportsecret' );
@@ -87,6 +102,8 @@ class Test_CampTix_Visa_Letters_Privacy extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'AB1234567', $dump );
 		$this->assertStringNotContainsString( '1990-04-17', $dump );
+		$this->assertStringNotContainsString( '2021-03-05', $dump );
+		$this->assertStringNotContainsString( '2031-03-05', $dump );
 		$this->assertStringNotContainsString( 'ctxvl1:', $dump );
 	}
 
@@ -125,6 +142,9 @@ class Test_CampTix_Visa_Letters_Privacy extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Horvat', $dump );
 		$this->assertStringNotContainsString( '1990-04-17', $dump );
 		$this->assertStringNotContainsString( 'Zagreb', $dump );
+		$this->assertStringNotContainsString( 'Ministry of the Interior', $dump );
+		$this->assertStringNotContainsString( '2021-03-05', $dump );
+		$this->assertStringNotContainsString( '2031-03-05', $dump );
 		$this->assertStringNotContainsString( 'ctxvl1:', $dump );
 		$this->assertStringNotContainsString( 'eva@example.org', $dump );
 	}

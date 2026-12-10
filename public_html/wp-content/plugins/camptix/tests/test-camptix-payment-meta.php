@@ -2,6 +2,8 @@
 
 defined( 'WPINC' ) || die();
 
+require_once __DIR__ . '/trait-wordcamp-root-blog.php';
+
 /**
  * Who can change an order's payment details.
  *
@@ -9,10 +11,26 @@ defined( 'WPINC' ) || die();
  * @covers CampTix_Plugin::skip_imported_payment_meta
  */
 class Test_CampTix_Payment_Meta extends WP_UnitTestCase {
+	use CampTix_Root_Blog_Fixture;
+
 	/**
 	 * @var int
 	 */
 	protected $attendee_id;
+
+	/**
+	 * @param WP_UnitTest_Factory $factory
+	 */
+	public static function wpSetUpBeforeClass( $factory ) {
+		self::create_wordcamp_root_blog( $factory );
+	}
+
+	/**
+	 * Tears down the shared fixtures created in wpSetUpBeforeClass().
+	 */
+	public static function wpTearDownAfterClass() {
+		self::delete_wordcamp_root_blog();
+	}
 
 	/**
 	 * An organizer, and an attendee of their event with a recorded payment.

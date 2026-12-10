@@ -155,6 +155,8 @@ class CampTix_Plugin {
 
 		// Hack to avoid object caching, see revenue report.
 		add_filter( 'get_post_metadata', array( $this, 'get_post_metadata' ), 10, 4 );
+		add_filter( 'is_protected_meta', array( $this, 'protect_payment_meta' ), 10, 2 );
+		add_filter( 'import_post_meta_key', array( $this, 'skip_imported_payment_meta' ) );
 
 		// Stuff that might need to redirect, thus not in [camptix] shortcode.
 		add_action( 'template_redirect', array( $this, 'template_redirect' ), 9 ); // earlier than the others.
@@ -2209,6 +2211,48 @@ class CampTix_Plugin {
 
 		unset( $meta_list, $id_list, $object_ids, $ids_array );
 		return $metadata;
+	}
+
+	/**
+	 * The meta keys holding an order's payment details.
+	 *
+	 * CampTix and its payment methods record them; they aren't edited by hand.
+	 *
+	 * @return string[]
+	 */
+	function get_payment_meta_keys() {
+		return array(
+			'tix_order_total',
+			'tix_payment_method',
+			'tix_refund_amount',
+			'tix_transaction_details',
+			'tix_transaction_id',
+		);
+	}
+
+	/**
+	 * Keep an order's payment details out of the custom field editors.
+	 *
+	 * @param bool   $protected Whether the key is protected.
+	 * @param string $meta_key  Meta key.
+	 *
+	 * @return bool
+	 */
+	function protect_payment_meta( $protected, $meta_key ) {
+		return $protected || in_array( $meta_key, $this->get_payment_meta_keys(), true );
+	}
+
+	/**
+	 * Leave an order's payment details out of imported content.
+	 *
+	 * They describe a payment made on the site that exported them.
+	 *
+	 * @param string|false $meta_key Meta key, or false to skip it.
+	 *
+	 * @return string|false
+	 */
+	function skip_imported_payment_meta( $meta_key ) {
+		return in_array( $meta_key, $this->get_payment_meta_keys(), true ) ? false : $meta_key;
 	}
 
 	/**

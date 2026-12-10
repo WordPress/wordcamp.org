@@ -161,7 +161,7 @@ function register_tix_invoice() {
  * @return string The contained filename, or an empty string.
  */
 function ctx_sanitize_invoice_document( $value ) {
-	$filename = basename( (string) $value );
+	$filename = is_scalar( $value ) ? basename( (string) $value ) : '';
 
 	return preg_match( '/^[A-Za-z0-9-]*-[A-Za-z0-9]{12}\.pdf\z/', $filename ) ? $filename : '';
 }

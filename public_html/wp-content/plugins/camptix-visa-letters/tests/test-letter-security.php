@@ -205,7 +205,7 @@ class Test_CampTix_Visa_Letters_Security extends WP_UnitTestCase {
 
 		list( , $letter_id ) = $this->make_paid_letter( 'legacy' );
 
-		$filename    = 'legacy-letter.pdf';
+		$filename    = '1-VL-2026-1-LegacyLetter.pdf';
 		$legacy_dir  = $basedir . '/camptix-visa-letters';
 		$legacy_path = $legacy_dir . '/' . $filename;
 

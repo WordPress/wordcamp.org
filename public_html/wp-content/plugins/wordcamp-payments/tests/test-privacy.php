@@ -573,6 +573,8 @@ class Test_Privacy extends WP_UnitTestCase {
 			array( Reimbursement_Requests\POST_TYPE, WCP_Payment_Request::POST_TYPE ),
 			\WordCamp\Budgets\Privacy\get_budget_request_post_types()
 		);
+
+		$this->assertSame( \WordCamp\Budgets\Sponsor_Invoices\POST_TYPE, \WordCamp\Budgets\Privacy\SPONSOR_INVOICE_POST_TYPE );
 	}
 
 	/**

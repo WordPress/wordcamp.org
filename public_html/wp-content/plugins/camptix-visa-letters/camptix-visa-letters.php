@@ -240,6 +240,59 @@ function register_tix_visa_letter() {
 			'label_count'               => _n_noop( 'Cancelled <span class="count">(%s)</span>', 'Cancelled <span class="count">(%s)</span>', 'wordcamporg' ),
 		)
 	);
+
+	/*
+	 * The add-on writes these itself, so they aren't editable as custom fields. Every write, the add-on's and the
+	 * importer's included, keeps them to the shape the add-on generates.
+	 */
+	register_post_meta(
+		'tix_visa_letter',
+		'visa_letter_document',
+		array(
+			'type'              => 'string',
+			'single'            => true,
+			'show_in_rest'      => false,
+			'auth_callback'     => '__return_false',
+			'sanitize_callback' => 'ctx_vl_sanitize_letter_document',
+		)
+	);
+
+	register_post_meta(
+		'tix_visa_letter',
+		'visa_letter_number',
+		array(
+			'type'              => 'string',
+			'single'            => true,
+			'show_in_rest'      => false,
+			'auth_callback'     => '__return_false',
+			'sanitize_callback' => 'ctx_vl_sanitize_letter_number',
+		)
+	);
+}
+
+/**
+ * Keep a letter's file name to one the add-on could have generated.
+ *
+ * Generated names are `<letter number>-<12 letters and digits>.pdf`. Anything else is stored empty, and the next
+ * generation picks a new name.
+ *
+ * @param mixed $value The meta value being stored.
+ * @return string The file name, or an empty string.
+ */
+function ctx_vl_sanitize_letter_document( $value ) {
+	$filename = is_scalar( $value ) ? basename( (string) $value ) : '';
+
+	return preg_match( '/^[A-Za-z0-9-]*-[A-Za-z0-9]{12}\.pdf\z/', $filename ) ? $filename : '';
+}
+
+/**
+ * Keep a letter number to the characters `create_letter_number()` uses.
+ *
+ * @param mixed $value The meta value being stored.
+ * @return string
+ */
+function ctx_vl_sanitize_letter_number( $value ) {
+	return is_scalar( $value ) ? preg_replace( '/[^A-Za-z0-9-]/', '', (string) $value ) : '';
 }
 
 /**
@@ -614,7 +667,7 @@ function ctx_vl_submitted_details() {
  * @return string|false Full path to the PDF, or false when there is no readable file.
  */
 function ctx_vl_locate_letter( $letter_id ) {
-	$letter_document = get_post_meta( $letter_id, 'visa_letter_document', true );
+	$letter_document = ctx_vl_sanitize_letter_document( get_post_meta( $letter_id, 'visa_letter_document', true ) );
 	$letters_dirname = ctx_vl_get_letters_dir();
 
 	if ( empty( $letter_document ) || ! $letters_dirname ) {

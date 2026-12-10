@@ -517,6 +517,15 @@ class WordCamp_New_Site {
 			return;
 		}
 
+		// The lead organizer owns the site, so a username the save rejected, cleaned as the save cleans it, doesn't create it.
+		$username = esc_attr( wp_unslash( $_POST[ wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) ] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- see note at top of file
+
+		if ( $username && is_wp_error( Event_Admin::standardize_usernames( explode( ',', $username ), 'error' ) ) ) {
+			$GLOBALS['wordcamp_admin']->active_admin_notices[] = 6;
+			Logger\log( 'return_unknown_lead_organizer', compact( 'wordcamp_id', 'url' ) );
+			return;
+		}
+
 		$path           = isset( $url_components['path'] ) ? $url_components['path'] : '';
 		$wordcamp_meta  = get_post_custom( $wordcamp_id );
 		$lead_organizer = $this->get_user_or_current_user( $wordcamp_meta['WordPress.org Username'][0] );

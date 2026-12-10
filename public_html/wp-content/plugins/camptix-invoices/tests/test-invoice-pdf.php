@@ -343,4 +343,178 @@ class Test_CampTix_Invoice_PDF extends WP_UnitTestCase {
 
 		$this->assertSame( array(), $warnings );
 	}
+
+	/**
+	 * Files are written to the working folder, whatever name they're given.
+	 *
+	 * @covers WordCamp_Docs_PDF_Generator::get_tmp_folder
+	 */
+	public function test_files_stay_in_the_working_folder() {
+		$generator = new WordCamp_Docs_PDF_Generator();
+		$outside   = $generator->tmp_folder_base . 'wcdocs-test-outside.html';
+
+		try {
+			$path = $generator->write_file( '../wcdocs-test-outside.html', 'Paid in full.' );
+
+			$this->assertSame( $generator->get_tmp_folder() . 'wcdocs-test-outside.html', $path );
+			$this->assertFileExists( $path );
+			$this->assertFileDoesNotExist( $outside );
+		} finally {
+			$generator->delete_tmp_folder();
+			if ( file_exists( $outside ) ) {
+				wp_delete_file( $outside );
+			}
+		}
+	}
+
+	/**
+	 * Only the web server's user can open the working folder.
+	 *
+	 * @covers WordCamp_Docs_PDF_Generator::get_tmp_folder
+	 */
+	public function test_the_working_folder_is_private() {
+		$generator = new WordCamp_Docs_PDF_Generator();
+
+		$this->assertSame( 0700, fileperms( $generator->get_tmp_folder() ) & 0777 );
+
+		$generator->delete_tmp_folder();
+	}
+
+	/**
+	 * A finished invoice with the details the template needs.
+	 *
+	 * @param string $invoice_number The number, stored as given.
+	 *
+	 * @return int
+	 */
+	private function create_invoice( $invoice_number ) {
+		$invoice_id = self::factory()->post->create( array( 'post_type' => 'tix_invoice' ) );
+		update_post_meta( $invoice_id, 'invoice_number', $invoice_number );
+		update_post_meta( $invoice_id, 'invoice_metas', array( 'name' => 'Jane Doe' ) );
+		update_post_meta(
+			$invoice_id,
+			'original_order',
+			array(
+				'items' => array(),
+				'total' => 0,
+			)
+		);
+
+		return $invoice_id;
+	}
+
+	/**
+	 * Generate an invoice's PDF from a plain template, so rendering needs no web fonts or images.
+	 *
+	 * @param int $invoice_id The invoice.
+	 *
+	 * @return mixed What `create_invoice_document()` returns.
+	 */
+	private function create_plain_invoice_document( $invoice_id ) {
+		$theme_dir   = get_temp_dir() . uniqid( 'ctx-inv-theme-' );
+		$theme_paths = array( $GLOBALS['wp_stylesheet_path'] ?? null, $GLOBALS['wp_template_path'] ?? null );
+
+		wp_mkdir_p( $theme_dir );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+		file_put_contents( $theme_dir . '/invoice-template.php', '<html><body><p>Invoice <?php echo esc_html( $invoice_number ); ?></p></body></html>' );
+		// Where `locate_template()` looks. Both, or it looks the theme up again.
+		$GLOBALS['wp_stylesheet_path'] = $theme_dir; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+		$GLOBALS['wp_template_path']   = $theme_dir; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+
+		require_once CTX_INV_DIR . '/includes/class-camptix-addon-invoices.php';
+
+		try {
+			return CampTix_Addon_Invoices::create_invoice_document( $invoice_id );
+		} finally {
+			list( $GLOBALS['wp_stylesheet_path'], $GLOBALS['wp_template_path'] ) = $theme_paths; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring them.
+			wp_delete_file( $theme_dir . '/invoice-template.php' );
+			rmdir( $theme_dir );
+		}
+	}
+
+	/**
+	 * An invoice's file is named from its number's letters, digits and hyphens, and stored with the others.
+	 *
+	 * @covers CampTix_Addon_Invoices::create_invoice_document
+	 */
+	public function test_invoice_files_are_named_from_the_number() {
+		$invoice_id   = $this->create_invoice( '../ctx-inv-outside' );
+		$invoices_dir = wp_upload_dir()['basedir'] . '/camptix-invoices';
+
+		$this->create_plain_invoice_document( $invoice_id );
+
+		$filename = get_post_meta( $invoice_id, 'invoice_document', true );
+		$outside  = glob( dirname( $invoices_dir ) . '/ctx-inv-outside*' );
+		$path     = $invoices_dir . '/' . $filename;
+		$header   = file_exists( $path ) ? file_get_contents( $path, false, null, 0, 5 ) : '';
+
+		array_map( 'wp_delete_file', array_merge( $outside, array( $path ) ) );
+
+		$this->assertMatchesRegularExpression( '/^ctx-inv-outside-[A-Za-z0-9]{12}\.pdf$/', $filename );
+		$this->assertSame( '%PDF-', $header );
+		$this->assertSame( array(), $outside );
+	}
+
+	/**
+	 * Cleaning up is safe when nothing was written, or the working folder couldn't be made.
+	 *
+	 * @covers WordCamp_Docs_PDF_Generator::delete_tmp_folder
+	 */
+	public function test_cleaning_up_without_a_working_folder() {
+		$generator = new WordCamp_Docs_PDF_Generator();
+
+		$this->assertTrue( $generator->delete_tmp_folder() );
+		$this->assertDirectoryDoesNotExist( $generator->tmp_folder_base . $generator->working_folder_name );
+
+		$generator->tmp_folder_base = __FILE__ . '/';
+
+		$this->assertTrue( $generator->delete_tmp_folder() );
+	}
+
+	/**
+	 * An invoice that can't be stored leaves no working files behind.
+	 *
+	 * @covers CampTix_Addon_Invoices::create_invoice_document
+	 */
+	public function test_a_failed_invoice_leaves_no_working_files() {
+		$invoice_id     = $this->create_invoice( '1-1' );
+		$working_folder = glob( ( new WordCamp_Docs_PDF_Generator() )->tmp_folder_base . 'wcdocs_*', GLOB_ONLYDIR );
+		$warnings       = array();
+		$logged         = array();
+
+		add_action(
+			'camptix_log_raw',
+			function ( $message ) use ( &$logged ) {
+				$logged[] = $message;
+			}
+		);
+
+		// Somewhere the PDF can't be copied to.
+		add_filter(
+			'upload_dir',
+			function ( $dirs ) {
+				$dirs['basedir'] = __FILE__ . '/uploads';
+				return $dirs;
+			}
+		);
+
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- The failed copy warns, which is expected here.
+		set_error_handler(
+			function ( $errno, $errstr ) use ( &$warnings ) {
+				$warnings[] = $errstr;
+				return true;
+			},
+			E_WARNING
+		);
+
+		try {
+			$result = $this->create_plain_invoice_document( $invoice_id );
+		} finally {
+			restore_error_handler();
+		}
+
+		$this->assertFalse( $result );
+		$this->assertSame( array( 'Invoice PDF generation failed: could not move the PDF into the uploads directory.' ), $logged );
+		$this->assertSame( $working_folder, glob( ( new WordCamp_Docs_PDF_Generator() )->tmp_folder_base . 'wcdocs_*', GLOB_ONLYDIR ) );
+	}
 }

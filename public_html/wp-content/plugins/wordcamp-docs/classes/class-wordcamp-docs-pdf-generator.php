@@ -256,7 +256,7 @@ class WordCamp_Docs_PDF_Generator {
 
 	/**
 	 * Returns the path to this instance's temporary folder.
-	 * Optionally you can include a filename that will be relative to that path.
+	 * Optionally you can include a filename, which is kept inside that folder.
 	 *
 	 * @param string $filename Optional. Filename to be appended onto the end of the path.
 	 *
@@ -266,10 +266,10 @@ class WordCamp_Docs_PDF_Generator {
 		$path = trailingslashit( $this->tmp_folder_base ) . $this->working_folder_name . '/';
 
 		if ( ! is_dir( $path ) ) {
-			mkdir( $path, 0777, true );
+			mkdir( $path, 0700, true );
 		}
 
-		return $path . $filename;
+		return $path . basename( $filename );
 	}
 
 	/**
@@ -279,11 +279,20 @@ class WordCamp_Docs_PDF_Generator {
 	 * @return bool True on success or false on failure.
 	 */
 	public function delete_tmp_folder() {
-		$tmp_folder = $this->get_tmp_folder();
+		$tmp_folder = trailingslashit( $this->tmp_folder_base ) . $this->working_folder_name . '/';
 
-		$files = array_diff( scandir( $tmp_folder ), array( '.', '..' ) );
+		// Nothing was written, or the folder couldn't be created.
+		if ( ! is_dir( $tmp_folder ) ) {
+			return true;
+		}
 
-		foreach ( $files as $file ) {
+		$files = scandir( $tmp_folder );
+
+		if ( false === $files ) {
+			return false;
+		}
+
+		foreach ( array_diff( $files, array( '.', '..' ) ) as $file ) {
 			unlink( $tmp_folder . $file );
 		}
 

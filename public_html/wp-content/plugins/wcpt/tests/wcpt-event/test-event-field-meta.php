@@ -222,6 +222,8 @@ class Test_Event_Field_Meta extends WP_UnitTestCase {
 	public function data_username_fields() {
 		return array(
 			'Meetup primary organizer' => array( 'wp_meetup', 'Primary organizer WordPress.org username', 'Meetup Location' ),
+			'Meetup co-organizers'     => array( 'wp_meetup', 'Co-Organizers usernames (seperated by comma)', 'Meetup Location' ),
+			'WordCamp lead organizer'  => array( 'wordcamp', 'WordPress.org Username', 'Sponsor Wrangler Name' ),
 			'WordCamp mentor'          => array( 'wordcamp', 'Mentor WordPress.org User Name', 'Mentor Name' ),
 		);
 	}

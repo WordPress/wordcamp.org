@@ -517,8 +517,8 @@ class WordCamp_New_Site {
 			return;
 		}
 
-		// The lead organizer owns the site, so a save that rejected their username doesn't create it.
-		$username = sanitize_text_field( wp_unslash( $_POST[ wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) ] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- see note at top of file
+		// The lead organizer owns the site, so a username the save rejected, cleaned as the save cleans it, doesn't create it.
+		$username = esc_attr( wp_unslash( $_POST[ wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) ] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- see note at top of file
 
 		if ( $username && is_wp_error( Event_Admin::standardize_usernames( explode( ',', $username ), 'error' ) ) ) {
 			$GLOBALS['wordcamp_admin']->active_admin_notices[] = 6;

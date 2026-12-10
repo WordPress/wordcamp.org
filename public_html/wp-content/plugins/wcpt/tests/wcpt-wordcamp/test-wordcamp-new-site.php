@@ -682,15 +682,18 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 			'Multi-Event Sponsor Region' => self::factory()->term->create( array( 'taxonomy' => \MES_Region::TAXONOMY_SLUG ) ),
 		) );
 
+		self::factory()->user->create( array( 'user_login' => 'knownorganizer' ) );
+
 		$GLOBALS['super_admins'] = array( get_userdata( $network_admin )->user_login ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unset below.
 		wp_set_current_user( $network_admin );
 
 		// Sites are only created on the first `wcpt_metabox_save_done` of a request.
 		$wp_actions['wcpt_metabox_save_done'] = 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The test case restores hook globals.
 
+		// The save rejects this name, though stripping the tag from it would leave one the site knows.
 		$_POST = array(
 			wcpt_key_to_str( 'create-site-in-network-wcpt_url', 'wcpt_' ) => 'on',
-			wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) => 'nosuchorganizer',
+			wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) => 'knownorganizer<typo>',
 		);
 
 		try {

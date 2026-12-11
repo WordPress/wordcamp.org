@@ -846,8 +846,22 @@ class WordCamp_Central_Theme {
 	 * @return array An array of sizes.
 	 */
 	public static function get_tshirt_sizes( $wordcamp_id ) {
-		// TODO: Implement some caching.
-		$sizes = self::_get_tshirt_sizes( $wordcamp_id );
+		$cache_key = 'wcorg_tshirt_sizes_' . absint( $wordcamp_id );
+		$sizes     = get_transient( $cache_key );
+
+		if ( is_array( $sizes ) ) {
+			return $sizes;
+		}
+
+		$sizes    = self::_get_tshirt_sizes( $wordcamp_id );
+		$end_date = (int) get_post_meta( $wordcamp_id, 'End Date (YYYY-mm-dd)', true );
+		$end_date = $end_date ?: (int) get_post_meta( $wordcamp_id, 'Start Date (YYYY-mm-dd)', true );
+
+		// Past camps don't get new attendees.
+		$expiration = $end_date && $end_date < time() - DAY_IN_SECONDS ? WEEK_IN_SECONDS : HOUR_IN_SECONDS;
+
+		set_transient( $cache_key, $sizes, $expiration );
+
 		return $sizes;
 	}
 

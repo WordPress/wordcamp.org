@@ -1160,4 +1160,47 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 	public function stop_redirect() {
 		throw new WPDieException( 'redirect' );
 	}
+
+	/**
+	 * Claiming a ticket replaces its edit token, so the claim link the buyer copied stops working.
+	 *
+	 * @covers CampTix_Require_Login::update_attendee_post_meta
+	 */
+	public function test_claiming_a_ticket_replaces_its_edit_token() {
+		/** @var CampTix_Require_Login $require_login */
+		$require_login = $this->get_addon( 'CampTix_Require_Login' );
+		$claimer       = self::factory()->user->create_and_get( array( 'user_email' => 'claimer@example.org' ) );
+		$attendee_id   = $this->create_attendee( 'Unconfirmed', 'Person', 'unconfirmed@example.org', CampTix_Require_Login::UNCONFIRMED_USERNAME );
+		$claim_token   = 'abc123';
+		$new_info      = array( 'email' => 'claimer@example.org' );
+
+		update_post_meta( $attendee_id, 'tix_edit_token', $claim_token );
+
+		// Logged out, nothing changes.
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		$this->assertSame( $claim_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
+
+		// Anything syncing on the username change has to see the new token.
+		$token_on_username_change = null;
+		$watch_username           = function ( $meta_id, $object_id, $meta_key ) use ( &$token_on_username_change ) {
+			if ( 'tix_username' === $meta_key ) {
+				$token_on_username_change = get_post_meta( $object_id, 'tix_edit_token', true );
+			}
+		};
+		add_action( 'updated_post_meta', $watch_username, 10, 3 );
+
+		wp_set_current_user( $claimer->ID );
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		remove_action( 'updated_post_meta', $watch_username, 10 );
+
+		$new_token = get_post_meta( $attendee_id, 'tix_edit_token', true );
+		$this->assertSame( $new_token, $token_on_username_change );
+		$this->assertSame( $claimer->user_login, get_post_meta( $attendee_id, 'tix_username', true ) );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}$/', $new_token );
+		$this->assertNotSame( $claim_token, $new_token );
+
+		// The owner saving again keeps the token they have.
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		$this->assertSame( $new_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
+	}
 }

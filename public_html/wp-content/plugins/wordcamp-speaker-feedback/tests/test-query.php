@@ -38,6 +38,7 @@ class Test_SpeakerFeedback_Query extends WP_UnitTestCase {
 		self::$users['speaker']     = $factory->user->create_and_get( array( 'role' => 'subscriber' ) );
 		self::$users['non-speaker'] = $factory->user->create_and_get( array( 'role' => 'subscriber' ) );
 		self::$users['editor']      = $factory->user->create_and_get( array( 'role' => 'editor' ) );
+		self::$users['contributor'] = $factory->user->create_and_get( array( 'role' => 'contributor' ) );
 
 		self::$posts['speaker'] = $factory->post->create_and_get( array(
 			'post_type'  => 'wcb_speaker',
@@ -123,5 +124,37 @@ class Test_SpeakerFeedback_Query extends WP_UnitTestCase {
 		$response = rest_do_request( new \WP_REST_Request( 'GET', '/wp/v2/comments/' . $comment_id ) );
 
 		$this->assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * Data provider for test_rest_comment_list().
+	 *
+	 * @return array
+	 */
+	public function data_rest_comment_list() {
+		return array(
+			'contributor' => array( 'contributor', 0 ),
+			'editor'      => array( 'editor', 1 ),
+		);
+	}
+
+	/**
+	 * @covers \WordCamp\SpeakerFeedback\Query\rest_comment_query()
+	 * @dataProvider data_rest_comment_list
+	 *
+	 * @param string $user
+	 * @param int    $expected_total
+	 */
+	public function test_rest_comment_list( $user, $expected_total ) {
+		wp_set_current_user( self::$users[ $user ]->ID );
+
+		$request = new \WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'type', COMMENT_TYPE );
+		$request->set_param( 'post', self::$posts['session']->ID );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( $expected_total, $response->get_data() );
+		$this->assertSame( $expected_total, (int) $response->get_headers()['X-WP-Total'] );
 	}
 }

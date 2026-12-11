@@ -9,6 +9,7 @@ defined( 'WPINC' ) || die();
 
 add_action( 'pre_get_comments', __NAMESPACE__ . '\pre_get_comments', 99 );
 add_filter( 'rest_prepare_comment', __NAMESPACE__ . '\rest_prepare_comment', PHP_INT_MAX, 2 );
+add_filter( 'rest_comment_query', __NAMESPACE__ . '\rest_comment_query' );
 
 /**
  * Only return feedback comments from the query when that type is specifically called for.
@@ -38,6 +39,22 @@ function pre_get_comments( &$query_ref ) {
 	}
 
 	$query_ref->query_vars['type__not_in'] = $type_vars['type__not_in'];
+}
+
+/**
+ * Leave feedback comments out of REST comment lists for users who can't moderate them.
+ *
+ * @param array $args
+ *
+ * @return array
+ */
+function rest_comment_query( $args ) {
+	if ( ! current_user_can( 'moderate_comments' ) ) {
+		$args['type__not_in']   = (array) ( $args['type__not_in'] ?? array() );
+		$args['type__not_in'][] = COMMENT_TYPE;
+	}
+
+	return $args;
 }
 
 /**

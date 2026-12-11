@@ -35,6 +35,10 @@
  *   POST /event/{id}/check-in/{comment_id}
  *        Check one RSVP in, or undo it.
  *
+ *   POST /event/{id}/check-in/all
+ *        Check in everyone who RSVP'd attending, so at a big event the
+ *        organizer only unticks the few who didn't come (#2468).
+ *
  *   POST /event/{id}/walk-in
  *        Add someone by username and check them in.
  *
@@ -43,7 +47,7 @@
  *
  * Every route takes an optional `recurrence_id`, resolved through the same
  * `wporg_groups_frontend_before_rsvp` filter as the RSVP route, so a series'
- * dates each have their own list. All three return the updated list.
+ * dates each have their own list. All of them return the updated list.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -157,6 +161,20 @@ function register_routes(): void {
 					'type'     => 'boolean',
 					'required' => true,
 				),
+				'recurrence_id' => $recurrence_arg,
+			),
+		)
+	);
+
+	register_rest_route(
+		NAMESPACE_V1,
+		'/event/(?P<id>\d+)/check-in/all',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\check_in_everyone',
+			'permission_callback' => __NAMESPACE__ . '\permissions_check',
+			'args'                => array(
+				'id'            => $id_arg,
 				'recurrence_id' => $recurrence_arg,
 			),
 		)
@@ -641,6 +659,44 @@ function update_check_in( WP_REST_Request $request ) {
 	}
 
 	set_checked_in( $comment, (bool) $request->get_param( 'checked_in' ) );
+
+	return new WP_REST_Response( build_list( $event, $event_id ) );
+}
+
+/**
+ * POST /event/{id}/check-in/all
+ *
+ * Checks in every attending RSVP on the list that isn't checked in yet.
+ * The waiting list is left alone: those people weren't expected to come,
+ * so ticking them all would record them as attended unless the organizer
+ * unticked each one. They are still checked in one by one.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return WP_REST_Response|WP_Error
+ */
+function check_in_everyone( WP_REST_Request $request ) {
+	$event = resolve_event( $request );
+	if ( is_wp_error( $event ) ) {
+		return $event;
+	}
+
+	$open = assert_open( $event );
+	if ( is_wp_error( $open ) ) {
+		return $open;
+	}
+
+	$event_id = (int) $request->get_param( 'id' );
+
+	foreach ( build_list( $event, $event_id )['attendees'] as $attendee ) {
+		if ( $attendee['checkedIn'] || 'attending' !== $attendee['status'] ) {
+			continue;
+		}
+
+		$comment = get_comment( $attendee['commentId'] );
+		if ( $comment instanceof WP_Comment ) {
+			set_checked_in( $comment, true );
+		}
+	}
 
 	return new WP_REST_Response( build_list( $event, $event_id ) );
 }

@@ -158,6 +158,7 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 					'sponsor_name' => 'Acme & Co',
 					'amount_usd'   => 1200.0,
 					'prorated'     => false,
+					'skipped'      => 0,
 				),
 			),
 			$totals
@@ -256,6 +257,25 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 		$totals = $this->report()->get_agreement_totals();
 
 		$this->assertEqualsWithDelta( 100.0, $totals[ $mes_id ]['amount_usd'], 0.001 );
+		$this->assertSame( 1, $totals[ $mes_id ]['skipped'] );
+	}
+
+	/**
+	 * An agreement whose only rows have errors is still reported, so the entered money doesn't
+	 * vanish without a word.
+	 */
+	public function test_agreement_with_only_error_rows_is_reported() {
+		$invalid = array(
+			'end'   => '2024-12-31',
+			'error' => 'The end date is before the start date.',
+		);
+
+		$mes_id = $this->agreement( array( $this->row( $invalid ) ) );
+		$totals = $this->report()->get_agreement_totals();
+
+		$this->assertArrayHasKey( $mes_id, $totals );
+		$this->assertSame( 0.0, $totals[ $mes_id ]['amount_usd'] );
+		$this->assertSame( 1, $totals[ $mes_id ]['skipped'] );
 	}
 
 	/**
@@ -439,6 +459,24 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 		$this->assertStringContainsString( '900.00', $html );
 		$this->assertStringContainsString( 'prorated to the date range', $html );
 		$this->assertStringContainsString( 'Total spend (USD)', $html );
+	}
+
+	/**
+	 * The portfolio says how many of the agreement's amounts aren't counted.
+	 */
+	public function test_render_says_how_many_amounts_are_not_counted() {
+		$agreements = array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => 0.0,
+				'prorated'     => false,
+				'skipped'      => 2,
+			),
+		);
+
+		$html = $this->render( array(), $agreements );
+
+		$this->assertStringContainsString( "2 amounts on the agreement have errors and aren't counted. Fix them on the agreement.", $html );
 	}
 
 	/**

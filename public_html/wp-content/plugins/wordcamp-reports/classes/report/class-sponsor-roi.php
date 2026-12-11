@@ -522,6 +522,10 @@ class Sponsor_ROI extends Base {
 	 * goes into `measured_spend_usd`. An agreement with amounts but no camp rows still
 	 * gets a portfolio, so the money doesn't go missing.
 	 *
+	 * A camp's reach is counted once per portfolio, even when it has more than one of the
+	 * agreement's sponsor posts (a pushed copy and a post linked case by case). Their spend is
+	 * added up.
+	 *
 	 * @param array $data             The data to compile.
 	 * @param array $agreement_totals Optional. From get_agreement_totals().
 	 *
@@ -529,9 +533,12 @@ class Sponsor_ROI extends Base {
 	 */
 	public function compile_report_data( array $data, array $agreement_totals = array() ) {
 		$portfolios = array();
+		$counted    = array(); // Camps whose reach a portfolio already has: portfolio key => wordcamp_id => true.
 
 		foreach ( $data as $row ) {
-			$key = $row['rollup_key'];
+			$key      = $row['rollup_key'];
+			$spend    = $row['spend_usd'] ?? 0.0; // Private field, absent in a public context.
+			$measured = ! empty( $row['attendance_measured'] );
 
 			if ( ! isset( $portfolios[ $key ] ) ) {
 				$portfolios[ $key ] = self::empty_portfolio( $row['sponsor_name'], $row['mes_id'] );
@@ -539,14 +546,24 @@ class Sponsor_ROI extends Base {
 
 			$portfolios[ $key ]['camps'][]                      = $row;
 			$portfolios[ $key ]['tiers'][ $row['wordcamp_id'] ] = $row['tier'];
-			$portfolios[ $key ]['totals']['invoice_spend_usd'] += $row['spend_usd'] ?? 0.0; // Private field, absent in a public context.
-			$portfolios[ $key ]['totals']['registered']        += $row['registered'];
+			$portfolios[ $key ]['totals']['invoice_spend_usd'] += $spend;
+
+			if ( $measured ) {
+				$portfolios[ $key ]['totals']['measured_spend_usd'] += $spend;
+			}
+
+			if ( isset( $counted[ $key ][ $row['wordcamp_id'] ] ) ) {
+				continue;
+			}
+
+			$counted[ $key ][ $row['wordcamp_id'] ] = true;
+
+			$portfolios[ $key ]['totals']['registered'] += $row['registered'];
 			++$portfolios[ $key ]['totals']['camp_count'];
 
-			if ( ! empty( $row['attendance_measured'] ) ) {
+			if ( $measured ) {
 				$portfolios[ $key ]['totals']['attended']            += $row['attended'];
 				$portfolios[ $key ]['totals']['measured_registered'] += $row['registered'];
-				$portfolios[ $key ]['totals']['measured_spend_usd']  += $row['spend_usd'] ?? 0.0;
 			} else {
 				++$portfolios[ $key ]['totals']['unmeasured_camps'];
 			}
@@ -561,6 +578,7 @@ class Sponsor_ROI extends Base {
 
 			$portfolios[ $key ]['totals']['agreement_usd']      = (float) $agreement['amount_usd'];
 			$portfolios[ $key ]['totals']['agreement_prorated'] = (bool) $agreement['prorated'];
+			$portfolios[ $key ]['totals']['agreement_skipped']  = (int) ( $agreement['skipped'] ?? 0 );
 		}
 
 		foreach ( $portfolios as &$portfolio ) {
@@ -603,6 +621,7 @@ class Sponsor_ROI extends Base {
 				'invoice_spend_usd'   => 0.0,
 				'agreement_usd'       => 0.0,
 				'agreement_prorated'  => false,
+				'agreement_skipped'   => 0,
 				'measured_spend_usd'  => 0.0,
 				'registered'          => 0,
 				'measured_registered' => 0,
@@ -625,15 +644,17 @@ class Sponsor_ROI extends Base {
 	 * than cached with the camp rows, so an edited amount shows up at once.
 	 *
 	 * A row whose dates reach outside the range counts only the days inside it. Each row is
-	 * converted at the rate on its start date. Rows saved with an error don't count.
+	 * converted at the rate on its start date. Rows saved with an error don't count, but they're
+	 * counted in `skipped`, so the report can say so instead of the money silently going missing.
 	 *
 	 * @return array {
 	 *     Keyed by `mes` post ID; empty in a public context. An agreement with no row in the
-	 *     range is left out.
+	 *     range is left out, unless some of its rows have errors.
 	 *
 	 *     @type string $sponsor_name The agreement's title, decoded.
 	 *     @type float  $amount_usd
 	 *     @type bool   $prorated     True when any row counted only in part.
+	 *     @type int    $skipped      How many rows have errors and don't count.
 	 * }
 	 */
 	public function get_agreement_totals(): array {
@@ -677,9 +698,11 @@ class Sponsor_ROI extends Base {
 			$amount_usd = 0.0;
 			$prorated   = false;
 			$counted    = false;
+			$skipped    = 0;
 
 			foreach ( (array) $agreement['rows'] as $row ) {
 				if ( ! self::is_valid_agreement_row( $row ) ) {
+					++$skipped;
 					continue;
 				}
 
@@ -694,11 +717,12 @@ class Sponsor_ROI extends Base {
 				$amount_usd += $this->to_base_currency( (float) $row['amount'] * $share, $row['currency'], $row['start'] );
 			}
 
-			if ( $counted ) {
+			if ( $counted || $skipped ) {
 				$totals[ $mes_id ] = array(
 					'sponsor_name' => $agreement['sponsor_name'],
 					'amount_usd'   => $amount_usd,
 					'prorated'     => $prorated,
+					'skipped'      => $skipped,
 				);
 			}
 		}

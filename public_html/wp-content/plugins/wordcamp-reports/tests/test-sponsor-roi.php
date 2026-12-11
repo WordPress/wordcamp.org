@@ -848,4 +848,53 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$this->assertSame( 200.0, $compiled['local-5-9']['totals']['spend_usd'] );
 		$this->assertSame( 900.0, $compiled['7']['totals']['agreement_usd'] );
 	}
+
+	/**
+	 * The count of an agreement's amounts that have errors is passed on to the view.
+	 */
+	public function test_compile_passes_on_skipped_amounts() {
+		$agreements = array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => 0.0,
+				'prorated'     => false,
+				'skipped'      => 1,
+			),
+		);
+
+		$totals = $this->report()->compile_report_data( array(), $agreements )['7']['totals'];
+
+		$this->assertSame( 1, $totals['agreement_skipped'] );
+		$this->assertSame( 0, $this->report()->compile_report_data( array(), $this->agreement_totals() )['7']['totals']['agreement_skipped'] );
+	}
+
+	/**
+	 * Two sponsor posts for one agreement at one camp (a pushed copy and a linked post) count
+	 * the camp's reach once, and both posts' spend.
+	 */
+	public function test_compile_counts_a_camps_reach_once_per_portfolio() {
+		$camp = array(
+			'rollup_key'          => '7',
+			'mes_id'              => 7,
+			'wordcamp_id'         => 3,
+			'registered'          => 200,
+			'attended'            => 100,
+			'attendance_measured' => true,
+		);
+
+		$rows = array(
+			$this->row( array_merge( $camp, array( 'spend_usd' => 100.0 ) ) ),
+			$this->row( array_merge( $camp, array( 'spend_usd' => 50.0 ) ) ),
+		);
+
+		$portfolio = $this->report()->compile_report_data( $rows )['7'];
+
+		$this->assertSame( 1, $portfolio['totals']['camp_count'] );
+		$this->assertSame( 200, $portfolio['totals']['registered'] );
+		$this->assertSame( 100, $portfolio['totals']['attended'] );
+		$this->assertSame( 200, $portfolio['totals']['measured_registered'] );
+		$this->assertSame( 150.0, $portfolio['totals']['invoice_spend_usd'] );
+		$this->assertSame( 150.0, $portfolio['totals']['measured_spend_usd'] );
+		$this->assertCount( 2, $portfolio['camps'] );
+	}
 }

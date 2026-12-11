@@ -40,6 +40,11 @@ defined( 'WPINC' ) || die();
 						<?php if ( $portfolio['totals']['agreement_prorated'] ) : ?>
 							<em>— prorated to the date range</em>
 						<?php endif; ?>
+						<?php if ( 1 === $portfolio['totals']['agreement_skipped'] ) : ?>
+							<br /><em>1 amount on the agreement has an error and isn't counted. Fix it on the agreement.</em>
+						<?php elseif ( $portfolio['totals']['agreement_skipped'] > 1 ) : ?>
+							<br /><em><?php echo absint( $portfolio['totals']['agreement_skipped'] ); ?> amounts on the agreement have errors and aren't counted. Fix them on the agreement.</em>
+						<?php endif; ?>
 					</td>
 				</tr>
 				<tr>

@@ -217,6 +217,21 @@ class Test_Groups_Directory extends Groups_TestCase {
 	}
 
 	/**
+	 * An unlisted group is left off the list (#2566).
+	 */
+	public function test_list_leaves_out_unlisted_groups() {
+		update_site_meta( self::$groups['berlin'], \WordCamp\Groups\Archive\UNLISTED_META, 1 );
+		wp_cache_flush_group( Groups_Directory\CACHE_GROUP );
+
+		try {
+			$this->assertSame( array( 'online', 'istanbul' ), $this->listed( $this->render( '/group/' ) ) );
+		} finally {
+			delete_site_meta( self::$groups['berlin'], \WordCamp\Groups\Archive\UNLISTED_META );
+			wp_cache_flush_group( Groups_Directory\CACHE_GROUP );
+		}
+	}
+
+	/**
 	 * Every location reads in the list's language, not in its group's.
 	 */
 	public function test_locations_use_the_list_language() {

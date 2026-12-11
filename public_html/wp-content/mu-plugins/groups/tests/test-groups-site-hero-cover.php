@@ -35,6 +35,16 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	}
 
 	/**
+	 * Re-add the theme's hook for every test: `WP_UnitTestCase` restores its
+	 * saved hooks after each one, and `functions.php` is only loaded once.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		add_filter( 'render_block_core/post-featured-image', 'WordCamp\\Groups\\Site\\render_home_hero_image', 10, 2 );
+	}
+
+	/**
 	 * Put back the front page settings and cover a test changed.
 	 */
 	protected function tearDown(): void {
@@ -123,10 +133,13 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	 * Featured images elsewhere, such as an event's hero, are left alone.
 	 */
 	public function test_leaves_other_featured_images_alone() {
-		$post_id = self::factory()->post->create();
-		set_post_thumbnail( $post_id, $this->create_image( 'news.jpg' ) );
-		$this->go_to( get_permalink( $post_id ) );
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
 
-		$this->assertStringContainsString( 'news.jpg', do_blocks( '<!-- wp:post-featured-image /-->' ) );
+		$block = array(
+			'blockName' => 'core/post-featured-image',
+			'attrs'     => array( 'className' => 'groups-site-event-hero-image' ),
+		);
+
+		$this->assertSame( '<figure>event</figure>', \WordCamp\Groups\Site\render_home_hero_image( '<figure>event</figure>', $block ) );
 	}
 }

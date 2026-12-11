@@ -467,9 +467,13 @@ class Test_Sponsor_ROI_Integration extends WP_UnitTestCase {
 
 		restore_current_blog();
 
-		$names = wp_list_pluck( $filtered->get_data(), 'sponsor_name' );
+		$data  = $filtered->get_data();
+		$names = wp_list_pluck( $data, 'sponsor_name' );
 		sort( $names );
 
 		$this->assertSame( array( 'Linked Flagship Post', 'Pushed Copy' ), $names );
+
+		// Both posts are at one camp, so its reach counts once in the agreement's portfolio.
+		$this->assertSame( 1, $filtered->compile_report_data( $data )['9']['totals']['camp_count'] );
 	}
 }

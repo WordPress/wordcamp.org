@@ -327,4 +327,114 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 
 		$this->assertSame( array(), $report->get_agreement_totals() );
 	}
+
+	/**
+	 * Render the report's HTML for the given camp rows and agreement totals.
+	 *
+	 * @param array $data       Raw camp rows.
+	 * @param array $agreements From get_agreement_totals().
+	 *
+	 * @return string
+	 */
+	protected function render( array $data, array $agreements ) {
+		$options = array(
+			'cache_data' => false,
+			'public'     => false,
+		);
+
+		$report = new class( '2025-01-01', '2025-12-31', 0, $options ) extends Sponsor_ROI {
+			/**
+			 * Camp rows to report.
+			 *
+			 * @var array
+			 */
+			public $fixture_data = array();
+
+			/**
+			 * Agreement totals to report.
+			 *
+			 * @var array
+			 */
+			public $fixture_agreements = array();
+
+			/**
+			 * The fixture rows instead of a query.
+			 *
+			 * @return array
+			 */
+			public function get_data() {
+				return $this->fixture_data;
+			}
+
+			/**
+			 * The fixture totals instead of a query.
+			 *
+			 * @return array
+			 */
+			public function get_agreement_totals(): array {
+				return $this->fixture_agreements;
+			}
+		};
+
+		$report->fixture_data       = $data;
+		$report->fixture_agreements = $agreements;
+
+		ob_start();
+		$report->render_html();
+
+		return ob_get_clean();
+	}
+
+	/**
+	 * An agreement's portfolio shows camp invoices, agreement amounts and their total.
+	 */
+	public function test_render_shows_agreement_amounts() {
+		$agreements = array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => 900.0,
+				'prorated'     => true,
+			),
+		);
+
+		$html = $this->render( array(), $agreements );
+
+		$this->assertStringContainsString( 'Camp invoices (USD)', $html );
+		$this->assertStringContainsString( 'Agreement amounts (USD)', $html );
+		$this->assertStringContainsString( '900.00', $html );
+		$this->assertStringContainsString( 'prorated to the date range', $html );
+		$this->assertStringContainsString( 'Total spend (USD)', $html );
+	}
+
+	/**
+	 * A sponsorship without an agreement keeps one spend line.
+	 */
+	public function test_render_without_agreement_money() {
+		$row = array(
+			'rollup_key'          => 'local-5-9',
+			'mes_id'              => 0,
+			'wordcamp_id'         => 9,
+			'wordcamp_name'       => 'WordCamp Test',
+			'event_date'          => '2025-05-01',
+			'sponsor_name'        => 'Local Co',
+			'tier'                => 'Gold',
+			'spend_usd'           => 200.0,
+			'has_invoice'         => true,
+			'registered'          => 100,
+			'attended'            => 60,
+			'attendance_measured' => true,
+		);
+
+		$html = $this->render( array( $row ), array() );
+
+		$this->assertStringContainsString( 'Total spend (USD, camp invoices)', $html );
+		$this->assertStringNotContainsString( 'Agreement amounts (USD)', $html );
+	}
+
+	/**
+	 * The methodology explains where agreement amounts come from.
+	 */
+	public function test_methodology_mentions_agreement_amounts() {
+		$this->assertStringContainsString( 'Multi-Event Sponsor agreement whose dates overlap', Sponsor_ROI::$methodology );
+	}
 }

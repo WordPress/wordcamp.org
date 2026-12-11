@@ -110,6 +110,7 @@ class Sponsor_ROI extends Base {
 		<ol>
 			<li>Retrieve the WordCamps whose start date falls within the specified date range (WordCamp Details report), skipping camps without a website.</li>
 			<li>On each camp site, list published Sponsor posts. For each sponsor, sum their Sponsor Invoice amounts — paid invoices only by default — grouped by currency, and normalize to USD at the event-date exchange rate.</li>
+			<li>Add the amounts entered on each Multi-Event Sponsor agreement whose dates overlap the date range, prorated by day and normalized to USD at each amount's start date. They are added to the agreement's portfolio, not to any one event.</li>
 			<li>Count the camp's reach: published attendee records (registered) and attendees marked as attended via CampTix check-in (checked in). When fewer than 25% of registered attendees (by default) were checked in, check-in probably wasn't really used there, so the camp is flagged 'attendance not measured' and both its check-ins and its spend are left out of cost per checked-in attendee rather than counted.</li>
 			<li>Roll the per-camp rows up into one portfolio per Multi-Event Sponsor agreement (sponsors without an agreement stay as single-camp rows) and compute cost per registered / checked-in attendee.</li>
 		</ol>
@@ -920,7 +921,8 @@ class Sponsor_ROI extends Base {
 	 * @return void
 	 */
 	public function render_html() {
-		$data = $this->get_data();
+		$data       = $this->get_data();
+		$agreements = $this->get_agreement_totals();
 
 		if ( ! empty( $this->error->get_error_messages() ) ) {
 			$this->render_error_html();
@@ -928,7 +930,7 @@ class Sponsor_ROI extends Base {
 			return;
 		}
 
-		$compiled = $this->compile_report_data( $data );
+		$compiled = $this->compile_report_data( $data, $agreements );
 
 		include get_views_dir_path() . 'html/sponsor-roi.php';
 	}

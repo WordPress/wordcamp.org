@@ -397,4 +397,79 @@ class Test_Sponsor_ROI_Integration extends WP_UnitTestCase {
 		$this->assertCount( 1, $rows );
 		$this->assertSame( 'Matching Global Sponsor', $rows[0]['sponsor_name'] );
 	}
+
+	/**
+	 * A sponsor post linked to an agreement case by case (`wp mes link-sponsor`) rolls up into
+	 * that agreement's portfolio, like a pushed copy does.
+	 */
+	public function test_get_data_rolls_up_a_linked_flagship_post() {
+		$report  = $this->stubbed_report();
+		$site_id = $report->test_camp[1];
+
+		switch_to_blog( $site_id );
+
+		$sponsor = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'publish',
+			'post_title'  => 'Flagship Sponsor',
+		) );
+		update_post_meta( $sponsor, Sponsor_ROI::LINKED_AGREEMENT_META, 9 );
+
+		restore_current_blog();
+
+		$rows = $report->get_data();
+
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 9, $rows[0]['mes_id'] );
+		$this->assertSame( '9', $rows[0]['rollup_key'] );
+	}
+
+	/**
+	 * The agreement filter finds linked posts as well as pushed copies.
+	 */
+	public function test_get_data_mes_filter_matches_linked_posts() {
+		$report  = $this->stubbed_report();
+		$site_id = $report->test_camp[1];
+
+		$filtered            = new Stubbed_Sponsor_ROI(
+			'2024-01-01',
+			'2024-12-31',
+			9,
+			array(
+				'cache_data' => false,
+				'public'     => false,
+			)
+		);
+		$filtered->test_camp = $report->test_camp;
+
+		switch_to_blog( $site_id );
+
+		$pushed = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'publish',
+			'post_title'  => 'Pushed Copy',
+		) );
+		update_post_meta( $pushed, '_mes_id', 9 );
+
+		$linked = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'publish',
+			'post_title'  => 'Linked Flagship Post',
+		) );
+		update_post_meta( $linked, Sponsor_ROI::LINKED_AGREEMENT_META, 9 );
+
+		$other = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'publish',
+			'post_title'  => 'Other Sponsor',
+		) );
+		update_post_meta( $other, '_mes_id', 1111 );
+
+		restore_current_blog();
+
+		$names = wp_list_pluck( $filtered->get_data(), 'sponsor_name' );
+		sort( $names );
+
+		$this->assertSame( array( 'Linked Flagship Post', 'Pushed Copy' ), $names );
+	}
 }

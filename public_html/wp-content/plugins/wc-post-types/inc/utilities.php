@@ -28,9 +28,18 @@ function get_avatar_or_image( $post, $size, $alt = false ) {
 
 	// If we're on a session, grab the first speaker and return that avatar.
 	if ( 'wcb_session' === $post->post_type ) {
-		$speakers = get_post_meta( $post->ID, '_wcpt_speaker_id' );
-		if ( ! empty( $speakers[0] ) ) {
-			return get_avatar_or_image( $speakers[0], $size, $alt );
+		if ( post_password_required( $post ) ) {
+			return '';
+		}
+
+		foreach ( get_post_meta( $post->ID, '_wcpt_speaker_id' ) as $speaker_id ) {
+			$speaker = get_post( absint( $speaker_id ) );
+
+			if ( $speaker && 'wcb_speaker' === $speaker->post_type
+				&& ( 'publish' === $speaker->post_status || current_user_can( 'read_post', $speaker->ID ) )
+			) {
+				return get_avatar_or_image( $speaker, $size, $alt );
+			}
 		}
 	}
 

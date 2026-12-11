@@ -421,7 +421,7 @@ class WordCamp_Status extends Base_Status {
 		$year   = $params['year'];
 		$status = $params['status'];
 		if ( ! empty( $params ) && isset( $params['range'] ) ) {
-			$report = new self( $params['range']->start, $params['range']->end, $params['status'], $params['options'] );
+			$report = self::get_public_report( $params['range']->start, $params['range']->end, $params['status'], $params['options'] );
 		}
 
 		include get_views_dir_path() . 'public/wordcamp-status.php';

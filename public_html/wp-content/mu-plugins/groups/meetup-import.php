@@ -4363,8 +4363,8 @@ function apply_group_details( array $group, bool $write ): array {
 		$results['about'] = 'set';
 	}
 
-	// Site icon.
-	if ( get_option( 'site_icon' ) ) {
+	// Site icon. Once organizers have set or removed it on the settings screen, it's theirs.
+	if ( get_option( 'site_icon' ) || get_option( \WordCamp\Groups\Frontend\REST\SITE_ICON_CHOSEN_OPTION ) ) {
 		$results['icon'] = 'kept';
 	} elseif ( ! $group['photo'] ) {
 		$results['icon'] = 'missing';

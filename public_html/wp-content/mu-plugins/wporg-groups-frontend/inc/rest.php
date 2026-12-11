@@ -107,6 +107,23 @@ use function WordCamp\Groups\Frontend\My_Events\get_entry_url;
 const NAMESPACE_V1 = 'wporg-groups/v1';
 
 /**
+ * The group's cover image, as an attachment ID.
+ *
+ * Its own option rather than the Home page's featured image, because group
+ * sites are provisioned without a static Home page. The `groups-site` theme
+ * draws the hero image from it.
+ */
+const COVER_IMAGE_OPTION = 'wporg_groups_cover_image';
+
+/**
+ * Set once organizers set or remove the site icon from the settings screen.
+ *
+ * The Meetup import only fills in an icon while this is unset, so a removed
+ * icon stays removed.
+ */
+const SITE_ICON_CHOSEN_OPTION = 'wporg_groups_site_icon_chosen';
+
+/**
  * Post meta holding a draft's times and timezone while it has no date.
  *
  * GatherPress stores an event's times only as full datetimes, and fills in
@@ -364,6 +381,18 @@ function register_routes(): void {
 						'required' => false,
 						'minimum'  => 0,
 					),
+					// The cover image the hero shows beside the group's name. 0 removes it.
+					'cover_image' => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
+					// Core's site icon: the browser tab and home screen icon. 0 removes it.
+					'site_icon'   => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
 					'site_language' => array(
 						'type'              => 'string',
 						'required'          => false,
@@ -414,7 +443,27 @@ function get_group_info(): WP_REST_Response {
 			'dateChoices'   => build_choices( get_date_formats() ),
 			'timeChoices'   => build_choices( get_time_formats() ),
 			'logo'          => get_group_logo(),
+			'cover'         => image_choice( (int) get_option( COVER_IMAGE_OPTION ) ),
+			'icon'          => image_choice( (int) get_option( 'site_icon' ) ),
 		)
+	);
+}
+
+/**
+ * An image, in the shape the settings form's image picker uses.
+ *
+ * An image that was deleted from the media library counts as none, so the
+ * form offers to choose another.
+ *
+ * @param int $attachment_id Attachment ID, or 0.
+ * @return array{id: int, url: string}
+ */
+function image_choice( int $attachment_id ): array {
+	$url = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'medium' ) : false;
+
+	return array(
+		'id'  => $url ? $attachment_id : 0,
+		'url' => (string) $url,
 	);
 }
 
@@ -422,18 +471,38 @@ function get_group_info(): WP_REST_Response {
  * The group's logo, in the shape the settings form's image picker uses.
  *
  * Read the way core's Site Logo block reads it, so a logo set in the Site
- * Editor shows up here too. A logo whose image was deleted counts as none.
+ * Editor shows up here too.
  *
  * @return array{id: int, url: string}
  */
 function get_group_logo(): array {
-	$logo_id = (int) get_theme_mod( 'custom_logo' );
-	$url     = $logo_id ? wp_get_attachment_image_url( $logo_id, 'medium' ) : false;
+	return image_choice( (int) get_theme_mod( 'custom_logo' ) );
+}
 
-	return array(
-		'id'  => $url ? $logo_id : 0,
-		'url' => (string) $url,
-	);
+/**
+ * Check a submitted site icon.
+ *
+ * Browsers and phones show the icon square, and core asks for at least
+ * 512 × 512 pixels so it stays sharp on a home screen. The media library
+ * picker can't crop, so anything else is refused rather than squashed.
+ *
+ * @param int $attachment_id Attachment ID.
+ * @return true|WP_Error
+ */
+function validate_site_icon( int $attachment_id ) {
+	$meta   = wp_get_attachment_metadata( $attachment_id );
+	$width  = (int) ( $meta['width'] ?? 0 );
+	$height = (int) ( $meta['height'] ?? 0 );
+
+	if ( ! wp_attachment_is_image( $attachment_id ) || $width !== $height || $width < 512 ) {
+		return new WP_Error(
+			'wporg_groups_invalid_site_icon',
+			__( 'The site icon must be a square image, at least 512 × 512 pixels.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	return true;
 }
 
 /**
@@ -516,6 +585,28 @@ function update_group_info( WP_REST_Request $request ) {
 		);
 	}
 
+	$has_cover_image = $request->has_param( 'cover_image' );
+	$cover_image     = (int) $request->get_param( 'cover_image' );
+
+	if ( $has_cover_image && $cover_image && ! wp_attachment_is_image( $cover_image ) ) {
+		return new WP_Error(
+			'wporg_groups_invalid_cover_image',
+			__( 'Choose an image from the media library for the cover image.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$has_site_icon = $request->has_param( 'site_icon' );
+	$site_icon     = (int) $request->get_param( 'site_icon' );
+
+	if ( $has_site_icon && $site_icon ) {
+		$valid_icon = validate_site_icon( $site_icon );
+
+		if ( is_wp_error( $valid_icon ) ) {
+			return $valid_icon;
+		}
+	}
+
 	if ( null !== $title ) {
 		update_option( 'blogname', $title );
 	}
@@ -535,6 +626,25 @@ function update_group_info( WP_REST_Request $request ) {
 		} else {
 			delete_option( 'site_logo' );
 		}
+	}
+
+	if ( $has_cover_image ) {
+		if ( $cover_image ) {
+			update_option( COVER_IMAGE_OPTION, $cover_image );
+		} else {
+			delete_option( COVER_IMAGE_OPTION );
+		}
+	}
+
+	if ( $has_site_icon ) {
+		if ( $site_icon ) {
+			update_option( 'site_icon', $site_icon );
+		} else {
+			delete_option( 'site_icon' );
+		}
+
+		// Set or removed here, the icon is the organizers' choice from now on.
+		update_option( SITE_ICON_CHOSEN_OPTION, true );
 	}
 
 	if ( $request->has_param( 'date_format' ) ) {

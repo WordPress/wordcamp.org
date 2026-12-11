@@ -1,16 +1,16 @@
 /**
  * Group Settings — Design tab.
  *
- * The group's logo, how it writes its event dates and times, and a link to the
- * Full Site Editor for everything else.
+ * The group's logo, cover image and site icon, how it writes its event dates
+ * and times, and a link to the Full Site Editor for everything else.
  *
  * @package WordCamp\Groups\Frontend
  */
 
-import { createElement as h, useState, useEffect } from '@wordpress/element';
+import { createElement as h, useState, useEffect, useRef } from '@wordpress/element';
 import { Button, RadioControl, Notice, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 import FeaturedImagePicker from '../../../components/event-form/featured-image-picker';
 
@@ -22,6 +22,29 @@ import FeaturedImagePicker from '../../../components/event-form/featured-image-p
  * as a real option is what makes the choice reversible.
  */
 const THEME_DEFAULT = '';
+
+const NO_IMAGE = { id: 0, url: '' };
+
+/**
+ * Each image field, keyed the way the REST payload returns it, with the
+ * parameter that saves it.
+ */
+const IMAGE_PARAMS = {
+	logo: 'site_logo',
+	cover: 'cover_image',
+	icon: 'site_icon',
+};
+
+/**
+ * The image field each of the route's image errors is about.
+ */
+const IMAGE_ERRORS = {
+	wporg_groups_invalid_site_logo: 'logo',
+	wporg_groups_invalid_cover_image: 'cover',
+	wporg_groups_invalid_site_icon: 'icon',
+};
+
+const NO_IMAGES = { logo: NO_IMAGE, cover: NO_IMAGE, icon: NO_IMAGE };
 
 /**
  * Turn the REST choices into RadioControl options.
@@ -52,10 +75,15 @@ export default function DesignTab() {
 	const [ noticeType, setNoticeType ] = useState( 'success' );
 	const [ dateChoices, setDateChoices ] = useState( [] );
 	const [ timeChoices, setTimeChoices ] = useState( [] );
-	const [ logo, setLogo ] = useState( { id: 0, url: '' } );
-	// Only a changed logo is sent, so saving a date format can't undo a logo
-	// someone else has set since this tab was opened.
-	const [ logoDirty, setLogoDirty ] = useState( false );
+	const [ images, setImages ] = useState( NO_IMAGES );
+	// What the server has, to go back to when it refuses an image.
+	const [ savedImages, setSavedImages ] = useState( NO_IMAGES );
+	// Only a changed image is sent, so saving a date format can't undo an
+	// image someone else has set since this tab was opened.
+	const [ dirtyImages, setDirtyImages ] = useState( [] );
+	// The images as they are now, for a save that finishes after more changes.
+	const imagesRef = useRef( images );
+	imagesRef.current = images;
 	const [ form, setForm ] = useState( {
 		dateFormat: THEME_DEFAULT,
 		timeFormat: THEME_DEFAULT,
@@ -66,7 +94,13 @@ export default function DesignTab() {
 			.then( ( data ) => {
 				setDateChoices( data.dateChoices || [] );
 				setTimeChoices( data.timeChoices || [] );
-				setLogo( data.logo || { id: 0, url: '' } );
+				const loaded = {
+					logo: data.logo || NO_IMAGE,
+					cover: data.cover || NO_IMAGE,
+					icon: data.icon || NO_IMAGE,
+				};
+				setImages( loaded );
+				setSavedImages( loaded );
 				setForm( {
 					dateFormat: data.dateFormat || THEME_DEFAULT,
 					timeFormat: data.timeFormat || THEME_DEFAULT,
@@ -84,7 +118,23 @@ export default function DesignTab() {
 			} );
 	}, [] );
 
+	/**
+	 * Stop treating these images as changed, unless they were changed again
+	 * while the save was in flight.
+	 *
+	 * @param {Object} sent The images the save sent, by key.
+	 */
+	const settle = ( sent ) => {
+		setDirtyImages( ( current ) =>
+			current.filter(
+				( key ) => ! sent[ key ] || imagesRef.current[ key ].id !== sent[ key ].id
+			)
+		);
+	};
+
 	const handleSave = async () => {
+		const sent = Object.fromEntries( dirtyImages.map( ( key ) => [ key, images[ key ] ] ) );
+
 		setSaving( true );
 		setNotice( '' );
 		try {
@@ -94,18 +144,52 @@ export default function DesignTab() {
 				data: {
 					date_format: form.dateFormat,
 					time_format: form.timeFormat,
-					...( logoDirty ? { site_logo: logo.id } : {} ),
+					...Object.fromEntries(
+						Object.entries( sent ).map( ( [ key, image ] ) => [ IMAGE_PARAMS[ key ], image.id ] )
+					),
 				},
 			} );
-			setLogoDirty( false );
+			setSavedImages( ( current ) => ( { ...current, ...sent } ) );
+			settle( sent );
 			setNoticeType( 'success' );
 			setNotice( __( 'Settings saved.', 'wordcamporg' ) );
 		} catch ( err ) {
+			const refused = IMAGE_ERRORS[ err.code ];
+
 			setNoticeType( 'error' );
-			setNotice( err.message || __( 'Could not save settings.', 'wordcamporg' ) );
+
+			// Put a refused image back the way it's saved, so the next save
+			// doesn't send it again and fail the same way.
+			// One chosen again while the save was in flight is left to the next save.
+			if ( refused && sent[ refused ] ) {
+				if ( imagesRef.current[ refused ].id === sent[ refused ].id ) {
+					setImages( ( current ) => ( { ...current, [ refused ]: savedImages[ refused ] } ) );
+					setDirtyImages( ( current ) => current.filter( ( key ) => key !== refused ) );
+				}
+				setNotice(
+					sprintf(
+						/* translators: %s: Why the image was refused. */
+						__( '%s The image was put back as it was. Save again to keep your other changes.', 'wordcamporg' ),
+						err.message
+					)
+				);
+			} else {
+				setNotice( err.message || __( 'Could not save settings.', 'wordcamporg' ) );
+			}
 		} finally {
 			setSaving( false );
 		}
+	};
+
+	/**
+	 * The picker's change handler for one image field.
+	 *
+	 * @param {string} key Key in IMAGE_PARAMS.
+	 * @return {Function} Handler taking the new attachment ID and URL.
+	 */
+	const changeImage = ( key ) => ( id, url ) => {
+		setImages( ( current ) => ( { ...current, [ key ]: { id, url } } ) );
+		setDirtyImages( ( current ) => ( current.includes( key ) ? current : [ ...current, key ] ) );
 	};
 
 	if ( loading ) {
@@ -127,18 +211,45 @@ export default function DesignTab() {
 			),
 
 		h( FeaturedImagePicker, {
-			imageId: logo.id,
-			imageUrl: logo.url,
-			onChange: ( id, url ) => {
-				setLogo( { id, url } );
-				setLogoDirty( true );
-			},
+			imageId: images.logo.id,
+			imageUrl: images.logo.url,
+			onChange: changeImage( 'logo' ),
 			classPrefix: 'wporg-settings-logo',
 			label: __( 'Group logo', 'wordcamporg' ),
 			frameTitle: __( 'Select a logo', 'wordcamporg' ),
 			chooseLabel: __( 'Choose logo', 'wordcamporg' ),
 			help: __(
 				'Shown next to your group’s name on the home page. Leave it empty to show only the name.',
+				'wordcamporg'
+			),
+			disabled: loadFailed,
+		} ),
+
+		h( FeaturedImagePicker, {
+			imageId: images.cover.id,
+			imageUrl: images.cover.url,
+			onChange: changeImage( 'cover' ),
+			classPrefix: 'wporg-settings-cover',
+			label: __( 'Cover image', 'wordcamporg' ),
+			frameTitle: __( 'Select a cover image', 'wordcamporg' ),
+			chooseLabel: __( 'Choose cover image', 'wordcamporg' ),
+			help: __(
+				'Shown beside your group’s name at the top of the home page, cropped to 16:9. Leave it empty and the name takes the full width.',
+				'wordcamporg'
+			),
+			disabled: loadFailed,
+		} ),
+
+		h( FeaturedImagePicker, {
+			imageId: images.icon.id,
+			imageUrl: images.icon.url,
+			onChange: changeImage( 'icon' ),
+			classPrefix: 'wporg-settings-icon',
+			label: __( 'Site icon', 'wordcamporg' ),
+			frameTitle: __( 'Select a site icon', 'wordcamporg' ),
+			chooseLabel: __( 'Choose site icon', 'wordcamporg' ),
+			help: __(
+				'Shown in browser tabs and when someone adds your group’s site to their phone’s home screen. Use a square image, at least 512 × 512 pixels.',
 				'wordcamporg'
 			),
 			disabled: loadFailed,
@@ -193,7 +304,7 @@ export default function DesignTab() {
 			__( 'Everything else', 'wordcamporg' )
 		),
 		h( 'p', {},
-			__( 'Use the WordPress Site Editor to customize your group site — change colors, fonts, the hero image, page layouts, and more.', 'wordcamporg' )
+			__( 'Use the WordPress Site Editor to customize your group site — change colors, fonts, page layouts, and more.', 'wordcamporg' )
 		),
 		h(
 			Button,

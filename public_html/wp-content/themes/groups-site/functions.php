@@ -300,6 +300,57 @@ function hero_image_sizes( $sizes ) {
 add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\hero_image_sizes' );
 
 /**
+ * Draw the group's cover image in the front page hero.
+ *
+ * The hero's `core/post-featured-image` block would show the featured image
+ * of whatever post is current, but group sites have no static Home page:
+ * the front page lists posts, so that's the latest news post's image. The
+ * cover is set on the settings screen instead and kept in its own option
+ * (`COVER_IMAGE_OPTION` in `wporg-groups-frontend/inc/rest.php`). Without
+ * one the block prints nothing, and the stylesheet drops the media column.
+ *
+ * @param string $content The rendered block.
+ * @param array  $block   The parsed block.
+ * @return string
+ */
+function render_home_hero_image( string $content, array $block ): string {
+	$classes = explode( ' ', $block['attrs']['className'] ?? '' );
+
+	if ( ! in_array( 'groups-site-home-hero-image', $classes, true ) ) {
+		return $content;
+	}
+
+	$cover_id = (int) get_option( 'wporg_groups_cover_image' );
+
+	// A site someone gave a static front page keeps showing that page's
+	// featured image until a cover is set, as the hero did before covers.
+	if ( ! $cover_id && 'page' === get_option( 'show_on_front' ) ) {
+		$cover_id = (int) get_post_thumbnail_id( (int) get_option( 'page_on_front' ) );
+	}
+
+	$image = $cover_id ? wp_get_attachment_image(
+		$cover_id,
+		'large',
+		false,
+		array(
+			// Set here: `hero_image_sizes()` only sees the block while core renders it.
+			'sizes' => HERO_IMAGE_SIZES['groups-site-home-hero-image'],
+			'style' => 'width:100%;height:100%;object-fit:cover;',
+		)
+	) : '';
+
+	if ( ! $image ) {
+		return '';
+	}
+
+	return sprintf(
+		'<figure class="wp-block-post-featured-image groups-site-home-hero-image" style="aspect-ratio:16/9;">%s</figure>',
+		$image
+	);
+}
+add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\render_home_hero_image', 10, 2 );
+
+/**
  * Prime the featured-image cache for the theme's event card grids.
  *
  * `core/post-template` primes it itself — but only after

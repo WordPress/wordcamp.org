@@ -18,3 +18,8 @@
 .push-to-active-camps .disclaimer {
 	font-style: italic;
 }
+
+.mes-agreement-amounts-error {
+	margin: 0;
+	color: #d63638; /* The admin's error red. */
+}

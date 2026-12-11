@@ -27,7 +27,83 @@ class MES_Agreement_Amounts {
 	/**
 	 * Constructor
 	 */
-	public function __construct() {}
+	public function __construct() {
+		add_action( 'add_meta_boxes_' . MES_Sponsor::POST_TYPE_SLUG, array( $this, 'add_meta_box' ) );
+		add_action( 'save_post_' . MES_Sponsor::POST_TYPE_SLUG, array( $this, 'save' ), 10, 2 );
+	}
+
+	/**
+	 * Add the Agreement Amounts box, for network admins only.
+	 */
+	public function add_meta_box(): void {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
+
+		add_meta_box(
+			'mes_agreement_amounts',
+			__( 'Agreement Amounts', 'wordcamporg' ),
+			array( $this, 'render_meta_box' ),
+			MES_Sponsor::POST_TYPE_SLUG,
+			'normal',
+			'default'
+		);
+	}
+
+	/**
+	 * Render the Agreement Amounts box: the saved rows, then blank ones to add more.
+	 *
+	 * @param WP_Post $post
+	 */
+	public function render_meta_box( WP_Post $post ): void {
+		$rows       = self::get_rows( $post->ID );
+		$blank_rows = self::BLANK_ROWS;
+		$currencies = class_exists( 'WordCamp_Budgets' ) ? WordCamp_Budgets::get_currencies() : array();
+		$groups     = get_terms(
+			array(
+				'taxonomy'   => MES_Sponsor_Group::TAXONOMY_SLUG,
+				'hide_empty' => false,
+			)
+		);
+
+		if ( is_wp_error( $groups ) ) {
+			$groups = array();
+		}
+
+		require dirname( __DIR__ ) . '/views/metabox-agreement-amounts.php';
+	}
+
+	/**
+	 * Save the rows submitted from the box.
+	 *
+	 * The block editor also saves the post over REST, without the meta box fields, so a save
+	 * without them leaves the stored rows alone.
+	 *
+	 * @param int     $post_id
+	 * @param WP_Post $post
+	 */
+	public function save( int $post_id, WP_Post $post ): void {
+		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_is_post_revision( $post_id ) || 'auto-draft' === $post->post_status ) {
+			return;
+		}
+
+		if ( ! isset( $_POST[ self::FIELD ] ) || ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
+
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::NONCE_FIELD ] ?? '' ) ), self::NONCE_ACTION ) ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_rows() sanitizes every field.
+		$rows = self::sanitize_rows( wp_unslash( $_POST[ self::FIELD ] ) );
+
+		if ( $rows ) {
+			update_post_meta( $post_id, self::META_KEY, $rows );
+		} else {
+			delete_post_meta( $post_id, self::META_KEY );
+		}
+	}
 
 	/**
 	 * Get the rows saved on an agreement.

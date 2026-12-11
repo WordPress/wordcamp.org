@@ -30,7 +30,8 @@ $all   = array_merge(
 <p>
 	Amounts from the sponsor agreement, for the Sponsor ROI report.
 	Enter each payment as its own row, with the dates it covers.
-	Only network admins can see this box. The amounts are never shown on sponsor pages or copied to WordCamp sites.
+	Only network admins can see or change this box.
+	The amounts appear in the Sponsor ROI report to anyone who can run it, and are never shown on sponsor pages or copied to WordCamp sites.
 </p>
 
 <table class="widefat mes-agreement-amounts">

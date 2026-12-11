@@ -205,13 +205,47 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 	public function data_invalid_rows() {
 		return array(
 			'zero amount'         => array( array( 'amount' => '0' ), 'Enter an amount above 0.' ),
-			'text amount'         => array( array( 'amount' => 'abc' ), 'Enter an amount above 0.' ),
+			'text amount'         => array( array( 'amount' => 'abc' ), 'Enter the amount in digits, with a dot before any cents, like 12000.50.' ),
+			'dot thousands'       => array( array( 'amount' => '40.000' ), 'Enter the amount in digits, with a dot before any cents, like 12000.50.' ),
+			'comma decimals'      => array( array( 'amount' => '1.234,56' ), 'Enter the amount in digits, with a dot before any cents, like 12000.50.' ),
+			'comma decimal'       => array( array( 'amount' => '12,5' ), 'Enter the amount in digits, with a dot before any cents, like 12000.50.' ),
+			'negative amount'     => array( array( 'amount' => '-5' ), 'Enter the amount in digits, with a dot before any cents, like 12000.50.' ),
 			'no currency'         => array( array( 'currency' => '' ), 'Pick a currency.' ),
 			'unknown currency'    => array( array( 'currency' => 'EURO' ), 'Pick a currency.' ),
 			'no start date'       => array( array( 'start' => '' ), 'Enter a start and an end date.' ),
 			'impossible date'     => array( array( 'start' => '2027-02-30' ), 'Enter a start and an end date.' ),
 			'end before start'    => array( array( 'end' => '2026-12-31' ), 'The end date is before the start date.' ),
 			'group doesnt exist'  => array( array( 'group_id' => '999999' ), 'That sponsor group no longer exists.' ),
+		);
+	}
+
+	/**
+	 * Amounts can be typed with thousands separators, and a dot before the cents.
+	 *
+	 * @dataProvider data_amount_formats
+	 *
+	 * @param string $typed
+	 * @param float  $saved
+	 */
+	public function test_sanitize_rows_accepts_amount_formats( $typed, $saved ) {
+		$rows = MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'amount' => $typed ) ) ) );
+
+		$this->assertSame( '', $rows[0]['error'] );
+		$this->assertSame( $saved, $rows[0]['amount'] );
+	}
+
+	/**
+	 * Amounts as people type them, and what's saved.
+	 *
+	 * @return array
+	 */
+	public function data_amount_formats() {
+		return array(
+			'plain'               => array( '7', 7.0 ),
+			'cents'               => array( '12000.5', 12000.5 ),
+			'comma thousands'     => array( '40,000', 40000.0 ),
+			'space thousands'     => array( '12 000', 12000.0 ),
+			'thousands and cents' => array( '1,234.56', 1234.56 ),
 		);
 	}
 
@@ -419,5 +453,6 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 		$this->assertSame( 2 + MES_Agreement_Amounts::BLANK_ROWS, preg_match_all( '/name="mes_agreement_amounts\[\d+\]\[amount\]"/', $html ) );
 		$this->assertStringContainsString( 'The end date is before the start date.', $html );
 		$this->assertStringContainsString( 'name="' . MES_Agreement_Amounts::NONCE_FIELD . '"', $html );
+		$this->assertStringContainsString( 'The amounts appear in the Sponsor ROI report to anyone who can run it', $html );
 	}
 }

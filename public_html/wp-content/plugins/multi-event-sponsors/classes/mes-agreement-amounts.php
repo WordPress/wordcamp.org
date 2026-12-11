@@ -190,9 +190,11 @@ class MES_Agreement_Amounts {
 	 * @return string
 	 */
 	protected static function get_row_error( array $row ): string {
-		$amount = self::normalize_amount( $row['amount'] );
+		if ( ! self::is_amount( $row['amount'] ) ) {
+			return __( 'Enter the amount in digits, with a dot before any cents, like 12000.50.', 'wordcamporg' );
+		}
 
-		if ( ! is_numeric( $amount ) || (float) $amount <= 0 ) {
+		if ( (float) self::normalize_amount( $row['amount'] ) <= 0 ) {
 			return __( 'Enter an amount above 0.', 'wordcamporg' );
 		}
 
@@ -230,7 +232,22 @@ class MES_Agreement_Amounts {
 	}
 
 	/**
-	 * Drop the thousands separators and spaces people type in amounts.
+	 * Check an amount's format: digits, optionally in groups of three split by commas or spaces,
+	 * and a dot before up to two decimals.
+	 *
+	 * Anything else is refused rather than guessed at: "40.000" or "1.234,56" are thousands and
+	 * cents in many countries, and stripping separators would silently save a different number.
+	 *
+	 * @param string $amount
+	 *
+	 * @return bool
+	 */
+	protected static function is_amount( string $amount ): bool {
+		return 1 === preg_match( '/^(\d+|\d{1,3}([, ]\d{3})+)(\.\d{1,2})?$/', $amount );
+	}
+
+	/**
+	 * Drop the thousands separators people type in amounts.
 	 *
 	 * @param string $amount
 	 *

@@ -290,6 +290,9 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 		$stored = MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row() ) );
 
 		update_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, $stored );
+
+		// A valid nonce, so only the missing field can stop the save.
+		$_POST[ MES_Agreement_Amounts::NONCE_FIELD ] = wp_create_nonce( MES_Agreement_Amounts::NONCE_ACTION );
 		$this->save( $mes_id );
 
 		$this->assertSame( $stored, get_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, true ) );

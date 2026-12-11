@@ -434,6 +434,22 @@ class CampTix_Addon_Visa_Letters extends \CampTix_Addon {
 			$logo = get_attached_file( $camptix_opts['visa-letter-logo'] );
 		}
 
+		/**
+		 * Filters the sender's name and address printed in the letter head.
+		 *
+		 * @param string[] $sender_address One entry per line. An empty array leaves the address out.
+		 * @param int      $letter_id      The visa letter ID.
+		 */
+		$sender_address = (array) apply_filters(
+			'camptix_visa_letter_sender_address',
+			array(
+				'WordPress Community Support, PBC',
+				'660 4th St #119',
+				'San Francisco, CA 94107, USA',
+			),
+			$letter_id
+		);
+
 		$template = locate_template( 'visa-letter-template.php' ) ? locate_template( 'visa-letter-template.php' ) : CTX_VL_DIR . '/includes/views/visa-letter-template.php';
 
 		ob_start();

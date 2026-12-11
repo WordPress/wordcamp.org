@@ -219,7 +219,7 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 
 		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
 
-		$this->assertMatchesRegularExpression( '#Home address:\s*</td>\s*<td[^>]*>\s*1 Example Street<br />\s*Zagreb\s*</td>#', $html );
+		$this->assertMatchesRegularExpression( '#Home address:\s*</td>\s*<td[^>]*>\s*1 Example Street<br ?/?>\s*Zagreb\s*</td>#', $html );
 		$this->assertStringNotContainsStringIgnoringCase( 'mailing address', $html );
 	}
 
@@ -271,7 +271,8 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 		$removed = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
 		remove_filter( 'camptix_visa_letter_sender_address', '__return_empty_array' );
 
-		$this->assertStringContainsString( 'Example Events e.V.<br />', $replaced );
+		// WordPress prints the break as `<br>` or `<br />`, depending on its version.
+		$this->assertMatchesRegularExpression( '#Example Events e\.V\.<br ?/?>1 Example Square#', $replaced );
 		$this->assertStringContainsString( '1 Example Square &lt;b&gt;', $replaced );
 		$this->assertStringNotContainsString( 'WordPress Community Support, PBC', $replaced );
 		$this->assertStringNotContainsString( 'WordPress Community Support, PBC', $removed );

@@ -321,7 +321,14 @@ function render_home_hero_image( string $content, array $block ): string {
 	}
 
 	$cover_id = (int) get_option( 'wporg_groups_cover_image' );
-	$image    = $cover_id ? wp_get_attachment_image(
+
+	// A site someone gave a static front page keeps showing that page's
+	// featured image until a cover is set, as the hero did before covers.
+	if ( ! $cover_id && 'page' === get_option( 'show_on_front' ) ) {
+		$cover_id = (int) get_post_thumbnail_id( (int) get_option( 'page_on_front' ) );
+	}
+
+	$image = $cover_id ? wp_get_attachment_image(
 		$cover_id,
 		'large',
 		false,

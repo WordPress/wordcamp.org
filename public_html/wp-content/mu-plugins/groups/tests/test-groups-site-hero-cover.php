@@ -35,6 +35,17 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	}
 
 	/**
+	 * Put back the front page settings and cover a test changed.
+	 */
+	protected function tearDown(): void {
+		delete_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION );
+		delete_option( 'page_on_front' );
+		update_option( 'show_on_front', 'posts' );
+
+		parent::tearDown();
+	}
+
+	/**
 	 * An image in the media library.
 	 *
 	 * @param string $file File name.
@@ -77,6 +88,24 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 		set_post_thumbnail( $post_id, $this->create_image( 'news.jpg' ) );
 
 		$this->assertSame( '', $this->render_hero_image() );
+	}
+
+	/**
+	 * A site with a static front page keeps that page's featured image until a cover is set.
+	 */
+	public function test_falls_back_to_a_static_front_pages_featured_image() {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		set_post_thumbnail( $page_id, $this->create_image( 'about.jpg' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+
+		$this->assertStringContainsString( 'about.jpg', $this->render_hero_image() );
+
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+
+		$html = $this->render_hero_image();
+		$this->assertStringContainsString( 'cover.jpg', $html );
+		$this->assertStringNotContainsString( 'about.jpg', $html );
 	}
 
 	/**

@@ -914,7 +914,7 @@ class WordCamp_Central_Theme {
 			foreach ( $attendees as $attendee_id ) {
 				$answers = get_post_meta( $attendee_id, 'tix_questions', true );
 				foreach ( $answers as $question_id => $answer ) {
-					if ( in_array( $question_id, $tshirt_questions, true ) ) {
+					if ( in_array( $question_id, $tshirt_questions, true ) && is_scalar( $answer ) ) {
 						if ( ! isset( $sizes[ $answer ] ) ) {
 							$sizes[ $answer ] = 0;
 						}

@@ -1,8 +1,8 @@
 /**
  * Group Settings — Design tab.
  *
- * How this group writes its event dates and times, and a link to the Full Site
- * Editor for everything else.
+ * The group's logo, how it writes its event dates and times, and a link to the
+ * Full Site Editor for everything else.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -11,6 +11,8 @@ import { createElement as h, useState, useEffect } from '@wordpress/element';
 import { Button, RadioControl, Notice, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { __ } from '@wordpress/i18n';
+
+import FeaturedImagePicker from '../../../components/event-form/featured-image-picker';
 
 /**
  * The "leave it alone" choice, offered first in both lists.
@@ -50,6 +52,10 @@ export default function DesignTab() {
 	const [ noticeType, setNoticeType ] = useState( 'success' );
 	const [ dateChoices, setDateChoices ] = useState( [] );
 	const [ timeChoices, setTimeChoices ] = useState( [] );
+	const [ logo, setLogo ] = useState( { id: 0, url: '' } );
+	// Only a changed logo is sent, so saving a date format can't undo a logo
+	// someone else has set since this tab was opened.
+	const [ logoDirty, setLogoDirty ] = useState( false );
 	const [ form, setForm ] = useState( {
 		dateFormat: THEME_DEFAULT,
 		timeFormat: THEME_DEFAULT,
@@ -60,6 +66,7 @@ export default function DesignTab() {
 			.then( ( data ) => {
 				setDateChoices( data.dateChoices || [] );
 				setTimeChoices( data.timeChoices || [] );
+				setLogo( data.logo || { id: 0, url: '' } );
 				setForm( {
 					dateFormat: data.dateFormat || THEME_DEFAULT,
 					timeFormat: data.timeFormat || THEME_DEFAULT,
@@ -87,8 +94,10 @@ export default function DesignTab() {
 				data: {
 					date_format: form.dateFormat,
 					time_format: form.timeFormat,
+					...( logoDirty ? { site_logo: logo.id } : {} ),
 				},
 			} );
+			setLogoDirty( false );
 			setNoticeType( 'success' );
 			setNotice( __( 'Settings saved.', 'wordcamporg' ) );
 		} catch ( err ) {
@@ -116,6 +125,24 @@ export default function DesignTab() {
 				},
 				notice
 			),
+
+		h( FeaturedImagePicker, {
+			imageId: logo.id,
+			imageUrl: logo.url,
+			onChange: ( id, url ) => {
+				setLogo( { id, url } );
+				setLogoDirty( true );
+			},
+			classPrefix: 'wporg-settings-logo',
+			label: __( 'Group logo', 'wordcamporg' ),
+			frameTitle: __( 'Select a logo', 'wordcamporg' ),
+			chooseLabel: __( 'Choose logo', 'wordcamporg' ),
+			help: __(
+				'Shown next to your group’s name on the home page. Leave it empty to show only the name.',
+				'wordcamporg'
+			),
+			disabled: loadFailed,
+		} ),
 
 		h( 'h3', { className: 'wporg-settings-tab__section-title' },
 			__( 'Date and time format', 'wordcamporg' )

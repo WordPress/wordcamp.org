@@ -20,6 +20,18 @@ function setup() {
 	add_theme_support( 'editor-styles' );
 	add_theme_support( 'wp-block-styles' );
 	add_theme_support( 'automatic-feed-links' );
+
+	// The front page shows the logo beside the group's name, so it's decorative
+	// there: `unlink-homepage-logo` gives it an empty alt, and screen readers
+	// don't hear the name twice.
+	add_theme_support(
+		'custom-logo',
+		array(
+			'flex-width'           => true,
+			'flex-height'          => true,
+			'unlink-homepage-logo' => true,
+		)
+	);
 }
 add_action( 'after_setup_theme', __NAMESPACE__ . '\setup' );
 

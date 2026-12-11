@@ -655,3 +655,53 @@
 		padding-bottom: 4px;
 	}
 }
+
+// The Design tab's logo field. Unlike an event's image, the logo isn't cropped.
+.wporg-settings-logo {
+
+	// Match the labels of the fields below it.
+	&__field .components-base-control__label {
+		display: block;
+		margin-bottom: 8px;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+
+	&__featured {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+
+		&-preview {
+			display: flex;
+			align-items: center;
+			gap: 14px;
+
+			img {
+				width: auto;
+				height: auto;
+				max-width: 200px;
+				max-height: 80px;
+			}
+		}
+
+		&-actions {
+			display: flex;
+			gap: 8px;
+			flex-wrap: wrap;
+		}
+
+		&-help,
+		&-space {
+			font-size: 12px;
+			margin: 0;
+		}
+
+		&-help {
+			color: #757575;
+		}
+	}
+}

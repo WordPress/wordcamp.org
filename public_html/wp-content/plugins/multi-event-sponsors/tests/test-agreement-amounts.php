@@ -367,10 +367,15 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 
 		update_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'amount' => '12000.5' ) ) ) ) );
 
+		// A fresh server: one an earlier test left behind may predate the `mes` routes.
+		$GLOBALS['wp_rest_server'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Reset for the test, and again below.
+
 		$request = new WP_REST_Request( 'GET', '/wp/v2/' . MES_Sponsor::POST_TYPE_SLUG . '/' . $mes_id );
 		$request->set_param( 'context', 'edit' );
 		$response = rest_do_request( $request );
 		$json     = wp_json_encode( $response->get_data() );
+
+		$GLOBALS['wp_rest_server'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Don't leave this test's server to later tests.
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertStringNotContainsString( MES_Agreement_Amounts::META_KEY, $json );

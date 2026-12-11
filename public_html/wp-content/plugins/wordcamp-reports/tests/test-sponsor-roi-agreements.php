@@ -43,6 +43,41 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Whether this test registered the `mes` post type itself.
+	 *
+	 * @var bool
+	 */
+	protected $registered_mes = false;
+
+	/**
+	 * Make sure `mes` is registered, as it always is on central.
+	 *
+	 * The multi-event-sponsors plugin registers it, but an earlier test may have unregistered
+	 * it (sponsor-vetting's Test_Rest does). Saving a post of an unregistered type trips a
+	 * `map_meta_cap` notice in that plugin's `save_post` handler.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		if ( ! post_type_exists( 'mes' ) ) {
+			register_post_type( 'mes' );
+			$this->registered_mes = true;
+		}
+	}
+
+	/**
+	 * Leave the post types as this test found them.
+	 */
+	public function tear_down() {
+		if ( $this->registered_mes ) {
+			unregister_post_type( 'mes' );
+			$this->registered_mes = false;
+		}
+
+		parent::tear_down();
+	}
+
+	/**
 	 * A private report over the given range, not cached.
 	 *
 	 * @param string $start

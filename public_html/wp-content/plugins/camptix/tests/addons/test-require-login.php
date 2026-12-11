@@ -1160,4 +1160,36 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 	public function stop_redirect() {
 		throw new WPDieException( 'redirect' );
 	}
+
+	/**
+	 * Claiming a ticket replaces its edit token, so the claim link the buyer copied stops working.
+	 *
+	 * @covers CampTix_Require_Login::update_attendee_post_meta
+	 */
+	public function test_claiming_a_ticket_replaces_its_edit_token() {
+		/** @var CampTix_Require_Login $require_login */
+		$require_login = $this->get_addon( 'CampTix_Require_Login' );
+		$claimer       = self::factory()->user->create_and_get( array( 'user_email' => 'claimer@example.org' ) );
+		$attendee_id   = $this->create_attendee( 'Unconfirmed', 'Person', 'unconfirmed@example.org', CampTix_Require_Login::UNCONFIRMED_USERNAME );
+		$claim_token   = 'abc123';
+		$new_info      = array( 'email' => 'claimer@example.org' );
+
+		update_post_meta( $attendee_id, 'tix_edit_token', $claim_token );
+
+		// Logged out, nothing changes.
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		$this->assertSame( $claim_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
+
+		wp_set_current_user( $claimer->ID );
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+
+		$new_token = get_post_meta( $attendee_id, 'tix_edit_token', true );
+		$this->assertSame( $claimer->user_login, get_post_meta( $attendee_id, 'tix_username', true ) );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}$/', $new_token );
+		$this->assertNotSame( $claim_token, $new_token );
+
+		// The owner saving again keeps the token they have.
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		$this->assertSame( $new_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
+	}
 }

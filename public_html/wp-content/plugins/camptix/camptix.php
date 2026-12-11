@@ -5609,7 +5609,7 @@ class CampTix_Plugin {
 		?>
 		<div id="tix">
 			<?php do_action( 'camptix_notices' ); ?>
-			<form action="<?php echo esc_url( add_query_arg( 'tix_action', 'edit_attendee' ) ); ?>#tix" method="POST">
+			<form action="<?php echo esc_url( add_query_arg( array( 'tix_action' => 'edit_attendee', 'tix_edit_token' => get_post_meta( $attendee->ID, 'tix_edit_token', true ) ) ) ); ?>#tix" method="POST">
 				<input type="hidden" name="tix_attendee_save" value="1" />
 
 				<h2><?php _e( 'Attendee Information', 'wordcamporg' ); ?></h2>

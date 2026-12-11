@@ -19,7 +19,7 @@
 	font-style: italic;
 }
 
-.mes-agreement-amounts-error {
+.mes-agreement-amounts .mes-agreement-amounts-error {
 	margin: 0;
-	color: #d63638; /* The admin's error red. */
+	color: #d63638; /* The admin's error red. Qualified to win over core's `.widefat p`. */
 }

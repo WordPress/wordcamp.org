@@ -144,6 +144,19 @@ function warn_no_recipient( string $event, int $site_id, string $who ): void {
 }
 
 /**
+ * The group's name as plain text.
+ *
+ * WordPress stores the site title HTML-escaped, so `'` and `&` would reach
+ * these plain-text emails as `&#039;` and `&amp;`.
+ *
+ * @param int $site_id Group site ID.
+ * @return string
+ */
+function group_name( int $site_id ): string {
+	return wp_specialchars_decode( (string) get_blog_option( $site_id, 'blogname' ), ENT_QUOTES );
+}
+
+/**
  * Notify the candidate that they've been nominated.
  */
 function notify_candidate_nominated( int $site_id, array $pending ): void {
@@ -155,7 +168,7 @@ function notify_candidate_nominated( int $site_id, array $pending ): void {
 		return;
 	}
 
-	$group_name = get_blog_option( $site_id, 'blogname' );
+	$group_name = group_name( $site_id );
 	$group_url  = get_home_url( $site_id, '/' );
 
 	send_notification(
@@ -182,7 +195,7 @@ function notify_admins_awaiting_approval( int $site_id, array $pending ): void {
 		return;
 	}
 
-	$group_name = get_blog_option( $site_id, 'blogname' );
+	$group_name = group_name( $site_id );
 	$from_user  = get_userdata( (int) $pending['from_user_id'] );
 	$to_user    = get_userdata( (int) $pending['to_user_id'] );
 
@@ -216,7 +229,7 @@ function notify_initiator_declined( int $site_id, array $pending ): void {
 		return;
 	}
 
-	$group_name = get_blog_option( $site_id, 'blogname' );
+	$group_name = group_name( $site_id );
 
 	send_notification(
 		$recipient,
@@ -241,7 +254,7 @@ function notify_candidate_cancelled( int $site_id, array $pending ): void {
 		return;
 	}
 
-	$group_name = get_blog_option( $site_id, 'blogname' );
+	$group_name = group_name( $site_id );
 
 	send_notification(
 		$recipient,
@@ -258,7 +271,7 @@ function notify_candidate_cancelled( int $site_id, array $pending ): void {
  * Notify both parties that the transfer executed.
  */
 function notify_parties_executed( int $site_id, array $pending ): void {
-	$group_name = get_blog_option( $site_id, 'blogname' );
+	$group_name = group_name( $site_id );
 	$group_url  = get_home_url( $site_id, '/' );
 
 	$body = sprintf(
@@ -289,7 +302,7 @@ function notify_parties_executed( int $site_id, array $pending ): void {
  * Notify both parties that a network admin rejected the transfer.
  */
 function notify_parties_rejected( int $site_id, array $pending, string $reason ): void {
-	$group_name = get_blog_option( $site_id, 'blogname' );
+	$group_name = group_name( $site_id );
 
 	$body = sprintf(
 		/* translators: 1: group name, 2: optional reason. */

@@ -1855,6 +1855,30 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
+	 * An icon the organizers removed on the settings screen stays removed (#2593).
+	 */
+	public function test_import_group_keeps_a_removed_icon_removed() {
+		$downloads = 0;
+		$this->fake_photo_downloads( $downloads );
+
+		$this->on_site(
+			static function () {
+				update_option( \WordCamp\Groups\Frontend\REST\SITE_ICON_CHOSEN_OPTION, true );
+			}
+		);
+
+		$results = Meetup_Import\import_group( $this->site_id, Meetup_Import\normalize_group( $this->raw_group() ) );
+
+		$this->assertSame( 'kept', $results['icon'] );
+		$this->on_site(
+			function () {
+				$this->assertSame( 0, (int) get_option( 'site_icon' ) );
+			}
+		);
+		$this->assertSame( 0, $downloads );
+	}
+
+	/**
 	 * The group preview writes nothing.
 	 */
 	public function test_plan_group_writes_nothing() {

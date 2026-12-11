@@ -5,6 +5,9 @@ namespace WordCamp\Groups\Tests;
 use WP_REST_Request;
 use WP_REST_Response;
 
+use const WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION;
+use const WordCamp\Groups\Frontend\REST\SITE_ICON_CHOSEN_OPTION;
+
 defined( 'WPINC' ) || die();
 
 require_once __DIR__ . '/class-groups-testcase.php';
@@ -20,28 +23,12 @@ require_once __DIR__ . '/class-groups-testcase.php';
 class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 
 	/**
-	 * The group's Home page.
-	 *
-	 * @var int
-	 */
-	private $front_page_id;
-
-	/**
-	 * Act as an organizer on a site with a static Home page, as every group has.
+	 * Act as an organizer, who may change this group's settings.
 	 */
 	protected function setUp(): void {
 		parent::setUp();
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$this->front_page_id = self::factory()->post->create(
-			array(
-				'post_type'  => 'page',
-				'post_title' => 'Home',
-			)
-		);
-		update_option( 'show_on_front', 'page' );
-		update_option( 'page_on_front', $this->front_page_id );
 	}
 
 	/**
@@ -49,8 +36,8 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 	 */
 	protected function tearDown(): void {
 		delete_option( 'site_icon' );
-		delete_option( 'page_on_front' );
-		update_option( 'show_on_front', 'posts' );
+		delete_option( SITE_ICON_CHOSEN_OPTION );
+		delete_option( COVER_IMAGE_OPTION );
 
 		parent::tearDown();
 	}
@@ -102,38 +89,40 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 	}
 
 	/**
-	 * The cover is the Home page's featured image, which the hero already shows.
+	 * The cover is kept in its own option, which the theme's hero reads.
 	 */
-	public function test_saves_the_cover_as_the_home_pages_featured_image() {
+	public function test_saves_the_cover() {
 		$image_id = $this->create_image();
 		$response = $this->save( array( 'cover_image' => $image_id ) );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( $image_id, (int) get_post_thumbnail_id( $this->front_page_id ) );
+		$this->assertSame( $image_id, (int) get_option( COVER_IMAGE_OPTION ) );
 		$this->assertSame( $image_id, $response->get_data()['cover']['id'] );
 		$this->assertStringContainsString( 'cover.jpg', $response->get_data()['cover']['url'] );
 	}
 
 	/**
-	 * A featured image set by editing the Home page shows up in the form too.
+	 * Group sites have no static Home page, and don't need one for a cover.
 	 */
-	public function test_reads_a_featured_image_set_on_the_home_page() {
-		$image_id = $this->create_image();
-		set_post_thumbnail( $this->front_page_id, $image_id );
+	public function test_saves_the_cover_without_a_home_page() {
+		$this->assertNotSame( 'page', get_option( 'show_on_front' ) );
 
-		$this->assertSame( $image_id, $this->read()['cover']['id'] );
+		$response = $this->save( array( 'cover_image' => $this->create_image() ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertGreaterThan( 0, $this->read()['cover']['id'] );
 	}
 
 	/**
 	 * Removing the cover leaves the hero with the name only.
 	 */
 	public function test_zero_removes_the_cover() {
-		set_post_thumbnail( $this->front_page_id, $this->create_image() );
+		update_option( COVER_IMAGE_OPTION, $this->create_image() );
 
 		$response = $this->save( array( 'cover_image' => 0 ) );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertFalse( has_post_thumbnail( $this->front_page_id ) );
+		$this->assertFalse( get_option( COVER_IMAGE_OPTION ) );
 		$this->assertSame(
 			array(
 				'id'  => 0,
@@ -157,21 +146,8 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'wporg_groups_invalid_cover_image', $response->get_data()['code'] );
-		$this->assertFalse( has_post_thumbnail( $this->front_page_id ) );
+		$this->assertFalse( get_option( COVER_IMAGE_OPTION ) );
 		$this->assertSame( $name, get_option( 'blogname' ) );
-	}
-
-	/**
-	 * Without a static Home page there's nowhere to keep a cover, so the form hides the field.
-	 */
-	public function test_no_cover_without_a_home_page() {
-		update_option( 'show_on_front', 'posts' );
-
-		$response = $this->save( array( 'cover_image' => $this->create_image() ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'wporg_groups_no_front_page', $response->get_data()['code'] );
-		$this->assertNull( $this->read()['cover'] );
 	}
 
 	/**
@@ -185,6 +161,7 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 		$this->assertSame( $image_id, (int) get_option( 'site_icon' ) );
 		$this->assertSame( $image_id, $response->get_data()['icon']['id'] );
 		$this->assertStringContainsString( 'icon.jpg', get_site_icon_url() );
+		$this->assertTrue( (bool) get_option( SITE_ICON_CHOSEN_OPTION ) );
 	}
 
 	/**
@@ -202,6 +179,7 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 		$this->assertSame( 'wporg_groups_invalid_site_icon', $response->get_data()['code'] );
 		// Core installs the option as '0', so "no icon" may be '0' or missing.
 		$this->assertSame( 0, (int) get_option( 'site_icon' ) );
+		$this->assertFalse( get_option( SITE_ICON_CHOSEN_OPTION ) );
 	}
 
 	/**
@@ -235,6 +213,8 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 
 		$this->assertFalse( get_option( 'site_icon' ) );
 		$this->assertSame( 0, $this->read()['icon']['id'] );
+		// So the next Meetup import doesn't put the group's Meetup photo back.
+		$this->assertTrue( (bool) get_option( SITE_ICON_CHOSEN_OPTION ) );
 	}
 
 	/**
@@ -243,12 +223,12 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 	public function test_a_request_without_them_leaves_them_alone() {
 		$cover_id = $this->create_image();
 		$icon_id  = $this->create_image( 512, 512, 'icon.jpg' );
-		set_post_thumbnail( $this->front_page_id, $cover_id );
+		update_option( COVER_IMAGE_OPTION, $cover_id );
 		update_option( 'site_icon', $icon_id );
 
 		$this->save( array( 'date_format' => '' ) );
 
-		$this->assertSame( $cover_id, (int) get_post_thumbnail_id( $this->front_page_id ) );
+		$this->assertSame( $cover_id, (int) get_option( COVER_IMAGE_OPTION ) );
 		$this->assertSame( $icon_id, (int) get_option( 'site_icon' ) );
 	}
 }

@@ -7,10 +7,10 @@
  * @package WordCamp\Groups\Frontend
  */
 
-import { createElement as h, useState, useEffect } from '@wordpress/element';
+import { createElement as h, useState, useEffect, useRef } from '@wordpress/element';
 import { Button, RadioControl, Notice, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 import FeaturedImagePicker from '../../../components/event-form/featured-image-picker';
 
@@ -34,6 +34,17 @@ const IMAGE_PARAMS = {
 	cover: 'cover_image',
 	icon: 'site_icon',
 };
+
+/**
+ * The image field each of the route's image errors is about.
+ */
+const IMAGE_ERRORS = {
+	wporg_groups_invalid_site_logo: 'logo',
+	wporg_groups_invalid_cover_image: 'cover',
+	wporg_groups_invalid_site_icon: 'icon',
+};
+
+const NO_IMAGES = { logo: NO_IMAGE, cover: NO_IMAGE, icon: NO_IMAGE };
 
 /**
  * Turn the REST choices into RadioControl options.
@@ -64,15 +75,15 @@ export default function DesignTab() {
 	const [ noticeType, setNoticeType ] = useState( 'success' );
 	const [ dateChoices, setDateChoices ] = useState( [] );
 	const [ timeChoices, setTimeChoices ] = useState( [] );
-	// `cover` is null when the site has no Home page to hold one.
-	const [ images, setImages ] = useState( {
-		logo: NO_IMAGE,
-		cover: null,
-		icon: NO_IMAGE,
-	} );
+	const [ images, setImages ] = useState( NO_IMAGES );
+	// What the server has, to go back to when it refuses an image.
+	const [ savedImages, setSavedImages ] = useState( NO_IMAGES );
 	// Only a changed image is sent, so saving a date format can't undo an
 	// image someone else has set since this tab was opened.
 	const [ dirtyImages, setDirtyImages ] = useState( [] );
+	// The images as they are now, for a save that finishes after more changes.
+	const imagesRef = useRef( images );
+	imagesRef.current = images;
 	const [ form, setForm ] = useState( {
 		dateFormat: THEME_DEFAULT,
 		timeFormat: THEME_DEFAULT,
@@ -83,11 +94,13 @@ export default function DesignTab() {
 			.then( ( data ) => {
 				setDateChoices( data.dateChoices || [] );
 				setTimeChoices( data.timeChoices || [] );
-				setImages( {
+				const loaded = {
 					logo: data.logo || NO_IMAGE,
-					cover: data.cover || null,
+					cover: data.cover || NO_IMAGE,
 					icon: data.icon || NO_IMAGE,
-				} );
+				};
+				setImages( loaded );
+				setSavedImages( loaded );
 				setForm( {
 					dateFormat: data.dateFormat || THEME_DEFAULT,
 					timeFormat: data.timeFormat || THEME_DEFAULT,
@@ -105,7 +118,23 @@ export default function DesignTab() {
 			} );
 	}, [] );
 
+	/**
+	 * Stop treating these images as changed, unless they were changed again
+	 * while the save was in flight.
+	 *
+	 * @param {Object} sent The images the save sent, by key.
+	 */
+	const settle = ( sent ) => {
+		setDirtyImages( ( current ) =>
+			current.filter(
+				( key ) => ! sent[ key ] || imagesRef.current[ key ].id !== sent[ key ].id
+			)
+		);
+	};
+
 	const handleSave = async () => {
+		const sent = Object.fromEntries( dirtyImages.map( ( key ) => [ key, images[ key ] ] ) );
+
 		setSaving( true );
 		setNotice( '' );
 		try {
@@ -116,16 +145,37 @@ export default function DesignTab() {
 					date_format: form.dateFormat,
 					time_format: form.timeFormat,
 					...Object.fromEntries(
-						dirtyImages.map( ( key ) => [ IMAGE_PARAMS[ key ], images[ key ].id ] )
+						Object.entries( sent ).map( ( [ key, image ] ) => [ IMAGE_PARAMS[ key ], image.id ] )
 					),
 				},
 			} );
-			setDirtyImages( [] );
+			setSavedImages( ( current ) => ( { ...current, ...sent } ) );
+			settle( sent );
 			setNoticeType( 'success' );
 			setNotice( __( 'Settings saved.', 'wordcamporg' ) );
 		} catch ( err ) {
+			const refused = IMAGE_ERRORS[ err.code ];
+
 			setNoticeType( 'error' );
-			setNotice( err.message || __( 'Could not save settings.', 'wordcamporg' ) );
+
+			// Put a refused image back the way it's saved, so the next save
+			// doesn't send it again and fail the same way.
+			// One chosen again while the save was in flight is left to the next save.
+			if ( refused && sent[ refused ] ) {
+				if ( imagesRef.current[ refused ].id === sent[ refused ].id ) {
+					setImages( ( current ) => ( { ...current, [ refused ]: savedImages[ refused ] } ) );
+					setDirtyImages( ( current ) => current.filter( ( key ) => key !== refused ) );
+				}
+				setNotice(
+					sprintf(
+						/* translators: %s: Why the image was refused. */
+						__( '%s The image was put back as it was. Save again to keep your other changes.', 'wordcamporg' ),
+						err.message
+					)
+				);
+			} else {
+				setNotice( err.message || __( 'Could not save settings.', 'wordcamporg' ) );
+			}
 		} finally {
 			setSaving( false );
 		}
@@ -175,21 +225,20 @@ export default function DesignTab() {
 			disabled: loadFailed,
 		} ),
 
-		images.cover &&
-			h( FeaturedImagePicker, {
-				imageId: images.cover.id,
-				imageUrl: images.cover.url,
-				onChange: changeImage( 'cover' ),
-				classPrefix: 'wporg-settings-cover',
-				label: __( 'Cover image', 'wordcamporg' ),
-				frameTitle: __( 'Select a cover image', 'wordcamporg' ),
-				chooseLabel: __( 'Choose cover image', 'wordcamporg' ),
-				help: __(
-					'Shown beside your group’s name at the top of the home page, cropped to 16:9. It’s also the Home page’s featured image. Leave it empty and the name takes the full width.',
-					'wordcamporg'
-				),
-				disabled: loadFailed,
-			} ),
+		h( FeaturedImagePicker, {
+			imageId: images.cover.id,
+			imageUrl: images.cover.url,
+			onChange: changeImage( 'cover' ),
+			classPrefix: 'wporg-settings-cover',
+			label: __( 'Cover image', 'wordcamporg' ),
+			frameTitle: __( 'Select a cover image', 'wordcamporg' ),
+			chooseLabel: __( 'Choose cover image', 'wordcamporg' ),
+			help: __(
+				'Shown beside your group’s name at the top of the home page, cropped to 16:9. Leave it empty and the name takes the full width.',
+				'wordcamporg'
+			),
+			disabled: loadFailed,
+		} ),
 
 		h( FeaturedImagePicker, {
 			imageId: images.icon.id,

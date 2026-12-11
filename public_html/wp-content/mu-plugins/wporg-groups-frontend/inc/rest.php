@@ -107,6 +107,23 @@ use function WordCamp\Groups\Frontend\My_Events\get_entry_url;
 const NAMESPACE_V1 = 'wporg-groups/v1';
 
 /**
+ * The group's cover image, as an attachment ID.
+ *
+ * Its own option rather than the Home page's featured image, because group
+ * sites are provisioned without a static Home page. The `groups-site` theme
+ * draws the hero image from it.
+ */
+const COVER_IMAGE_OPTION = 'wporg_groups_cover_image';
+
+/**
+ * Set once organizers set or remove the site icon from the settings screen.
+ *
+ * The Meetup import only fills in an icon while this is unset, so a removed
+ * icon stays removed.
+ */
+const SITE_ICON_CHOSEN_OPTION = 'wporg_groups_site_icon_chosen';
+
+/**
  * Post meta holding a draft's times and timezone while it has no date.
  *
  * GatherPress stores an event's times only as full datetimes, and fills in
@@ -364,8 +381,7 @@ function register_routes(): void {
 						'required' => false,
 						'minimum'  => 0,
 					),
-					// The Home page's featured image, which the hero shows
-					// beside the group's name. 0 removes it.
+					// The cover image the hero shows beside the group's name. 0 removes it.
 					'cover_image' => array(
 						'type'     => 'integer',
 						'required' => false,
@@ -427,7 +443,7 @@ function get_group_info(): WP_REST_Response {
 			'dateChoices'   => build_choices( get_date_formats() ),
 			'timeChoices'   => build_choices( get_time_formats() ),
 			'logo'          => get_group_logo(),
-			'cover'         => get_group_cover(),
+			'cover'         => image_choice( (int) get_option( COVER_IMAGE_OPTION ) ),
 			'icon'          => image_choice( (int) get_option( 'site_icon' ) ),
 		)
 	);
@@ -461,34 +477,6 @@ function image_choice( int $attachment_id ): array {
  */
 function get_group_logo(): array {
 	return image_choice( (int) get_theme_mod( 'custom_logo' ) );
-}
-
-/**
- * The group's cover image: the Home page's featured image, which the hero
- * shows beside the group's name.
- *
- * @return array{id: int, url: string}|null Null when the site has no static
- *                                          Home page to hold the image.
- */
-function get_group_cover(): ?array {
-	$front_page_id = get_front_page_id();
-
-	return $front_page_id ? image_choice( (int) get_post_thumbnail_id( $front_page_id ) ) : null;
-}
-
-/**
- * The page the front-page template renders as the group's home, or 0.
- *
- * Its featured image is the hero's cover image.
- */
-function get_front_page_id(): int {
-	$page_id = (int) get_option( 'page_on_front' );
-
-	if ( 'page' !== get_option( 'show_on_front' ) || ! $page_id || 'page' !== get_post_type( $page_id ) ) {
-		return 0;
-	}
-
-	return $page_id;
 }
 
 /**
@@ -599,15 +587,6 @@ function update_group_info( WP_REST_Request $request ) {
 
 	$has_cover_image = $request->has_param( 'cover_image' );
 	$cover_image     = (int) $request->get_param( 'cover_image' );
-	$front_page_id   = get_front_page_id();
-
-	if ( $has_cover_image && ! $front_page_id ) {
-		return new WP_Error(
-			'wporg_groups_no_front_page',
-			__( 'This group has no Home page to show a cover image on.', 'wordcamporg' ),
-			array( 'status' => 400 )
-		);
-	}
 
 	if ( $has_cover_image && $cover_image && ! wp_attachment_is_image( $cover_image ) ) {
 		return new WP_Error(
@@ -651,9 +630,9 @@ function update_group_info( WP_REST_Request $request ) {
 
 	if ( $has_cover_image ) {
 		if ( $cover_image ) {
-			set_post_thumbnail( $front_page_id, $cover_image );
+			update_option( COVER_IMAGE_OPTION, $cover_image );
 		} else {
-			delete_post_thumbnail( $front_page_id );
+			delete_option( COVER_IMAGE_OPTION );
 		}
 	}
 
@@ -663,6 +642,9 @@ function update_group_info( WP_REST_Request $request ) {
 		} else {
 			delete_option( 'site_icon' );
 		}
+
+		// Set or removed here, the icon is the organizers' choice from now on.
+		update_option( SITE_ICON_CHOSEN_OPTION, true );
 	}
 
 	if ( $request->has_param( 'date_format' ) ) {

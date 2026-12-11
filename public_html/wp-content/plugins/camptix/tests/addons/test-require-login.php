@@ -1180,10 +1180,21 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
 		$this->assertSame( $claim_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
 
+		// Anything syncing on the username change has to see the new token.
+		$token_on_username_change = null;
+		$watch_username           = function ( $meta_id, $object_id, $meta_key ) use ( &$token_on_username_change ) {
+			if ( 'tix_username' === $meta_key ) {
+				$token_on_username_change = get_post_meta( $object_id, 'tix_edit_token', true );
+			}
+		};
+		add_action( 'updated_post_meta', $watch_username, 10, 3 );
+
 		wp_set_current_user( $claimer->ID );
 		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		remove_action( 'updated_post_meta', $watch_username, 10 );
 
 		$new_token = get_post_meta( $attendee_id, 'tix_edit_token', true );
+		$this->assertSame( $new_token, $token_on_username_change );
 		$this->assertSame( $claimer->user_login, get_post_meta( $attendee_id, 'tix_username', true ) );
 		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}$/', $new_token );
 		$this->assertNotSame( $claim_token, $new_token );

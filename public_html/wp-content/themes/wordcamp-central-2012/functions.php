@@ -403,9 +403,8 @@ class WordCamp_Central_Theme {
 			} else {
 				$remove = array( 'current-menu-item', 'current_page_parent', 'current_page_ancestor' );
 
-				foreach ( $remove as $class ) {
-					$classes = array_splice( $classes, array_search( $class, $classes ), 1 );
-				}
+				// Keep every other class: the item's ID, type, and `menu-item-has-children` for dropdowns.
+				$classes = array_values( array_diff( $classes, $remove ) );
 			}
 		}
 

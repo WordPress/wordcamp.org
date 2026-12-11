@@ -38,11 +38,16 @@ class Test_Payment_Request_Emails extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Catch outgoing email instead of sending it. `WP_UnitTestCase` removes the filter after each test.
+	 * Act as the requester, and catch outgoing email instead of sending it. `WP_UnitTestCase` removes the
+	 * filter after each test.
+	 *
+	 * Logged in, saving a request without the edit screen's nonces stops before the plugin's status
+	 * handling, which would otherwise send its own email and log without a user.
 	 */
 	public function set_up() {
 		parent::set_up();
 
+		wp_set_current_user( self::$requester_id );
 		$this->sent = array();
 
 		add_filter(
@@ -57,7 +62,10 @@ class Test_Payment_Request_Emails extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Mark a request incomplete with these notes, saved the way the status metabox saves them.
+	 * Send the incomplete email for a request with these notes, saved the way the status metabox saves them.
+	 *
+	 * The request stays a draft: marking it incomplete through a save would also send the email from the
+	 * plugin's status handling.
 	 *
 	 * @param string $notes The notes as typed.
 	 *
@@ -67,7 +75,7 @@ class Test_Payment_Request_Emails extends WP_UnitTestCase {
 		$post_id = self::factory()->post->create(
 			array(
 				'post_type'   => WCP_Payment_Request::POST_TYPE,
-				'post_status' => 'wcb-incomplete',
+				'post_status' => 'draft',
 				'post_author' => self::$requester_id,
 				'post_title'  => 'Venue deposit',
 			)

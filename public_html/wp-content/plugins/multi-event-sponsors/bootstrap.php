@@ -15,6 +15,7 @@ require_once( __DIR__ . '/classes/multi-event-sponsors.php' );
 require_once( __DIR__ . '/classes/mes-region.php' );
 require_once( __DIR__ . '/classes/mes-sponsor.php' );
 require_once __DIR__ . '/classes/mes-sponsor-group.php';
+require_once __DIR__ . '/classes/mes-agreement-amounts.php';
 require_once( __DIR__ . '/classes/mes-sponsorship-level.php' );
 require_once( __DIR__ . '/classes/mes-privacy.php' );
 require_once __DIR__ . '/includes/class-mes-migrate-groups.php';
@@ -29,6 +30,7 @@ $GLOBALS['mes_sponsor_group']     = new MES_Sponsor_Group();
 $GLOBALS['mes_sponsorship_level'] = new MES_Sponsorship_Level();
 $GLOBALS['mes_privacy']           = new MES_Privacy();
 $GLOBALS['mes_dry_run_page']      = new MES_Dry_Run_Page();
+$GLOBALS['mes_agreement_amounts'] = new MES_Agreement_Amounts();
 
 register_activation_hook( __FILE__, array( $GLOBALS['multi_event_sponsors'], 'activate' ) );
 

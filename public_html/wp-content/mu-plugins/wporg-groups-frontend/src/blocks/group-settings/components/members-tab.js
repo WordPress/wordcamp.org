@@ -92,6 +92,8 @@ export default function MembersTab( { canManageRoles = false } ) {
 			const params = new URLSearchParams( {
 				per_page: String( PER_PAGE ),
 				page: String( page ),
+				// Only this list shows the record, so only it asks for it.
+				attendance: '1',
 			} );
 
 			if ( search.trim() ) {
@@ -152,8 +154,10 @@ export default function MembersTab( { canManageRoles = false } ) {
 
 			setMembers( ( prev ) =>
 				prev.map( ( m ) =>
+					// Merged, so what the role response doesn't carry,
+					// such as the attendance record, stays on the row.
 					m.id === userId
-						? updatedMember
+						? { ...m, ...updatedMember }
 						: m
 				)
 			);

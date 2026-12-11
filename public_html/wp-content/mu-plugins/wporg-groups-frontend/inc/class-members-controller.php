@@ -105,9 +105,16 @@ class Members_Controller extends \WP_REST_Users_Controller {
 							'sanitize_callback' => 'absint',
 							'validate_callback' => array( $this, 'validate_page' ),
 						),
-						'search'   => array(
+						'search'     => array(
 							'default'           => '',
 							'sanitize_callback' => 'sanitize_text_field',
+						),
+						// Opt-in, so the Hosts and Speakers pickers, which read
+						// this list too, don't pay for counts they never show (#2468).
+						'attendance' => array(
+							'description' => 'Include each member\'s attendance record. Group settings managers only.',
+							'type'        => 'boolean',
+							'default'     => false,
 						),
 					),
 				),
@@ -322,8 +329,11 @@ class Members_Controller extends \WP_REST_Users_Controller {
 
 		list( $users, $total ) = self::query_members( $per_page, $page, $search );
 
-		// Organizers also see how often each member came and didn't (#2468).
-		$attendance = \WordCamp\Groups\Frontend\Capabilities\current_user_can_manage_events()
+		// Organizers also see how often each member came and didn't, when the
+		// Members tab asks for it (#2468). Event Organizers can't open that
+		// tab, so they don't get it either.
+		$attendance = $request->get_param( 'attendance' )
+			&& \WordCamp\Groups\Frontend\Capabilities\current_user_can_manage_group_settings()
 			? Attendance_Record\get_counts( wp_list_pluck( $users, 'ID' ) )
 			: array();
 

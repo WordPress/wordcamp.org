@@ -14,6 +14,7 @@ use WP_REST_Request;
 
 use function WordCamp\Groups\Frontend\Attendance_Record\get_counts;
 use function WordCamp\Groups\Frontend\Check_In\set_checked_in;
+use function WordCamp\Groups\Frontend\Event_Hosts\set_event_hosts;
 
 defined( 'WPINC' ) || die();
 
@@ -228,6 +229,73 @@ class Test_Groups_Attendance_Record extends Groups_TestCase {
 	}
 
 	/**
+	 * An event that isn't published counts for nobody, as on "Events you've
+	 * attended".
+	 */
+	public function test_unpublished_event_counts_for_nobody() {
+		$event_id = $this->create_event();
+		$came     = $this->member();
+		$stayed   = $this->member();
+
+		$this->check_in( $this->rsvp( $event_id, $came ) );
+		$this->rsvp( $event_id, $stayed );
+		wp_update_post(
+			array(
+				'ID'          => $event_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$counts = get_counts( array( $came, $stayed ) );
+
+		$this->assertSame( 0, $counts[ $came ]['attended'] );
+		$this->assertSame( 0, $counts[ $stayed ]['noShows'] );
+	}
+
+	/**
+	 * The event's author and hosts ran it, so an RSVP of theirs that wasn't
+	 * checked in isn't a no-show, though a check-in still counts.
+	 */
+	public function test_author_and_hosts_are_not_no_shows() {
+		$event_id = $this->create_event();
+		$host     = $this->member();
+		$stayed   = $this->member();
+		set_event_hosts( $event_id, array( $host ) );
+
+		$this->check_in( $this->rsvp( $event_id, $stayed ) );
+		$this->rsvp( $event_id, $this->organizer_id );
+		$this->rsvp( $event_id, $host );
+
+		$counts = get_counts( array( $this->organizer_id, $host ) );
+
+		$this->assertSame( 0, $counts[ $this->organizer_id ]['noShows'] );
+		$this->assertSame( 0, $counts[ $host ]['noShows'] );
+
+		$this->check_in( $this->rsvp( $event_id, $host ) );
+
+		$this->assertSame( 1, $this->counts_for( $host )['attended'] );
+	}
+
+	/**
+	 * An event imported from Meetup counts who attended, never no-shows: the
+	 * import leaves out Meetup's own no-shows, so "going" there says nothing.
+	 */
+	public function test_imported_meetup_event_counts_attended_only() {
+		$event_id = $this->create_event();
+		$came     = $this->member();
+		$going    = $this->member();
+		update_post_meta( $event_id, '_wporg_meetup_event_id', '301234567' );
+
+		$this->check_in( $this->rsvp( $event_id, $came ) );
+		$this->rsvp( $event_id, $going );
+
+		$counts = get_counts( array( $came, $going ) );
+
+		$this->assertSame( 1, $counts[ $came ]['attended'] );
+		$this->assertSame( 0, $counts[ $going ]['noShows'] );
+	}
+
+	/**
 	 * Each date of a series counts on its own: check-ins on one date don't
 	 * make the RSVPs of another date into no-shows.
 	 */
@@ -330,13 +398,44 @@ class Test_Groups_Attendance_Record extends Groups_TestCase {
 	}
 
 	/**
+	 * Event Organizers (authors) can't open the Members tab, so they don't
+	 * get anyone's counts from the members list either.
+	 */
+	public function test_members_list_has_no_counts_for_event_organizers() {
+		$event_id = $this->create_event();
+		$user_id  = $this->member();
+		$this->check_in( $this->rsvp( $event_id, $user_id ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+
+		$this->assertArrayNotHasKey( 'attendance', $this->member_in_list( $user_id ) );
+	}
+
+	/**
+	 * The counts come only when asked for, so the Hosts and Speakers pickers,
+	 * which read the same list, don't pay for them.
+	 */
+	public function test_members_list_has_no_counts_unless_asked() {
+		$event_id = $this->create_event();
+		$user_id  = $this->member();
+		$this->check_in( $this->rsvp( $event_id, $user_id ) );
+
+		$this->assertArrayNotHasKey( 'attendance', $this->member_in_list( $user_id, false ) );
+	}
+
+	/**
 	 * A member's entry in the first page of the members list, as the current user sees it.
 	 *
-	 * @param int $user_id Member to find.
+	 * @param int  $user_id    Member to find.
+	 * @param bool $attendance Whether to ask for the attendance record, as the Members tab does.
 	 */
-	private function member_in_list( int $user_id ): array {
+	private function member_in_list( int $user_id, bool $attendance = true ): array {
 		$request = new WP_REST_Request( 'GET', '/wporg-groups/v1/members' );
 		$request->set_param( 'per_page', 100 );
+
+		if ( $attendance ) {
+			$request->set_param( 'attendance', true );
+		}
 
 		$response = rest_do_request( $request );
 		$this->assertSame( 200, $response->get_status() );

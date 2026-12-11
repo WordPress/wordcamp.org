@@ -708,4 +708,144 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$this->assertNull( $compiled['42']['ratios']['cost_per_attended'] );
 		$this->assertEqualsWithDelta( 2.0, $compiled['42']['ratios']['cost_per_registered'], 0.001 );
 	}
+
+	/**
+	 * An agreement for the camp spend it rolls up.
+	 *
+	 * @param float $amount_usd
+	 *
+	 * @return array
+	 */
+	protected function agreement_totals( $amount_usd = 900.0 ) {
+		return array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => $amount_usd,
+				'prorated'     => false,
+			),
+		);
+	}
+
+	/**
+	 * The agreement amount adds to the portfolio's spend, next to camp invoices.
+	 */
+	public function test_compile_adds_agreement_amount_to_the_portfolio() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'spend_usd'           => 100.0,
+					'registered'          => 100,
+					'attended'            => 50,
+					'attendance_measured' => true,
+				)
+			),
+		);
+
+		$totals = $this->report()->compile_report_data( $rows, $this->agreement_totals() )['7'];
+
+		$this->assertSame( 100.0, $totals['totals']['invoice_spend_usd'] );
+		$this->assertSame( 900.0, $totals['totals']['agreement_usd'] );
+		$this->assertFalse( $totals['totals']['agreement_prorated'] );
+		$this->assertSame( 1000.0, $totals['totals']['spend_usd'] );
+		$this->assertEqualsWithDelta( 10.0, $totals['ratios']['cost_per_registered'], 0.001 );
+	}
+
+	/**
+	 * Cost per checked-in attendee only counts the measured camps' share of the agreement,
+	 * split by registered attendees.
+	 */
+	public function test_compile_allocates_agreement_to_measured_camps_by_registered_share() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'wordcamp_id'         => 1,
+					'registered'          => 300,
+					'attended'            => 150,
+					'attendance_measured' => true,
+				)
+			),
+			$this->row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'wordcamp_id'         => 2,
+					'registered'          => 100,
+					'attended'            => 3,
+					'attendance_measured' => false,
+				)
+			),
+		);
+
+		$portfolio = $this->report()->compile_report_data( $rows, $this->agreement_totals( 1000.0 ) )['7'];
+
+		$this->assertSame( 300, $portfolio['totals']['measured_registered'] );
+		$this->assertEqualsWithDelta( 750.0, $portfolio['totals']['measured_spend_usd'], 0.001 );
+		$this->assertEqualsWithDelta( 5.0, $portfolio['ratios']['cost_per_attended'], 0.001 );
+		$this->assertEqualsWithDelta( 2.5, $portfolio['ratios']['cost_per_registered'], 0.001 );
+	}
+
+	/**
+	 * Money entered on an agreement shows even when none of its camps are in the range.
+	 */
+	public function test_compile_keeps_an_agreement_without_camps() {
+		$compiled = $this->report()->compile_report_data( array(), $this->agreement_totals() );
+
+		$this->assertArrayHasKey( '7', $compiled );
+		$this->assertSame( 'Acme', $compiled['7']['sponsor_name'] );
+		$this->assertSame( 7, $compiled['7']['mes_id'] );
+		$this->assertSame( array(), $compiled['7']['camps'] );
+		$this->assertSame( 0, $compiled['7']['totals']['camp_count'] );
+		$this->assertSame( 900.0, $compiled['7']['totals']['spend_usd'] );
+		$this->assertNull( $compiled['7']['ratios']['cost_per_registered'] );
+		$this->assertNull( $compiled['7']['ratios']['cost_per_attended'] );
+	}
+
+	/**
+	 * Without agreement amounts, the total is the camp invoices, as before.
+	 */
+	public function test_compile_without_agreements_keeps_invoice_spend_as_total() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'          => '42',
+					'mes_id'              => 42,
+					'spend_usd'           => 5000.0,
+					'registered'          => 2000,
+					'attended'            => 1800,
+					'attendance_measured' => true,
+				)
+			),
+		);
+
+		$totals = $this->report()->compile_report_data( $rows )['42']['totals'];
+
+		$this->assertSame( 0.0, $totals['agreement_usd'] );
+		$this->assertSame( 5000.0, $totals['invoice_spend_usd'] );
+		$this->assertSame( $totals['invoice_spend_usd'], $totals['spend_usd'] );
+	}
+
+	/**
+	 * A sponsorship with no agreement never gets an agreement's money.
+	 */
+	public function test_local_sponsorships_never_get_agreement_money() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key' => 'local-5-9',
+					'spend_usd'  => 200.0,
+					'registered' => 100,
+				)
+			),
+		);
+
+		$compiled = $this->report()->compile_report_data( $rows, $this->agreement_totals() );
+
+		$this->assertSame( 0.0, $compiled['local-5-9']['totals']['agreement_usd'] );
+		$this->assertSame( 200.0, $compiled['local-5-9']['totals']['spend_usd'] );
+		$this->assertSame( 900.0, $compiled['7']['totals']['agreement_usd'] );
+	}
 }

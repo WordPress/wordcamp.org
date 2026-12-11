@@ -514,63 +514,106 @@ class Sponsor_ROI extends Base {
 	 * left out of `measured_spend_usd` too, so cost per checked-in attendee only
 	 * divides the spend of camps whose check-ins it counts.
 	 *
-	 * @param array $data The data to compile.
+	 * Agreement amounts (see get_agreement_totals()) add to their portfolio's
+	 * `spend_usd`, next to the camp invoices in `invoice_spend_usd`. They aren't billed
+	 * per camp, so for cost per checked-in attendee they're split by registered
+	 * attendees: only the measured camps' share (`measured_registered / registered`)
+	 * goes into `measured_spend_usd`. An agreement with amounts but no camp rows still
+	 * gets a portfolio, so the money doesn't go missing.
+	 *
+	 * @param array $data             The data to compile.
+	 * @param array $agreement_totals Optional. From get_agreement_totals().
 	 *
 	 * @return array
 	 */
-	public function compile_report_data( array $data ) {
+	public function compile_report_data( array $data, array $agreement_totals = array() ) {
 		$portfolios = array();
 
 		foreach ( $data as $row ) {
 			$key = $row['rollup_key'];
 
 			if ( ! isset( $portfolios[ $key ] ) ) {
-				$portfolios[ $key ] = array(
-					'sponsor_name' => $row['sponsor_name'],
-					'mes_id'       => $row['mes_id'],
-					'camps'        => array(),
-					'tiers'        => array(),
-					'totals'       => array(
-						'spend_usd'          => 0.0,
-						'measured_spend_usd' => 0.0,
-						'registered'         => 0,
-						'attended'           => 0,
-						'camp_count'         => 0,
-						'unmeasured_camps'   => 0,
-					),
-					'ratios'       => array(
-						'cost_per_registered' => null,
-						'cost_per_attended'   => null,
-					),
-				);
+				$portfolios[ $key ] = self::empty_portfolio( $row['sponsor_name'], $row['mes_id'] );
 			}
 
 			$portfolios[ $key ]['camps'][]                      = $row;
 			$portfolios[ $key ]['tiers'][ $row['wordcamp_id'] ] = $row['tier'];
-			$portfolios[ $key ]['totals']['spend_usd']         += $row['spend_usd'] ?? 0.0; // Private field, absent in a public context.
+			$portfolios[ $key ]['totals']['invoice_spend_usd'] += $row['spend_usd'] ?? 0.0; // Private field, absent in a public context.
 			$portfolios[ $key ]['totals']['registered']        += $row['registered'];
 			++$portfolios[ $key ]['totals']['camp_count'];
 
 			if ( ! empty( $row['attendance_measured'] ) ) {
-				$portfolios[ $key ]['totals']['attended']           += $row['attended'];
-				$portfolios[ $key ]['totals']['measured_spend_usd'] += $row['spend_usd'] ?? 0.0;
+				$portfolios[ $key ]['totals']['attended']            += $row['attended'];
+				$portfolios[ $key ]['totals']['measured_registered'] += $row['registered'];
+				$portfolios[ $key ]['totals']['measured_spend_usd']  += $row['spend_usd'] ?? 0.0;
 			} else {
 				++$portfolios[ $key ]['totals']['unmeasured_camps'];
 			}
 		}
 
-		foreach ( $portfolios as &$portfolio ) {
-			$spend          = $portfolio['totals']['spend_usd'];
-			$measured_spend = $portfolio['totals']['measured_spend_usd'];
-			$registered     = $portfolio['totals']['registered'];
-			$attended       = $portfolio['totals']['attended'];
+		foreach ( $agreement_totals as $mes_id => $agreement ) {
+			$key = (string) $mes_id;
 
-			$portfolio['ratios']['cost_per_registered'] = $registered > 0 ? $spend / $registered : null;
-			$portfolio['ratios']['cost_per_attended']   = $attended > 0 ? $measured_spend / $attended : null;
+			if ( ! isset( $portfolios[ $key ] ) ) {
+				$portfolios[ $key ] = self::empty_portfolio( $agreement['sponsor_name'], (int) $mes_id );
+			}
+
+			$portfolios[ $key ]['totals']['agreement_usd']      = (float) $agreement['amount_usd'];
+			$portfolios[ $key ]['totals']['agreement_prorated'] = (bool) $agreement['prorated'];
+		}
+
+		foreach ( $portfolios as &$portfolio ) {
+			$totals     = &$portfolio['totals'];
+			$registered = $totals['registered'];
+			$attended   = $totals['attended'];
+
+			$totals['spend_usd'] = $totals['invoice_spend_usd'] + $totals['agreement_usd'];
+
+			if ( $registered > 0 ) {
+				$totals['measured_spend_usd'] += $totals['agreement_usd'] * $totals['measured_registered'] / $registered;
+			}
+
+			$portfolio['ratios']['cost_per_registered'] = $registered > 0 ? $totals['spend_usd'] / $registered : null;
+			$portfolio['ratios']['cost_per_attended']   = $attended > 0 ? $totals['measured_spend_usd'] / $attended : null;
+
+			unset( $totals );
 		}
 		unset( $portfolio );
 
 		return $portfolios;
+	}
+
+	/**
+	 * A portfolio with nothing counted yet.
+	 *
+	 * @param string $sponsor_name
+	 * @param int    $mes_id       0 for a sponsorship without an agreement.
+	 *
+	 * @return array
+	 */
+	protected static function empty_portfolio( $sponsor_name, $mes_id ) {
+		return array(
+			'sponsor_name' => $sponsor_name,
+			'mes_id'       => $mes_id,
+			'camps'        => array(),
+			'tiers'        => array(),
+			'totals'       => array(
+				'spend_usd'           => 0.0,
+				'invoice_spend_usd'   => 0.0,
+				'agreement_usd'       => 0.0,
+				'agreement_prorated'  => false,
+				'measured_spend_usd'  => 0.0,
+				'registered'          => 0,
+				'measured_registered' => 0,
+				'attended'            => 0,
+				'camp_count'          => 0,
+				'unmeasured_camps'    => 0,
+			),
+			'ratios'       => array(
+				'cost_per_registered' => null,
+				'cost_per_attended'   => null,
+			),
+		);
 	}
 
 	/**

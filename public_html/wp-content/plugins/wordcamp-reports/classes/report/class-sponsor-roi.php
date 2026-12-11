@@ -7,6 +7,8 @@ namespace WordCamp\Reports\Report;
 defined( 'WPINC' ) || die();
 
 use DateTime;
+use DateTimeImmutable;
+use DateTimeZone;
 use Exception;
 use WordCamp\Reports\Utility\Date_Range;
 use WordCamp\Utilities\Currency_XRT_Client;
@@ -67,6 +69,16 @@ class Sponsor_ROI extends Base {
 	 * @var string
 	 */
 	const COUNTRY_META = '_wcpt_sponsor_country';
+
+	/**
+	 * Meta on a Multi-Event Sponsor agreement (a `mes` post on central): the amounts entered for it.
+	 *
+	 * Written by `MES_Agreement_Amounts` in multi-event-sponsors; see its `sanitize_rows()` for the
+	 * row shape. Read here as raw meta, so the report doesn't depend on that plugin.
+	 *
+	 * @var string
+	 */
+	const AGREEMENT_AMOUNTS_META = '_mes_agreement_amounts';
 
 	/**
 	 * Report name.
@@ -559,6 +571,161 @@ class Sponsor_ROI extends Base {
 		unset( $portfolio );
 
 		return $portfolios;
+	}
+
+	/**
+	 * The amounts entered on each agreement, prorated to the date range and converted to USD.
+	 *
+	 * Global sponsorships aren't billed per camp, so these amounts belong to the agreement's
+	 * portfolio as a whole, never to one camp's row. They're read fresh on every run rather
+	 * than cached with the camp rows, so an edited amount shows up at once.
+	 *
+	 * A row whose dates reach outside the range counts only the days inside it. Each row is
+	 * converted at the rate on its start date. Rows saved with an error don't count.
+	 *
+	 * @return array {
+	 *     Keyed by `mes` post ID; empty in a public context. An agreement with no row in the
+	 *     range is left out.
+	 *
+	 *     @type string $sponsor_name The agreement's title, decoded.
+	 *     @type float  $amount_usd
+	 *     @type bool   $prorated     True when any row counted only in part.
+	 * }
+	 */
+	public function get_agreement_totals(): array {
+		if ( false !== ( $this->options['public'] ?? true ) || ! $this->range ) {
+			return array();
+		}
+
+		$switched = false;
+
+		if ( (int) WORDCAMP_ROOT_BLOG_ID !== get_current_blog_id() ) {
+			$switched = switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		}
+
+		$query = array(
+			'post_type'      => 'mes',
+			'post_status'    => 'any',
+			'posts_per_page' => -1,
+			'meta_key'       => self::AGREEMENT_AMOUNTS_META,
+		);
+
+		if ( $this->mes_id ) {
+			$query['include'] = array( $this->mes_id );
+		}
+
+		$agreements = array();
+
+		foreach ( get_posts( $query ) as $agreement ) {
+			$agreements[ $agreement->ID ] = array(
+				'sponsor_name' => self::decode( $agreement->post_title ),
+				'rows'         => get_post_meta( $agreement->ID, self::AGREEMENT_AMOUNTS_META, true ),
+			);
+		}
+
+		if ( $switched ) {
+			restore_current_blog();
+		}
+
+		$totals = array();
+
+		foreach ( $agreements as $mes_id => $agreement ) {
+			$amount_usd = 0.0;
+			$prorated   = false;
+			$counted    = false;
+
+			foreach ( (array) $agreement['rows'] as $row ) {
+				if ( ! self::is_valid_agreement_row( $row ) ) {
+					continue;
+				}
+
+				$share = self::overlap_share( $row['start'], $row['end'], $this->range );
+
+				if ( $share <= 0 ) {
+					continue;
+				}
+
+				$counted     = true;
+				$prorated    = $prorated || $share < 1;
+				$amount_usd += $this->to_base_currency( (float) $row['amount'] * $share, $row['currency'], $row['start'] );
+			}
+
+			if ( $counted ) {
+				$totals[ $mes_id ] = array(
+					'sponsor_name' => $agreement['sponsor_name'],
+					'amount_usd'   => $amount_usd,
+					'prorated'     => $prorated,
+				);
+			}
+		}
+
+		return $totals;
+	}
+
+	/**
+	 * Check that a stored agreement row can count: no error, an amount, a currency and real dates.
+	 *
+	 * The plugin that saves the rows checks them too; this guards against anything else in the meta.
+	 *
+	 * @param mixed $row
+	 *
+	 * @return bool
+	 */
+	protected static function is_valid_agreement_row( $row ) {
+		if ( ! is_array( $row ) || '' !== ( $row['error'] ?? '' ) ) {
+			return false;
+		}
+
+		if ( ! is_numeric( $row['amount'] ?? null ) || (float) $row['amount'] <= 0 ) {
+			return false;
+		}
+
+		if ( ! is_string( $row['currency'] ?? null ) || '' === $row['currency'] ) {
+			return false;
+		}
+
+		foreach ( array( 'start', 'end' ) as $key ) {
+			$date = is_string( $row[ $key ] ?? null ) ? DateTimeImmutable::createFromFormat( '!Y-m-d', $row[ $key ] ) : false;
+
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $row[ $key ] ) {
+				return false;
+			}
+		}
+
+		return $row['end'] >= $row['start'];
+	}
+
+	/**
+	 * The share of a row's days that fall inside the date range, counting both ends.
+	 *
+	 * @param string     $start 'Y-m-d', the row's first day.
+	 * @param string     $end   'Y-m-d', the row's last day.
+	 * @param Date_Range $range The report's range. Its end is 23:59:59, so that day counts whole.
+	 *
+	 * @return float Between 0 and 1.
+	 */
+	protected static function overlap_share( string $start, string $end, Date_Range $range ): float {
+		$utc         = new DateTimeZone( 'UTC' );
+		$row_start   = DateTimeImmutable::createFromFormat( '!Y-m-d', $start, $utc );
+		$row_end     = DateTimeImmutable::createFromFormat( '!Y-m-d', $end, $utc );
+		$range_start = DateTimeImmutable::createFromFormat( '!Y-m-d', $range->start->format( 'Y-m-d' ), $utc );
+		$range_end   = DateTimeImmutable::createFromFormat( '!Y-m-d', $range->end->format( 'Y-m-d' ), $utc );
+
+		if ( ! $row_start || ! $row_end || $row_end < $row_start ) {
+			return 0.0;
+		}
+
+		$from = max( $row_start, $range_start );
+		$to   = min( $row_end, $range_end );
+
+		if ( $to < $from ) {
+			return 0.0;
+		}
+
+		$row_days     = $row_start->diff( $row_end )->days + 1;
+		$overlap_days = $from->diff( $to )->days + 1;
+
+		return min( 1.0, $overlap_days / $row_days );
 	}
 
 	/**

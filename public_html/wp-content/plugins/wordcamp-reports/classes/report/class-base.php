@@ -163,6 +163,10 @@ abstract class Base {
 			return $report;
 		}
 
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
 		$event_args = array( static::class, $args );
 
 		if ( ! wp_next_scheduled( self::BUILD_HOOK, $event_args ) ) {

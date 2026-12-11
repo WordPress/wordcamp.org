@@ -71,6 +71,7 @@ class Test_Public_Report_Queue extends WP_UnitTestCase {
 		$report = Ticket_Revenue::get_public_report( ...$this->get_args() );
 
 		$this->assertContains( 'report_queued', $report->error->get_error_codes() );
+		$this->assertTrue( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE );
 		$this->assertSame( 1, $this->count_queued() );
 
 		// Asking again doesn't queue it twice.

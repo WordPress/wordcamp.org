@@ -49,6 +49,9 @@ const MEMBERS_CAPABILITY = 'manage_network';
 /** Network Admin page slug. */
 const MENU_SLUG = 'wporg-groups-messaging';
 
+/** ID of the group selector, shared by the markup and the script enhancing it. */
+const GROUPS_FIELD_ID = 'wporg-groups-message-groups';
+
 /** `admin_post_` action the compose form submits to. */
 const FORM_ACTION = 'wporg_groups_send_message';
 
@@ -85,6 +88,12 @@ const LOCK_RETRY_DELAY = 50000;
  */
 const BATCH_SIZE = 50;
 
+/** Group scope: every group on the network. */
+const SCOPE_ALL = 'all';
+
+/** Group scope: only the groups picked in the selector. */
+const SCOPE_SELECTED = 'selected';
+
 /** Audience: editors and administrators only ("Organizers"). */
 const AUDIENCE_ORGANIZERS = 'organizers';
 
@@ -106,6 +115,8 @@ const AUDIENCE_IMPORTED = 'imported';
 const ORGANIZER_ROLES = array( 'administrator', 'editor' );
 
 add_action( 'network_admin_menu', __NAMESPACE__ . '\add_page' );
+// After `wcorg_register_scripts()`, which registers Select2 on the same hook.
+add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_assets', 20 );
 add_action( 'admin_post_' . FORM_ACTION, __NAMESPACE__ . '\handle_form_post' );
 add_action( CRON_HOOK, __NAMESPACE__ . '\process_batch' );
 
@@ -150,6 +161,34 @@ function add_page(): void {
 }
 
 /**
+ * Make the group selector searchable on the compose screen.
+ *
+ * The network has far too many groups to scroll through, so the selector is
+ * upgraded to Select2, which filters the list as you type. It enhances the
+ * plain `<select multiple>` that `render_page()` outputs, so the form still
+ * works without JavaScript.
+ *
+ * @param string $hook_suffix The current admin page.
+ */
+function enqueue_assets( string $hook_suffix ): void {
+	if ( get_plugin_page_hookname( MENU_SLUG, \WordCamp\Groups\Archive\PAGE_SLUG ) !== $hook_suffix ) {
+		return;
+	}
+
+	wp_enqueue_script( 'select2' );
+	wp_enqueue_style( 'select2' );
+
+	wp_add_inline_script(
+		'select2',
+		sprintf(
+			'jQuery( function ( $ ) { $( %1$s ).select2( { placeholder: %2$s, width: "25em" } ); } );',
+			wp_json_encode( '#' . GROUPS_FIELD_ID ),
+			wp_json_encode( 'Type to search for a group' )
+		)
+	);
+}
+
+/**
  * Get the sites on the Groups network that represent an actual group.
  *
  * The network's root site is the `/group/` landing page rather than a group,
@@ -178,6 +217,9 @@ function get_group_site_ids(): array {
 /**
  * Get the group sites as `id => name` pairs, for the group selector.
  *
+ * Sorted by name, so a group can be found by scanning the list. Site order
+ * (by path) doesn't help there: a group's slug often differs from its name.
+ *
  * @return array<int, string>
  */
 function get_group_choices(): array {
@@ -188,6 +230,8 @@ function get_group_choices(): array {
 
 		$choices[ $site_id ] = $name ? $name : untrailingslashit( get_site( $site_id )->path );
 	}
+
+	uasort( $choices, 'strnatcasecmp' );
 
 	return $choices;
 }
@@ -567,6 +611,32 @@ function record_summary( array $job ): void {
 }
 
 /**
+ * Work out which groups a submission is addressed to.
+ *
+ * The scope has to be stated outright. It used to fall back to every group
+ * unless it was exactly "selected", so a missing or mangled value turned into
+ * a network-wide send -- the one mistake this screen most needs to prevent.
+ *
+ * @param string $scope    Submitted scope, one of the `SCOPE_*` constants.
+ * @param int[]  $selected Submitted group site IDs. Only used for `SCOPE_SELECTED`.
+ * @return int[]|null Group site IDs to message, or null if the scope isn't
+ *                    one of the `SCOPE_*` constants.
+ */
+function get_scoped_group_ids( string $scope, array $selected ): ?array {
+	$group_ids = get_group_site_ids();
+
+	if ( SCOPE_ALL === $scope ) {
+		return $group_ids;
+	}
+
+	if ( SCOPE_SELECTED === $scope ) {
+		return array_values( array_intersect( $group_ids, $selected ) );
+	}
+
+	return null;
+}
+
+/**
  * Handle the compose form submission.
  */
 function handle_form_post(): void {
@@ -595,14 +665,10 @@ function handle_form_post(): void {
 		redirect_with_notice( 'empty-message' );
 	}
 
-	$group_ids = get_group_site_ids();
+	$group_ids = get_scoped_group_ids( $scope, $selected );
 
-	if ( 'selected' === $scope ) {
-		$group_ids = array_values( array_intersect( $group_ids, $selected ) );
-
-		if ( empty( $group_ids ) ) {
-			redirect_with_notice( 'no-groups' );
-		}
+	if ( null === $group_ids ) {
+		redirect_with_notice( 'invalid-scope' );
 	}
 
 	if ( empty( $group_ids ) ) {
@@ -615,12 +681,12 @@ function handle_form_post(): void {
 
 	$log_context = array(
 		'audience'    => $audience,
-		'scope'       => 'selected' === $scope ? 'selected' : 'all',
+		'scope'       => $scope,
 		'group_count' => count( $group_ids ),
 		'subject'     => $subject,
 	);
 
-	if ( 'selected' === $scope ) {
+	if ( SCOPE_SELECTED === $scope ) {
 		$log_context['group_ids'] = $group_ids;
 	}
 
@@ -680,6 +746,7 @@ function render_notice(): void {
 		'empty-message'    => array( 'error', 'Please provide both a subject and a message.' ),
 		'no-groups'        => array( 'error', 'Please select at least one group.' ),
 		'invalid-audience' => array( 'error', 'Please choose who should receive the message.' ),
+		'invalid-scope'    => array( 'error', 'Please choose whether to message all groups or only selected ones.' ),
 		'queue-busy'       => array( 'error', 'The message queue was busy and your message was not queued. Please try again.' ),
 	);
 
@@ -763,18 +830,18 @@ function render_page(): void {
 						<fieldset>
 							<legend class="screen-reader-text">Who should receive this message?</legend>
 							<label>
-								<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_ORGANIZERS ); ?>" checked="checked" />
+								<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_ORGANIZERS ); ?>" required="required" />
 								Organizers only (editors and administrators)
 							</label>
 							<br />
 							<?php if ( current_user_can_message_members() ) : ?>
 								<label>
-									<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_MEMBERS ); ?>" />
+									<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_MEMBERS ); ?>" required="required" />
 									All members, whatever their role
 								</label>
 								<br />
 								<label>
-									<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_IMPORTED ); ?>" />
+									<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_IMPORTED ); ?>" required="required" />
 									Members added by the Meetup import, even if their event emails are off
 								</label>
 							<?php else : ?>
@@ -790,25 +857,25 @@ function render_page(): void {
 						<fieldset>
 							<legend class="screen-reader-text">Which groups should receive this message?</legend>
 							<label>
-								<input type="radio" name="scope" value="all" checked="checked" />
+								<input type="radio" name="scope" value="<?php echo esc_attr( SCOPE_ALL ); ?>" required="required" />
 								All groups on the network (<?php echo esc_html( number_format_i18n( count( $groups ) ) ); ?>)
 							</label>
 							<br />
 							<label>
-								<input type="radio" name="scope" value="selected" />
+								<input type="radio" name="scope" value="<?php echo esc_attr( SCOPE_SELECTED ); ?>" required="required" />
 								Only the groups selected below
 							</label>
 						</fieldset>
 
 						<p>
-							<label for="wporg-groups-message-groups" class="screen-reader-text">Groups</label>
-							<select name="groups[]" id="wporg-groups-message-groups" multiple="multiple" size="10" style="min-width: 20rem;">
+							<label for="<?php echo esc_attr( GROUPS_FIELD_ID ); ?>" class="screen-reader-text">Groups</label>
+							<select name="groups[]" id="<?php echo esc_attr( GROUPS_FIELD_ID ); ?>" multiple="multiple" size="10" style="min-width: 20rem;">
 								<?php foreach ( $groups as $site_id => $name ) : ?>
 									<option value="<?php echo esc_attr( $site_id ); ?>"><?php echo esc_html( $name ); ?></option>
 								<?php endforeach; ?>
 							</select>
 						</p>
-						<p class="description">Hold <kbd>Cmd</kbd>/<kbd>Ctrl</kbd> to select more than one group.</p>
+						<p class="description">Start typing a group's name to find it. You can select more than one group.</p>
 					</td>
 				</tr>
 

@@ -141,6 +141,95 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
+	 * The group selector lists groups by name, not in site (path) order, so a
+	 * group can be found by scanning the list.
+	 */
+	public function test_group_choices_are_sorted_by_name() {
+		update_blog_option( $this->group_sites['brisbane'], 'blogname', 'WordPress Brisbane' );
+		update_blog_option( $this->group_sites['hobart'], 'blogname', 'hobart WP' );
+
+		$this->assertSame(
+			array(
+				$this->group_sites['hobart']   => 'hobart WP',
+				$this->group_sites['brisbane'] => 'WordPress Brisbane',
+			),
+			// Other suites' groups may be on the network too; only these two matter.
+			array_intersect_key( Messaging\get_group_choices(), array_flip( $this->group_sites ) )
+		);
+	}
+
+	/**
+	 * Messaging every group has to be asked for explicitly.
+	 */
+	public function test_all_scope_addresses_every_group() {
+		$this->assertSame(
+			Messaging\get_group_site_ids(),
+			Messaging\get_scoped_group_ids( Messaging\SCOPE_ALL, array() )
+		);
+	}
+
+	/**
+	 * The selected scope is limited to the groups picked, and ignores IDs
+	 * that aren't groups.
+	 */
+	public function test_selected_scope_addresses_only_the_picked_groups() {
+		$this->assertSame(
+			array( $this->group_sites['hobart'] ),
+			Messaging\get_scoped_group_ids(
+				Messaging\SCOPE_SELECTED,
+				array( $this->group_sites['hobart'], GROUPS_ROOT_BLOG_ID )
+			)
+		);
+
+		$this->assertSame( array(), Messaging\get_scoped_group_ids( Messaging\SCOPE_SELECTED, array() ) );
+	}
+
+	/**
+	 * A missing or unknown scope must never fall back to every group -- that
+	 * would turn an incomplete form into a network-wide email.
+	 *
+	 * @dataProvider data_invalid_scopes
+	 *
+	 * @param string $scope Submitted scope.
+	 */
+	public function test_a_missing_or_unknown_scope_addresses_no_groups( string $scope ) {
+		$this->assertNull( Messaging\get_scoped_group_ids( $scope, array_values( $this->group_sites ) ) );
+	}
+
+	/**
+	 * Scopes the compose form doesn't offer.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_invalid_scopes(): array {
+		return array(
+			'missing' => array( '' ),
+			'unknown' => array( 'everyone' ),
+		);
+	}
+
+	/**
+	 * Nothing on the compose form is pre-selected, so sending means choosing
+	 * the recipients and the groups on purpose.
+	 */
+	public function test_compose_form_has_no_default_selections() {
+		// For `submit_button()`, which only loads in wp-admin.
+		require_once ABSPATH . 'wp-admin/includes/template.php';
+
+		wp_set_current_user( self::factory()->user->create() );
+		grant_super_admin( get_current_user_id() );
+
+		ob_start();
+		Messaging\render_page();
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'name="audience"', $html );
+		$this->assertStringContainsString( 'name="scope"', $html );
+		$this->assertStringNotContainsString( 'checked', $html );
+		$this->assertStringNotContainsString( 'selected="selected"', $html );
+	}
+
+	/**
 	 * Every group on the network is a candidate recipient site, but the
 	 * network's root site is the `/group/` landing page, not a group.
 	 */

@@ -28,7 +28,7 @@ jQuery(document).ready(function($){
 		 * Set the attendance status and save on server.
 		 */
 		toggle: function( attended, options ) {
-			this.save( { status: attended }, options );
+			return this.save( { status: attended }, options );
 		},
 
 		/**
@@ -53,7 +53,7 @@ jQuery(document).ready(function($){
 					camptix_id: this.id
 				});
 
-				return wp.ajax.send( options ).done( function() { model.trigger( 'camptix:sync:end' ); } );
+				return wp.ajax.send( options ).always( function() { model.trigger( 'camptix:sync:end' ); } );
 
 			} else if ( method == 'update' ) {
 				options.data = _.extend( options.data || {}, {
@@ -62,7 +62,7 @@ jQuery(document).ready(function($){
 					camptix_id: this.id
 				});
 
-				return wp.ajax.send( options ).done( function() { model.trigger( 'camptix:sync:end' ) } );
+				return wp.ajax.send( options ).always( function() { model.trigger( 'camptix:sync:end' ); } );
 			}
 		}
 	});
@@ -497,13 +497,14 @@ jQuery(document).ready(function($){
 		initialize: function( options ) {
 			this.controller = options.controller;
 			this.attended = options.attended;
-			this.message = options.message;
+			this.name = options.name;
+			this.kind = options.kind;
 			this.canUndo = false !== options.canUndo;
 			this.closed = false;
 		},
 
 		render: function() {
-			this.$el.html( this.template( { message: this.message, canUndo: this.canUndo } ) );
+			this.$el.html( this.template( { name: this.name, kind: this.kind, canUndo: this.canUndo } ) );
 			this.timer = setTimeout( _.bind( this.close, this ), 4000 );
 			return this;
 		},
@@ -516,8 +517,19 @@ jQuery(document).ready(function($){
 				return false;
 			}
 
+			var current = this.controller.collection && this.controller.collection.get( this.model.id ),
+				target = current || this.model;
+
 			this.close();
-			this.controller.swipeAttendee( this.model, ! this.attended, { silent: true } );
+
+			// After a search or Refresh the row on screen has a new model. Undo through
+			// it, starting from the swiped status, and keep the old one in step.
+			if ( target !== this.model ) {
+				target.set( 'status', this.attended );
+				this.model.set( 'status', ! this.attended );
+			}
+
+			this.controller.swipeAttendee( target, ! this.attended, { silent: true } );
 			return false;
 		},
 
@@ -728,8 +740,17 @@ jQuery(document).ready(function($){
 			this.$list.on( 'pointerdown', 'li.item', function( event ) {
 				var e = event.originalEvent;
 
-				if ( app.swipe || ( 'mouse' === e.pointerType && 0 !== e.button ) ) {
+				if ( 'mouse' === e.pointerType && 0 !== e.button ) {
 					return;
+				}
+
+				// One drag at a time. A new first finger means the last drag's end got lost.
+				if ( app.swipe ) {
+					if ( ! e.isPrimary ) {
+						return;
+					}
+
+					app.cancelSwipe();
 				}
 
 				app.swipe = {
@@ -743,17 +764,29 @@ jQuery(document).ready(function($){
 				};
 			} );
 
-			this.$list.on( 'pointermove', function( event ) {
+			// On the document, so a drag that ends outside the list (or after its row
+			// was re-rendered) still ends.
+			$( document ).on( 'pointermove', function( event ) {
 				app.swipeMove( event.originalEvent );
 			} );
 
-			this.$list.on( 'pointerup', function( event ) {
+			$( document ).on( 'pointerup', function( event ) {
 				app.swipeEnd( event.originalEvent, false );
 			} );
 
-			this.$list.on( 'pointercancel', function( event ) {
+			$( document ).on( 'pointercancel', function( event ) {
 				app.swipeEnd( event.originalEvent, true );
 			} );
+		},
+
+		/**
+		 * Drop the current drag without acting on it.
+		 */
+		cancelSwipe: function() {
+			if ( this.swipe ) {
+				this.swipe.$row.removeClass( 'swiping swipe-right swipe-left' ).css( 'transform', '' );
+				this.swipe = null;
+			}
 		},
 
 		/**
@@ -763,6 +796,12 @@ jQuery(document).ready(function($){
 			var swipe = this.swipe, dx, dy;
 
 			if ( ! swipe || e.pointerId !== swipe.pointerId ) {
+				return;
+			}
+
+			// The mouse button was let go somewhere we didn't hear about.
+			if ( 'mouse' === e.pointerType && 0 === e.buttons ) {
+				this.cancelSwipe();
 				return;
 			}
 
@@ -782,6 +821,11 @@ jQuery(document).ready(function($){
 
 				swipe.decided = 'swipe';
 				swipe.$row.addClass( 'swiping' );
+
+				// Close the keyboard (after a search), so it doesn't cover the undo bar.
+				if ( document.activeElement && $( document.activeElement ).is( 'input, textarea' ) ) {
+					document.activeElement.blur();
+				}
 
 				try {
 					swipe.$row[0].setPointerCapture( e.pointerId );
@@ -825,7 +869,10 @@ jQuery(document).ready(function($){
 		 */
 		swipeAttendee: function( model, attended, options ) {
 			var app = this,
-				name = model.get( 'firstName' ) + ' ' + model.get( 'lastName' );
+				name = model.get( 'firstName' ) + ' ' + model.get( 'lastName' ),
+				previous = model.pendingSave,
+				done = $.Deferred(),
+				save;
 
 			if ( !! model.get( 'status' ) === attended ) {
 				return;
@@ -834,13 +881,34 @@ jQuery(document).ready(function($){
 			this.trigger( 'flush' );
 			this.adjustCount( attended ? 1 : -1 );
 
-			model.toggle( attended, {
-				error: function() {
-					model.set( 'status', ! attended );
-					app.adjustCount( attended ? -1 : 1 );
-					app.showUndoBar( { model: model, attended: attended, message: "Couldn't save. Please try again.", canUndo: false } );
-				}
-			} );
+			// Show the new status now, but send it only after any earlier save for this
+			// attendee has finished, so a quick Undo can't reach the server first.
+			model.set( 'status', attended );
+			model.pendingSave = done.promise();
+
+			save = function() {
+				var request = model.toggle( attended, {
+					error: function() {
+						// Put it back, unless a newer swipe has changed it since.
+						if ( !! model.get( 'status' ) === attended ) {
+							model.set( 'status', ! attended );
+							app.adjustCount( attended ? -1 : 1 );
+						}
+
+						app.showUndoBar( { model: model, attended: attended, name: name, kind: 'error', canUndo: false } );
+					}
+				} );
+
+				$.when( request ).always( function() {
+					done.resolve();
+				} );
+			};
+
+			if ( previous ) {
+				previous.always( save );
+			} else {
+				save();
+			}
 
 			if ( navigator.vibrate ) {
 				try {
@@ -857,7 +925,8 @@ jQuery(document).ready(function($){
 				this.showUndoBar( {
 					model: model,
 					attended: attended,
-					message: name + ( attended ? ' checked in' : ' check-in removed' )
+					name: name,
+					kind: attended ? 'in' : 'out'
 				} );
 			}
 		},

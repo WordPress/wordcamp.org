@@ -103,7 +103,15 @@ $camptix_options = $camptix->get_options();
 	</script>
 
 	<script id="tmpl-attendee-undo" type="text/template">
-		<span class="attendee-undo-message">{{ data.message }}</span>
+		<span class="attendee-undo-message">
+			<# if ( 'error' === data.kind ) { #>
+				<?php esc_html_e( "Couldn't save. Please try again.", 'wordcamporg' ); ?>
+			<# } else if ( 'in' === data.kind ) { #>
+				<?php /* translators: %s: Attendee name. */ echo esc_html( sprintf( __( '%s checked in', 'wordcamporg' ), '{{ data.name }}' ) ); ?>
+			<# } else { #>
+				<?php /* translators: %s: Attendee name. */ echo esc_html( sprintf( __( '%s check-in removed', 'wordcamporg' ), '{{ data.name }}' ) ); ?>
+			<# } #>
+		</span>
 		<# if ( data.canUndo ) { #>
 			<button type="button" class="attendee-undo-button"><?php esc_html_e( 'Undo', 'wordcamporg' ); ?></button>
 		<# } #>

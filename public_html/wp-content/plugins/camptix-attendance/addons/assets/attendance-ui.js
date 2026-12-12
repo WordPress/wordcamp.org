@@ -168,6 +168,9 @@ jQuery(document).ready(function($){
 		render: function() {
 			var attendeeData = _.extend( this.model.toJSON(), { sort: this.controller.filterSettings.sort } );
 			this.$el.html( this.template( attendeeData ) );
+
+			// The list's swipe handler finds the attendee through the row.
+			this.$el.data( 'model', this.model );
 			return this;
 		},
 
@@ -191,6 +194,10 @@ jQuery(document).ready(function($){
 		toggle: function() {
 			// This touch was to stop a scroll.
 			if ( +new Date() - this.controller.lastScroll < 200 )
+				return;
+
+			// This click ended a swipe, which already did its job.
+			if ( +new Date() < this.controller.suppressClickUntil )
 				return;
 
 			var toggleView = new camptix.views.AttendeeToggleView({ model: this.model, controller: this.controller });
@@ -512,6 +519,7 @@ jQuery(document).ready(function($){
 			this.scroll = _.chain( this.scroll ).bind( this ).value();
 			this.$list = this.$el.find( '.attendees-list' );
 			this.$list.on( 'scroll', this.scroll );
+			this.setupSwipe();
 			this.$loading = this.$list.find( '.loading' );
 
 			this.on( 'search', _.debounce( this.search, 350 ), this );
@@ -651,6 +659,119 @@ jQuery(document).ready(function($){
 			this.$el.append( this.filterView.render().el );
 			return false;
 		},
+
+		/**
+		 * Let volunteers swipe a row: right to check someone in, left to undo it.
+		 *
+		 * One set of handlers on the list covers every row, including rows added
+		 * while scrolling or re-rendered after a change. Rows only allow vertical
+		 * panning (touch-action), so a mostly vertical drag stays a scroll.
+		 */
+		setupSwipe: function() {
+			var app = this;
+
+			this.swipe = null;
+			this.suppressClickUntil = 0;
+
+			this.$list.on( 'pointerdown', 'li.item', function( event ) {
+				var e = event.originalEvent;
+
+				if ( app.swipe || ( 'mouse' === e.pointerType && 0 !== e.button ) ) {
+					return;
+				}
+
+				app.swipe = {
+					$row: $( this ),
+					model: $( this ).data( 'model' ),
+					startX: e.clientX,
+					startY: e.clientY,
+					dx: 0,
+					decided: null,
+					pointerId: e.pointerId
+				};
+			} );
+
+			this.$list.on( 'pointermove', function( event ) {
+				app.swipeMove( event.originalEvent );
+			} );
+
+			this.$list.on( 'pointerup', function( event ) {
+				app.swipeEnd( event.originalEvent, false );
+			} );
+
+			this.$list.on( 'pointercancel', function( event ) {
+				app.swipeEnd( event.originalEvent, true );
+			} );
+		},
+
+		/**
+		 * Move the row with the finger, once the drag is clearly sideways.
+		 */
+		swipeMove: function( e ) {
+			var swipe = this.swipe, dx, dy;
+
+			if ( ! swipe || e.pointerId !== swipe.pointerId ) {
+				return;
+			}
+
+			dx = e.clientX - swipe.startX;
+			dy = e.clientY - swipe.startY;
+
+			if ( ! swipe.decided ) {
+				if ( Math.abs( dx ) < 10 && Math.abs( dy ) < 10 ) {
+					return;
+				}
+
+				// Anything that isn't clearly sideways is a scroll.
+				if ( Math.abs( dx ) <= 2 * Math.abs( dy ) ) {
+					this.swipe = null;
+					return;
+				}
+
+				swipe.decided = 'swipe';
+				swipe.$row.addClass( 'swiping' );
+
+				try {
+					swipe.$row[0].setPointerCapture( e.pointerId );
+				} catch ( error ) {
+					// Not all browsers allow capture here; the list still gets the events.
+				}
+			}
+
+			swipe.dx = dx;
+			swipe.$row
+				.css( 'transform', 'translateX(' + dx + 'px)' )
+				.toggleClass( 'swipe-right', dx > 0 )
+				.toggleClass( 'swipe-left', dx < 0 );
+		},
+
+		/**
+		 * Finish a drag: act on a long enough swipe, then put the row back.
+		 */
+		swipeEnd: function( e, cancelled ) {
+			var swipe = this.swipe;
+
+			if ( ! swipe || e.pointerId !== swipe.pointerId ) {
+				return;
+			}
+
+			this.swipe = null;
+
+			if ( 'swipe' === swipe.decided ) {
+				this.suppressClickUntil = +new Date() + 400;
+
+				if ( ! cancelled && swipe.model && Math.abs( swipe.dx ) >= 0.4 * swipe.$row.outerWidth() ) {
+					this.swipeAttendee( swipe.model, swipe.dx > 0 );
+				}
+			}
+
+			swipe.$row.removeClass( 'swiping swipe-right swipe-left' ).css( 'transform', '' );
+		},
+
+		/**
+		 * Check an attendee in, or undo it, after a swipe.
+		 */
+		swipeAttendee: function( model, attended ) {},
 
 		/**
 		 * Remove everything from the list, flush all caches

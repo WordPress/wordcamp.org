@@ -246,7 +246,17 @@ li.item .spinner:after {
     border-bottom: solid 1px #ddd;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0); }
     .attendees-list li.item {
-      cursor: pointer; }
+      cursor: pointer;
+      position: relative;
+      touch-action: pan-y;
+      transition: transform 0.2s, background-color 0.2s; }
+    .attendees-list li.swiping {
+      transition: none;
+      user-select: none; }
+    .attendees-list li.swipe-right {
+      background: #dff5e1; }
+    .attendees-list li.swipe-left {
+      background: #eee; }
   .attendees-list .toggle {
     display: block;
     float: left;

@@ -5301,12 +5301,12 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function test_dates_of_imported_series_are_skipped() {
 		Meetup_Import\import_events( $this->site_id, $this->folded_series( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ) ) );
 
-		$raw             = $this->raw_dated_events( array( '2027-02-10 18:00', '2027-03-10 18:00' ), 400000002, array( 'series' => $this->raw_series() ) );
-		$raw[1]['title'] = 'Holiday edition';
+		$raw             = $this->raw_dated_events( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ), 400000001, array( 'series' => $this->raw_series() ) );
+		$raw[2]['title'] = 'Holiday edition';
 		$events          = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $raw ) );
 
-		$this->assertSame( array( 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\plan_events( $this->site_id, $events ), 'status' ) );
-		$this->assertSame( array( 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\import_events( $this->site_id, $events ), 'status' ) );
+		$this->assertSame( array( 'in_series', 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\plan_events( $this->site_id, $events ), 'status' ) );
+		$this->assertSame( array( 'in_series', 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\import_events( $this->site_id, $events ), 'status' ) );
 		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 	}
 
@@ -5344,6 +5344,44 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		$this->assertSame( array( 'created', 'in_series', 'skipped' ), wp_list_pluck( Meetup_Import\import_events( $this->site_id, $events ), 'status' ) );
 		$this->assertSame( 2, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * The series' own first date, once past, is one of its dates too: the
+	 * recurring event carries that date's Meetup ID, but a rerun mustn't treat
+	 * the date as the event and add its RSVPs to the series as a whole.
+	 */
+	public function test_series_first_date_is_in_series_after_it_passes() {
+		$raw = array(
+			array(
+				'status'      => 'ATTENDED',
+				'guestsCount' => 0,
+				'member'      => array( 'email' => 'late@example.org' ),
+			),
+		);
+		$this->fake_rsvps( $raw );
+
+		$post_id = Meetup_Import\import_events( $this->site_id, $this->folded_series( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ) ), true )[0]['post_id'];
+		$late    = $this->signs_up_later( 'late@example.org' );
+
+		$first  = $this->raw_dated_events(
+			array( '2027-01-13 18:00' ),
+			400000001,
+			array(
+				'status' => 'PAST',
+				'series' => $this->raw_series(),
+			)
+		);
+		$events = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) );
+
+		$this->assertSame( 'in_series', Meetup_Import\plan_events( $this->site_id, $events )[0]['status'] );
+
+		$results = Meetup_Import\import_events( $this->site_id, $events, true );
+
+		$this->assertSame( 'in_series', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertNull( $this->rsvp_status( $post_id, $late ) );
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 	}
 
 	/**

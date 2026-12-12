@@ -3609,8 +3609,14 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 function find_existing_event( array $event ): ?\WP_Post {
 	$existing = find_imported_post( Event::POST_TYPE, EVENT_ID_META, $event['meetup_id'] );
 
-	if ( ! $existing && ! empty( $event['recurrence'] ) ) {
-		$existing = find_series_post( $event['series']['id'] );
+	if ( ! empty( $event['recurrence'] ) ) {
+		return $existing ?? find_series_post( $event['series']['id'] );
+	}
+
+	// A recurring event keeps its first date's Meetup ID, but that date on its
+	// own is one of its dates (`find_covering_series()`), not the event.
+	if ( $existing && get_post_meta( $existing->ID, SERIES_ID_META, true ) ) {
+		return null;
 	}
 
 	return $existing;

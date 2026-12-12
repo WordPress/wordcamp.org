@@ -8,6 +8,7 @@
 namespace WordPressdotorg\GatherPress_Recurring_Events;
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Cache;
 use GatherPress\Core\Rsvp\Response\Status;
 use GatherPress\Core\Rsvp\Rsvp;
@@ -152,7 +153,7 @@ final class Rest_API {
 
 		$event = new Event( $post_id );
 		$rsvp  = new Rsvp( $post_id );
-		if ( $event->has_event_past() || ! $rsvp->is_enabled() ) {
+		if ( $event->has_event_past() || ! $rsvp->is_enabled() || ( new Event_Status( $post_id ) )->is_canceled() ) {
 			return new WP_REST_Response( array( 'success' => false ), 400 );
 		}
 

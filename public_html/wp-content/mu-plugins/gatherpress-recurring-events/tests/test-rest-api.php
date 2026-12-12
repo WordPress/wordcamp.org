@@ -136,6 +136,26 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 		$this->assertSame( 'no_status', ( new \GatherPress\Core\Rsvp\Rsvp( $post_id ) )->get( $user_id )['status'] ?? 'no_status' );
 	}
 
+	/** Refuses an RSVP, and saves nothing, once the event is canceled. */
+	public function test_update_rsvp_rejects_a_canceled_event(): void {
+		$post_id    = $this->create_future_weekly_series();
+		$occurrence = Occurrences::all( $post_id, 'upcoming' )[0];
+		$user_id    = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+
+		( new \GatherPress\Core\Event\Status( $post_id ) )->set( \GatherPress\Core\Event\Status::STATUS_CANCELED );
+
+		$request = new WP_REST_Request( 'POST', "/gpre/v1/event/{$occurrence->recurrence_id}/rsvp" );
+		$request->set_param( 'post_id', $post_id );
+		$request->set_param( 'status', 'attending' );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertFalse( $response->get_data()['success'] );
+		$this->assertSame( 'no_status', ( new \GatherPress\Core\Rsvp\Rsvp( $post_id ) )->get( $user_id )['status'] ?? 'no_status' );
+	}
+
 	/** Rejects an RSVP write once the event is no longer published. */
 	public function test_update_rsvp_rejects_an_unpublished_event(): void {
 		$post_id    = $this->create_future_weekly_series();

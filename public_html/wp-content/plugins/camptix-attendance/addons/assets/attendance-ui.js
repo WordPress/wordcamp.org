@@ -532,11 +532,12 @@ jQuery(document).ready(function($){
 
 			this.setupCollection();
 
+			// Before the scanner, so the count still works if the camera fails to start.
+			this.setupStats();
+
 			if ( window._camptixAttendanceQRScanning ) {
 				this.qr();
 			}
-
-			this.setupStats();
 		},
 
 		/**
@@ -547,6 +548,8 @@ jQuery(document).ready(function($){
 		 */
 		setupStats: function() {
 			this.stats = { attended: 0, total: 0, loaded: false };
+			this.statsEpoch = 0;
+			this.statsRequest = null;
 			this.$count = this.$header.find( '.attendance-count' );
 
 			this.pollStats = _.bind( this.pollStats, this );
@@ -567,18 +570,46 @@ jQuery(document).ready(function($){
 
 		/**
 		 * Ask the server for the check-in count. A failed request keeps the last one.
+		 *
+		 * Only one request runs at a time, so a slow network can't pile them up in front
+		 * of check-ins. Pass force after a change on the server, like a bulk update, to
+		 * ignore an older request that's still running.
 		 */
-		fetchStats: function() {
-			var app = this;
+		fetchStats: function( force ) {
+			var app = this, epoch, request;
 
-			return wp.ajax.send( {
+			if ( force ) {
+				this.statsEpoch++;
+			} else if ( this.statsRequest ) {
+				return this.statsRequest;
+			}
+
+			epoch = this.statsEpoch;
+
+			request = wp.ajax.send( {
 				type: 'GET',
+				timeout: 15000,
 				data: {
 					action: 'camptix-attendance',
 					camptix_action: 'sync-stats',
 					camptix_secret: _camptixAttendanceSecret
 				}
-			} ).done( function( response ) {
+			} );
+
+			this.statsRequest = request;
+
+			request.always( function() {
+				if ( app.statsRequest === request ) {
+					app.statsRequest = null;
+				}
+			} );
+
+			return request.done( function( response ) {
+				// A check-in on this device since the request went out makes the answer out of date.
+				if ( epoch !== app.statsEpoch ) {
+					return;
+				}
+
 				app.stats = {
 					attended: parseInt( response.attended, 10 ) || 0,
 					total: parseInt( response.total, 10 ) || 0,
@@ -596,6 +627,7 @@ jQuery(document).ready(function($){
 				return;
 			}
 
+			this.statsEpoch++;
 			this.stats.attended = Math.min( this.stats.total, Math.max( 0, this.stats.attended + delta ) );
 			this.renderStats();
 		},
@@ -743,7 +775,7 @@ jQuery(document).ready(function($){
 			delete this.collection;
 			this.flush();
 			this.setupCollection();
-			this.fetchStats();
+			this.fetchStats( true );
 			return false;
 		},
 

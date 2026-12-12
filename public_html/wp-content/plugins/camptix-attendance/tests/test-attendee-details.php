@@ -176,12 +176,13 @@ class Test_Attendee_Details extends WP_UnitTestCase {
 	public function test_details_load_without_secret() {
 		global $camptix;
 
-		$saved = get_option( 'camptix_options' );
-		update_option( 'camptix_options', array_merge( (array) $saved, array(
+		$saved   = get_option( 'camptix_options' );
+		$options = array(
 			'attendance-secret'    => '',
 			'attendance-details'   => array( 'ticket' ),
 			'attendance-questions' => array( 123 ),
-		) ) );
+		);
+		update_option( 'camptix_options', array_merge( (array) $saved, $options ) );
 		$camptix->load_options();
 
 		$addon = new CampTix_Attendance();
@@ -244,16 +245,18 @@ class Test_Attendee_Details extends WP_UnitTestCase {
 	public function test_sanitize_details() {
 		$addon = new CampTix_Attendance();
 
-		$output = $addon->validate_options( array(), array(
+		$input  = array(
 			'attendance-enabled' => 1,
 			'attendance-details' => array( 'ticket', 'evil', 'date' ),
-		) );
+		);
+		$output = $addon->validate_options( array(), $input );
 		$this->assertSame( array( 'ticket', 'date' ), $output['attendance-details'] );
 
-		$output = $addon->validate_options( array(), array(
+		$input  = array(
 			'attendance-enabled' => 1,
 			'attendance-details' => 'ticket',
-		) );
+		);
+		$output = $addon->validate_options( array(), $input );
 		$this->assertSame( array( 'ticket' ), $output['attendance-details'] );
 
 		$output = $addon->validate_options( array(), array( 'attendance-enabled' => 1 ) );

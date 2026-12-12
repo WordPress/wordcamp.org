@@ -234,6 +234,11 @@ jQuery(document).ready(function($){
 		 */
 		yes: function() {
 			this.controller.trigger( 'flush' );
+
+			if ( ! this.model.get( 'status' ) ) {
+				this.controller.adjustStats( 1 );
+			}
+
 			this.model.toggle( true );
 			return this.close();
 		},
@@ -243,6 +248,11 @@ jQuery(document).ready(function($){
 		 */
 		no: function() {
 			this.controller.trigger( 'flush' );
+
+			if ( this.model.get( 'status' ) ) {
+				this.controller.adjustStats( -1 );
+			}
+
 			this.model.toggle( false );
 			return this.close();
 		},
@@ -525,6 +535,78 @@ jQuery(document).ready(function($){
 			if ( window._camptixAttendanceQRScanning ) {
 				this.qr();
 			}
+
+			this.setupStats();
+		},
+
+		/**
+		 * Show the check-in count in the header and keep it current.
+		 *
+		 * Check-ins made on this device change it right away. Check-ins made on other
+		 * devices arrive with a poll every 30 seconds, skipped while the page is hidden.
+		 */
+		setupStats: function() {
+			this.stats = { attended: 0, total: 0, loaded: false };
+			this.$count = this.$header.find( '.attendance-count' );
+
+			this.pollStats = _.bind( this.pollStats, this );
+			setInterval( this.pollStats, 30000 );
+			$( document ).on( 'visibilitychange', this.pollStats );
+
+			this.fetchStats();
+		},
+
+		/**
+		 * Fetch the stats unless the page is in the background.
+		 */
+		pollStats: function() {
+			if ( ! document.hidden ) {
+				this.fetchStats();
+			}
+		},
+
+		/**
+		 * Ask the server for the check-in count. A failed request keeps the last one.
+		 */
+		fetchStats: function() {
+			var app = this;
+
+			return wp.ajax.send( {
+				type: 'GET',
+				data: {
+					action: 'camptix-attendance',
+					camptix_action: 'sync-stats',
+					camptix_secret: _camptixAttendanceSecret
+				}
+			} ).done( function( response ) {
+				app.stats = {
+					attended: parseInt( response.attended, 10 ) || 0,
+					total: parseInt( response.total, 10 ) || 0,
+					loaded: true
+				};
+				app.renderStats();
+			} );
+		},
+
+		/**
+		 * Change the count after a check-in on this device, until the next poll confirms it.
+		 */
+		adjustStats: function( delta ) {
+			if ( ! this.stats || ! this.stats.loaded ) {
+				return;
+			}
+
+			this.stats.attended = Math.min( this.stats.total, Math.max( 0, this.stats.attended + delta ) );
+			this.renderStats();
+		},
+
+		renderStats: function() {
+			var attended = this.stats.attended,
+				total = this.stats.total;
+
+			this.$count.find( '.attendance-count-text' ).text( attended + '/' + total );
+			this.$count.find( '.attendance-count-sr' ).text( attended + ' of ' + total + ' checked in' );
+			this.$header.find( '.attendance-count-fill' ).css( 'width', total ? Math.round( attended / total * 100 ) + '%' : '0%' );
 		},
 
 		/**
@@ -661,6 +743,7 @@ jQuery(document).ready(function($){
 			delete this.collection;
 			this.flush();
 			this.setupCollection();
+			this.fetchStats();
 			return false;
 		},
 

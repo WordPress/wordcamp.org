@@ -219,6 +219,33 @@ function filter_to_past( array $candidates ): array {
  * @return array<int, array{event_id: int, recurrence_id: string, comment_id: int, status: string}> Unordered.
  */
 function get_attending_candidates( int $user_id ): array {
+	return array_map(
+		static function ( array $candidate ): array {
+			unset( $candidate['user_id'] );
+
+			return $candidate;
+		},
+		get_members_attending_candidates( array( $user_id ) )
+	);
+}
+
+/**
+ * Dates any of the given members RSVP'd to, as attending or on the waiting list.
+ *
+ * `get_attending_candidates()` for many members in one query, for lists such
+ * as the Members tab's attendance counts (#2468).
+ *
+ * @param int[] $user_ids Members to resolve RSVPs for.
+ *
+ * @return array<int, array{user_id: int, event_id: int, recurrence_id: string, comment_id: int, status: string}> Unordered.
+ */
+function get_members_attending_candidates( array $user_ids ): array {
+	$user_ids = array_values( array_filter( array_map( 'intval', $user_ids ) ) );
+
+	if ( ! $user_ids ) {
+		return array();
+	}
+
 	/*
 	 * Uncapped, deliberately. A cap here is not a cap on the list -- it is a
 	 * cap on the *candidates*, applied before anything knows which of them are
@@ -233,9 +260,9 @@ function get_attending_candidates( int $user_id ): array {
 	 */
 	$rsvp_comments = get_comments(
 		array(
-			'user_id' => $user_id,
-			'type'    => 'gatherpress_rsvp',
-			'status'  => 'approve',
+			'author__in' => $user_ids,
+			'type'       => 'gatherpress_rsvp',
+			'status'     => 'approve',
 		)
 	);
 
@@ -244,8 +271,10 @@ function get_attending_candidates( int $user_id ): array {
 	}
 
 	$comment_event_ids = array();
+	$comment_user_ids  = array();
 	foreach ( $rsvp_comments as $rsvp_comment ) {
 		$comment_event_ids[ (int) $rsvp_comment->comment_ID ] = (int) $rsvp_comment->comment_post_ID;
+		$comment_user_ids[ (int) $rsvp_comment->comment_ID ]  = (int) $rsvp_comment->user_id;
 	}
 
 	$rsvp_terms = wp_get_object_terms(
@@ -281,6 +310,7 @@ function get_attending_candidates( int $user_id ): array {
 
 	foreach ( $attending as $comment_id => $event_id ) {
 		$candidates[] = array(
+			'user_id'       => $comment_user_ids[ $comment_id ],
 			'event_id'      => $event_id,
 			'recurrence_id' => $recurrence_ids[ $comment_id ] ?? '',
 			'comment_id'    => $comment_id,

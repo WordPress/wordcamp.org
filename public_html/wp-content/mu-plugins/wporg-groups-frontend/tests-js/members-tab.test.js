@@ -1,6 +1,7 @@
 /**
  * The group settings Members tab keeps its search field mounted while a
- * search loads, so typing doesn't lose focus after every letter (#2487).
+ * search loads, so typing doesn't lose focus after every letter (#2487), and
+ * shows organizers each member's attended and no-show counts (#2468).
  */
 
 import { act, create } from 'react-test-renderer';
@@ -47,7 +48,8 @@ jest.mock(
 	'@wordpress/i18n',
 	() => ( {
 		__: ( text ) => text,
-		sprintf: ( format, ...args ) => args.reduce( ( text, arg ) => text.replace( '%s', arg ), format ),
+		sprintf: ( format, ...args ) =>
+			format.replace( /%(?:(\d+)\$)?s/g, ( match, position ) => args[ position ? position - 1 : 0 ] ),
 	} ),
 	{ virtual: true }
 );
@@ -58,8 +60,8 @@ jest.mock( '../src/blocks/group-settings/components/remove-member-modal', () => 
 jest.mock( '../src/blocks/group-settings/components/banned-list', () => () => null );
 
 const apiFetch = require( '@wordpress/api-fetch' );
-const { SearchControl, Spinner } = require( '@wordpress/components' );
-const MembersTab = require( '../src/blocks/group-settings/components/members-tab' ).default;
+const { SearchControl, SelectControl, Spinner } = require( '@wordpress/components' );
+const { default: MembersTab, AttendanceRecord } = require( '../src/blocks/group-settings/components/members-tab' );
 
 const MEMBERS = [
 	{ id: 1, name: 'Ana', role: 'subscriber', avatar: '' },
@@ -72,6 +74,19 @@ function respondWith( data ) {
 		json: () => Promise.resolve( data ),
 	} );
 }
+
+describe( 'AttendanceRecord', () => {
+	test( 'shows attended and no-show counts', () => {
+		const renderer = create( <AttendanceRecord attendance={ { attended: 3, noShows: 1 } } /> );
+
+		expect( renderer.toJSON().children.join( '' ) ).toBe( 'Attended 3, no-shows 1' );
+	} );
+
+	test( 'shows nothing without a record', () => {
+		expect( create( <AttendanceRecord /> ).toJSON() ).toBeNull();
+		expect( create( <AttendanceRecord attendance={ { attended: 0, noShows: 0 } } /> ).toJSON() ).toBeNull();
+	} );
+} );
 
 describe( 'MembersTab search', () => {
 	afterEach( () => {
@@ -124,5 +139,47 @@ describe( 'MembersTab search', () => {
 
 		expect( renderer.root.findByType( SearchControl ) ).toBe( field );
 		expect( renderer.root.findAllByType( Spinner ) ).toHaveLength( 0 );
+	} );
+} );
+
+describe( 'MembersTab attendance', () => {
+	afterEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	test( 'asks for the attendance record', async () => {
+		apiFetch.mockImplementationOnce( () => respondWith( MEMBERS ) );
+
+		await act( async () => {
+			create( <MembersTab /> );
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: expect.stringContaining( 'attendance=1' ) } )
+		);
+	} );
+
+	test( 'keeps the record on the row after a role change', async () => {
+		apiFetch.mockImplementationOnce( () =>
+			respondWith( [ { ...MEMBERS[ 0 ], attendance: { attended: 3, noShows: 1 } } ] )
+		);
+
+		let renderer;
+		await act( async () => {
+			renderer = create( <MembersTab canManageRoles /> );
+		} );
+
+		// The role response carries no attendance record.
+		apiFetch.mockImplementationOnce( () => Promise.resolve( { ...MEMBERS[ 0 ], role: 'author' } ) );
+
+		await act( async () => {
+			renderer.root.findByType( SelectControl ).props.onChange( 'author' );
+		} );
+
+		expect( renderer.root.findByType( SelectControl ).props.value ).toBe( 'author' );
+		expect( renderer.root.findByType( AttendanceRecord ).props.attendance ).toEqual( {
+			attended: 3,
+			noShows: 1,
+		} );
 	} );
 } );

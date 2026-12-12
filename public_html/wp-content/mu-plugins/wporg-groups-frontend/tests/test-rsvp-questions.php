@@ -693,6 +693,104 @@ class Test_Groups_RSVP_Questions extends Groups_TestCase {
 	}
 
 	/**
+	 * A published weekly event with two upcoming dates.
+	 *
+	 * @param array $questions Questions to save on it.
+	 * @return int Event post ID.
+	 */
+	private function create_recurring_event( array $questions = array() ): int {
+		\WordPressdotorg\GatherPress_Recurring_Events\Database::maybe_install();
+
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'post_status' => 'draft',
+			)
+		);
+		$start    = new \DateTimeImmutable( '+30 days', new \DateTimeZone( 'UTC' ) );
+
+		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => $start->format( 'Y-m-d H:00:00' ),
+				'datetime_end'   => $start->modify( '+1 hour' )->format( 'Y-m-d H:00:00' ),
+				'timezone'       => 'UTC',
+			)
+		);
+
+		$prefix = \WordPressdotorg\GatherPress_Recurring_Events\Rule::META_PREFIX;
+		update_post_meta( $event_id, $prefix . 'frequency', 'weekly' );
+		update_post_meta( $event_id, $prefix . 'interval', 1 );
+		update_post_meta( $event_id, $prefix . 'weekdays', array( strtoupper( substr( $start->format( 'D' ), 0, 2 ) ) ) );
+		update_post_meta( $event_id, $prefix . 'end_type', 'count' );
+		update_post_meta( $event_id, $prefix . 'count', 2 );
+		wp_update_post(
+			array(
+				'ID'          => $event_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		if ( $questions ) {
+			save_questions( $event_id, $questions );
+		}
+
+		return $event_id;
+	}
+
+	/**
+	 * A POST to the recurring events route for the first upcoming date.
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param string $status   Requested status.
+	 */
+	private function recurring_rsvp( int $event_id, string $status ): \WP_REST_Response {
+		$first   = \WordPressdotorg\GatherPress_Recurring_Events\Occurrences::all( $event_id, 'upcoming' )[0];
+		$request = new WP_REST_Request( 'POST', "/gpre/v1/event/{$first->recurrence_id}/rsvp" );
+		$request->set_param( 'post_id', $event_id );
+		$request->set_param( 'status', $status );
+
+		$response = rest_do_request( $request );
+		\WordPressdotorg\GatherPress_Recurring_Events\Context::set( null );
+
+		return $response;
+	}
+
+	/**
+	 * Nor can the recurring events route, which saves one date's RSVP.
+	 */
+	public function test_recurring_route_is_guarded() {
+		$event_id = $this->create_recurring_event(
+			array(
+				array(
+					'id'       => 'diet',
+					'label'    => 'Dietary requirements',
+					'required' => true,
+				),
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$response = $this->recurring_rsvp( $event_id, 'attending' );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_missing_answers', $response->get_data()['code'] );
+		$this->assertSame(
+			0,
+			get_comments(
+				array(
+					'post_id' => $event_id,
+					'type'    => 'gatherpress_rsvp',
+					'count'   => true,
+				)
+			)
+		);
+
+		// Cancelling is never blocked.
+		$this->assertSame( 200, $this->recurring_rsvp( $event_id, 'not_attending' )->get_status() );
+	}
+
+	/**
 	 * Render the `wporg/event-rsvp` block in the context of an event.
 	 */
 	private function render_rsvp_block( int $event_id ): string {

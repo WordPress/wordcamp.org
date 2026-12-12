@@ -59,6 +59,7 @@ defined( 'WPINC' ) || die();
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
+use GatherPress\Core\Rsvp\Flag\No_Show as No_Show_Flag;
 use GatherPress\Core\Rsvp\Query;
 use GatherPress\Core\Rsvp\Rsvp;
 use WP_Comment;
@@ -575,6 +576,9 @@ function build_list( Event $event, int $event_id ): array {
 
 		$user       = get_userdata( (int) ( $record['userId'] ?? 0 ) );
 		$checked_in = is_checked_in( $comment_id );
+		// Marked as a no-show in wp-admin. GatherPress keeps one check-in
+		// state per RSVP, so a check-in would delete the mark.
+		$no_show = ! $checked_in && ( new No_Show_Flag( $comment_id ) )->has();
 
 		if ( $checked_in ) {
 			++$checked;
@@ -587,6 +591,7 @@ function build_list( Event $event, int $event_id ): array {
 			'photo'     => (string) ( $record['photo'] ?? '' ),
 			'status'    => (string) ( $record['status'] ?? '' ),
 			'checkedIn' => $checked_in,
+			'noShow'    => $no_show,
 		);
 	}
 
@@ -685,20 +690,46 @@ function check_in_everyone( WP_REST_Request $request ) {
 		return $open;
 	}
 
-	$event_id = (int) $request->get_param( 'id' );
+	$event_id    = (int) $request->get_param( 'id' );
+	$checked_ids = array();
+
+	// The record of which dates use check-in is synced once at the end, not
+	// once per person, which would reread every RSVP each time.
+	$synced = remove_action( 'gatherpress_rsvp_flag_added', __NAMESPACE__ . '\on_flag_changed', 10 );
 
 	foreach ( build_list( $event, $event_id )['attendees'] as $attendee ) {
-		if ( $attendee['checkedIn'] || 'attending' !== $attendee['status'] ) {
+		// Someone marked as a no-show is left for the organizer to check in
+		// by hand, if they did come after all.
+		if ( $attendee['checkedIn'] || $attendee['noShow'] || 'attending' !== $attendee['status'] ) {
 			continue;
 		}
 
 		$comment = get_comment( $attendee['commentId'] );
 		if ( $comment instanceof WP_Comment ) {
 			set_checked_in( $comment, true );
+			$checked_ids[] = (int) $comment->comment_ID;
 		}
 	}
 
-	return new WP_REST_Response( build_list( $event, $event_id ) );
+	if ( $synced ) {
+		add_action( 'gatherpress_rsvp_flag_added', __NAMESPACE__ . '\on_flag_changed', 10, 2 );
+
+		// Each date that got a check-in; a plain event's RSVPs have no
+		// recurrence ID, and stand for `''`.
+		$scopes = get_comment_recurrence_ids( $checked_ids ) + array_fill_keys( $checked_ids, '' );
+
+		foreach ( array_unique( $scopes ) as $scope ) {
+			sync_scope( $event_id, (string) $scope );
+		}
+	}
+
+	$response = build_list( $event, $event_id );
+
+	// How many this request checked in, as counted here: working it out in
+	// the browser would count other organizers' check-ins meanwhile too.
+	$response['checkedInNow'] = count( $checked_ids );
+
+	return new WP_REST_Response( $response );
 }
 
 /**

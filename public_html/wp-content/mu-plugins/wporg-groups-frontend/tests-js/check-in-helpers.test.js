@@ -68,6 +68,7 @@ describe( 'check-in helpers', () => {
 				{ status: 'attending', checkedIn: true },
 				{ status: 'waiting_list', checkedIn: false },
 				{ status: 'attending', checkedIn: false },
+				{ status: 'attending', checkedIn: false, noShow: true },
 			] )
 		).toBe( 2 );
 		expect( countLeftToCheckIn( [ { status: 'attending', checkedIn: true } ] ) ).toBe( 0 );

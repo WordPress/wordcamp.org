@@ -51,14 +51,17 @@ export function withCheckIn( list, commentId, checkedIn ) {
 
 /**
  * How many people "Check in everyone" would check in: those who RSVP'd
- * attending and aren't checked in yet. The waiting list is left to be
- * checked in one by one, as on the server.
+ * attending and aren't checked in yet. The waiting list, and anyone marked
+ * as a no-show in wp-admin, are left to be checked in one by one, as on the
+ * server.
  *
  * @param {Array} attendees Attendee rows.
  * @return {number} Number of rows it would check in.
  */
 export function countLeftToCheckIn( attendees ) {
-	return attendees.filter( ( attendee ) => 'attending' === attendee.status && ! attendee.checkedIn ).length;
+	return attendees.filter(
+		( attendee ) => 'attending' === attendee.status && ! attendee.checkedIn && ! attendee.noShow
+	).length;
 }
 
 /**

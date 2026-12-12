@@ -100,9 +100,10 @@ describe( 'CheckInModal "Check in everyone"', () => {
 			listOf( [ row( 1, 'attending', true ), row( 2, 'attending', false ), row( 3, 'attending', false ) ] )
 		);
 
-		apiFetch.mockResolvedValueOnce(
-			listOf( [ row( 1, 'attending', true ), row( 2, 'attending', true ), row( 3, 'attending', true ) ] )
-		);
+		apiFetch.mockResolvedValueOnce( {
+			...listOf( [ row( 1, 'attending', true ), row( 2, 'attending', true ), row( 3, 'attending', true ) ] ),
+			checkedInNow: 2,
+		} );
 
 		await act( async () => {
 			everyoneButton( renderer ).props.onClick();
@@ -120,6 +121,34 @@ describe( 'CheckInModal "Check in everyone"', () => {
 		);
 
 		// Nobody left, so the button goes away.
+		expect( everyoneButton( renderer ) ).toBeUndefined();
+	} );
+
+	test( 'says how many it checked in, not how many others checked in meanwhile', async () => {
+		const renderer = await renderModal(
+			listOf( [ row( 1, 'attending', false ), row( 2, 'attending', false ) ] )
+		);
+
+		// Another organizer checked in person 1 while this request ran.
+		apiFetch.mockResolvedValueOnce( {
+			...listOf( [ row( 1, 'attending', true ), row( 2, 'attending', true ) ] ),
+			checkedInNow: 1,
+		} );
+
+		await act( async () => {
+			everyoneButton( renderer ).props.onClick();
+		} );
+
+		expect( renderer.root.findByType( Notice ).props.children ).toBe(
+			'Checked in 1 person. Untick anyone who didn’t come.'
+		);
+	} );
+
+	test( 'is not offered when only no-shows are left', async () => {
+		const renderer = await renderModal(
+			listOf( [ row( 1, 'attending', true ), { ...row( 2, 'attending', false ), noShow: true } ] )
+		);
+
 		expect( everyoneButton( renderer ) ).toBeUndefined();
 	} );
 

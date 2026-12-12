@@ -93,8 +93,6 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	// Not optimistic, unlike a single toggle: it waits for the server's list,
 	// and the rows can't be changed meanwhile, so no toggle can cross it.
 	const checkInEveryone = () => {
-		const before = list.checkedInCount;
-
 		setNotice( null );
 		setCheckingInEveryone( true );
 
@@ -103,7 +101,9 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 			method: 'POST',
 		} )
 			.then( ( response ) => {
-				const added = response.checkedInCount - before;
+				// Counted by the server, so check-ins made elsewhere
+				// meanwhile aren't counted as this click's.
+				const added = response.checkedInNow;
 
 				setList( response );
 				setNotice( {

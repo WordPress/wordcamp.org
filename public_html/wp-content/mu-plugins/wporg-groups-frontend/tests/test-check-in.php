@@ -6,6 +6,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
+use GatherPress\Core\Rsvp\Flag\No_Show as No_Show_Flag;
 use GatherPress\Core\Rsvp\Rsvp;
 use WordPressdotorg\GatherPress_Recurring_Events\Context;
 use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
@@ -442,9 +443,42 @@ class Test_Groups_Check_In extends Groups_TestCase {
 		$this->assertFalse( is_checked_in( $waiting ) );
 		$this->assertTrue( event_has_check_ins( $event_id ) );
 		$this->assertSame( 2, $response->get_data()['checkedInCount'] );
+		$this->assertSame( 1, $response->get_data()['checkedInNow'] );
 
 		// Someone who didn't come can then be unticked as usual.
 		$this->assertSame( 1, $this->toggle( $event_id, $attending, false )->get_data()['checkedInCount'] );
+	}
+
+	/**
+	 * Someone marked as a no-show in wp-admin is left alone: a check-in
+	 * would delete the mark, as GatherPress keeps one state per RSVP. The
+	 * list says who they are, and they can still be checked in by hand.
+	 */
+	public function test_check_in_everyone_leaves_no_shows_alone() {
+		$event_id            = $this->create_event();
+		list( , $attending ) = $this->rsvp( $event_id );
+		list( , $no_show )   = $this->rsvp( $event_id );
+		( new No_Show_Flag( $no_show ) )->add();
+
+		$response = $this->check_in_everyone( $event_id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( is_checked_in( $attending ) );
+		$this->assertFalse( is_checked_in( $no_show ) );
+		$this->assertTrue( ( new No_Show_Flag( $no_show ) )->has() );
+		$this->assertSame( 1, $response->get_data()['checkedInNow'] );
+
+		$no_show_rows = array_values(
+			array_filter(
+				$response->get_data()['attendees'],
+				static fn( array $attendee ): bool => $attendee['noShow']
+			)
+		);
+		$this->assertSame( array( $no_show ), wp_list_pluck( $no_show_rows, 'commentId' ) );
+
+		$this->toggle( $event_id, $no_show, true );
+
+		$this->assertTrue( is_checked_in( $no_show ) );
 	}
 
 	/**
@@ -470,6 +504,10 @@ class Test_Groups_Check_In extends Groups_TestCase {
 		$this->assertSame( 200, $this->check_in_everyone( $event_id, $past->recurrence_id )->get_status() );
 		$this->assertTrue( is_checked_in( $past_rsvp ) );
 		$this->assertFalse( is_checked_in( $future_rsvp ) );
+
+		// The record of which dates took attendance is synced once, for that date.
+		$this->assertTrue( event_has_check_ins( $event_id, $past->recurrence_id ) );
+		$this->assertFalse( event_has_check_ins( $event_id ) );
 	}
 
 	/**

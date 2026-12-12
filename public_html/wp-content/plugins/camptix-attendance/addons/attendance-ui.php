@@ -102,6 +102,13 @@ $camptix_options = $camptix->get_options();
 		</div>
 	</script>
 
+	<script id="tmpl-attendee-undo" type="text/template">
+		<span class="attendee-undo-message">{{ data.message }}</span>
+		<# if ( data.canUndo ) { #>
+			<button type="button" class="attendee-undo-button"><?php esc_html_e( 'Undo', 'wordcamporg' ); ?></button>
+		<# } #>
+	</script>
+
 	<script id="tmpl-attendee-search" type="text/template">
 		<a href="#" class="close dashicons dashicons-no"></a>
 		<div class="wrapper">

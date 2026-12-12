@@ -27,8 +27,8 @@ jQuery(document).ready(function($){
 		/**
 		 * Set the attendance status and save on server.
 		 */
-		toggle: function( attended ) {
-			this.save({ status: attended });
+		toggle: function( attended, options ) {
+			this.save( { status: attended }, options );
 		},
 
 		/**
@@ -477,6 +477,58 @@ jQuery(document).ready(function($){
 	});
 
 	/**
+	 * Undo Bar View
+	 *
+	 * Says what a swipe just did, with a button to undo it, for 4 seconds.
+	 */
+	camptix.views.UndoBarView = Backbone.View.extend({
+		className: 'attendee-undo-bar',
+
+		attributes: {
+			role: 'status'
+		},
+
+		template: wp.template( 'attendee-undo' ),
+
+		events: {
+			'click .attendee-undo-button': 'undo'
+		},
+
+		initialize: function( options ) {
+			this.controller = options.controller;
+			this.attended = options.attended;
+			this.message = options.message;
+			this.canUndo = false !== options.canUndo;
+			this.closed = false;
+		},
+
+		render: function() {
+			this.$el.html( this.template( { message: this.message, canUndo: this.canUndo } ) );
+			this.timer = setTimeout( _.bind( this.close, this ), 4000 );
+			return this;
+		},
+
+		/**
+		 * Reverse the swipe, once.
+		 */
+		undo: function() {
+			if ( this.closed ) {
+				return false;
+			}
+
+			this.close();
+			this.controller.swipeAttendee( this.model, ! this.attended, { silent: true } );
+			return false;
+		},
+
+		close: function() {
+			clearTimeout( this.timer );
+			this.closed = true;
+			this.remove();
+		}
+	});
+
+	/**
 	 * Main Application View and controller.
 	 */
 	camptix.views.Application = Backbone.View.extend({
@@ -771,7 +823,65 @@ jQuery(document).ready(function($){
 		/**
 		 * Check an attendee in, or undo it, after a swipe.
 		 */
-		swipeAttendee: function( model, attended ) {},
+		swipeAttendee: function( model, attended, options ) {
+			var app = this,
+				name = model.get( 'firstName' ) + ' ' + model.get( 'lastName' );
+
+			if ( !! model.get( 'status' ) === attended ) {
+				return;
+			}
+
+			this.trigger( 'flush' );
+			this.adjustCount( attended ? 1 : -1 );
+
+			model.toggle( attended, {
+				error: function() {
+					model.set( 'status', ! attended );
+					app.adjustCount( attended ? -1 : 1 );
+					app.showUndoBar( { model: model, attended: attended, message: "Couldn't save. Please try again.", canUndo: false } );
+				}
+			} );
+
+			if ( navigator.vibrate ) {
+				try {
+					navigator.vibrate( 30 );
+				} catch ( error ) {
+					// Some browsers block vibration until the page has been tapped.
+				}
+			}
+
+			window._camptixAttendanceSounds.beep();
+
+			// The undo itself doesn't get its own undo bar.
+			if ( ! ( options && options.silent ) ) {
+				this.showUndoBar( {
+					model: model,
+					attended: attended,
+					message: name + ( attended ? ' checked in' : ' check-in removed' )
+				} );
+			}
+		},
+
+		/**
+		 * Update the header count, when this version of the page has one.
+		 */
+		adjustCount: function( delta ) {
+			if ( _.isFunction( this.adjustStats ) ) {
+				this.adjustStats( delta );
+			}
+		},
+
+		/**
+		 * Show the bar along the bottom, replacing any that is still showing.
+		 */
+		showUndoBar: function( options ) {
+			if ( this.undoBar ) {
+				this.undoBar.close();
+			}
+
+			this.undoBar = new camptix.views.UndoBarView( _.extend( { controller: this }, options ) );
+			$( document.body ).append( this.undoBar.render().el );
+		},
 
 		/**
 		 * Remove everything from the list, flush all caches

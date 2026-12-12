@@ -70,7 +70,7 @@ $camptix_options = $camptix->get_options();
 			 <# } #>
 		</div>
 
-		<a href="#" class="close dashicons dashicons-no"></a>
+		<a href="#" class="close dashicons dashicons-no" aria-label="<?php esc_attr_e( 'Close', 'wordcamporg' ); ?>"></a>
 	</script>
 
 	<script id="tmpl-application" type="text/template">
@@ -165,6 +165,6 @@ $camptix_options = $camptix->get_options();
 			<a href="#" class="no"><?php esc_html_e( 'Cancel', 'wordcamporg' ); ?></a>
 		</div>
 
-		<a href="#" class="close dashicons dashicons-no"></a>
+		<a href="#" class="close dashicons dashicons-no" aria-label="<?php esc_attr_e( 'Close', 'wordcamporg' ); ?>"></a>
 	</script>
 </body>

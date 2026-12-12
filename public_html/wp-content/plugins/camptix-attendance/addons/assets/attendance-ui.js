@@ -7,6 +7,92 @@ jQuery(document).ready(function($){
 	camptix.collections = camptix.collections || {};
 
 	/**
+	 * Keyboard behaviour shared by the modals.
+	 *
+	 * Escape closes the modal, Tab and Shift+Tab stay inside it, and focus goes
+	 * back to where it was (or to `options.returnFocus`) once it closes.
+	 */
+	camptix.modalKeyboard = {
+		focusableSelector: 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+
+		/**
+		 * Start handling keys. Safe to call again when the modal re-renders.
+		 */
+		openModal: function() {
+			var view = this;
+
+			if ( ! this.modalOpen ) {
+				this.modalOpen = true;
+				this.focusBeforeOpen = document.activeElement;
+
+				$( document ).on( 'keydown.camptixModal' + this.cid, function( event ) {
+					view.onModalKeydown( event );
+				} );
+			}
+
+			// Wait until the view is in the document before moving focus into it.
+			_.defer( function() {
+				if ( view.modalOpen ) {
+					view.$( view.focusableSelector ).filter( ':visible' ).first().trigger( 'focus' );
+				}
+			} );
+		},
+
+		/**
+		 * Stop handling keys and put focus back.
+		 */
+		closeModal: function() {
+			var target;
+
+			if ( ! this.modalOpen ) {
+				return;
+			}
+
+			this.modalOpen = false;
+			$( document ).off( 'keydown.camptixModal' + this.cid );
+
+			target = _.isFunction( this.returnFocus ) ? this.returnFocus() : this.focusBeforeOpen;
+
+			if ( target && target.focus && $.contains( document.documentElement, target ) ) {
+				target.focus();
+			}
+		},
+
+		onModalKeydown: function( event ) {
+			var $focusable, first, last, active;
+
+			if ( 'Escape' === event.key || 'Esc' === event.key || 27 === event.keyCode ) {
+				event.preventDefault();
+				this.close();
+				return;
+			}
+
+			if ( 'Tab' !== event.key && 9 !== event.keyCode ) {
+				return;
+			}
+
+			$focusable = this.$( this.focusableSelector ).filter( ':visible' );
+
+			if ( ! $focusable.length ) {
+				event.preventDefault();
+				return;
+			}
+
+			first = $focusable.get( 0 );
+			last = $focusable.get( -1 );
+			active = document.activeElement;
+
+			if ( event.shiftKey && ( active === first || ! $.contains( this.el, active ) ) ) {
+				event.preventDefault();
+				last.focus();
+			} else if ( ! event.shiftKey && ( active === last || ! $.contains( this.el, active ) ) ) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+	};
+
+	/**
 	 * Attendee Model
 	 *
 	 * This model represents an attendee and their attendance status.
@@ -193,7 +279,16 @@ jQuery(document).ready(function($){
 			if ( +new Date() - this.controller.lastScroll < 200 )
 				return;
 
-			var toggleView = new camptix.views.AttendeeToggleView({ model: this.model, controller: this.controller });
+			var view = this;
+			var toggleView = new camptix.views.AttendeeToggleView({
+				model: this.model,
+				controller: this.controller,
+
+				// The row re-renders when the status changes, so look the link up again on close.
+				returnFocus: function() {
+					return view.$( '.toggle' ).get( 0 );
+				}
+			});
 			$(document.body).append( toggleView.render().el );
 		}
 	});
@@ -204,8 +299,13 @@ jQuery(document).ready(function($){
 	 * The modal that pops up when an attendee is selected
 	 * from the list. Here you can toggle their status.
 	 */
-	camptix.views.AttendeeToggleView = Backbone.View.extend({
+	camptix.views.AttendeeToggleView = Backbone.View.extend( _.extend( {}, camptix.modalKeyboard, {
 		className: 'attendee-toggle-wrap',
+
+		attributes: {
+			role: 'dialog',
+			'aria-modal': 'true'
+		},
 
 		template: wp.template( 'attendee-toggle' ),
 
@@ -217,6 +317,7 @@ jQuery(document).ready(function($){
 
 		initialize: function( options ) {
 			this.controller = options.controller;
+			this.returnFocus = options.returnFocus;
 			this.$overlay = $('.overlay');
 		},
 
@@ -226,6 +327,7 @@ jQuery(document).ready(function($){
 		render: function() {
 			this.$el.html( this.template( _.extend( this.model.toJSON(), { eventName: _camptixAttendanceEventName } ) ) );
 			this.$overlay.show();
+			this.openModal();
 			return this;
 		},
 
@@ -253,10 +355,11 @@ jQuery(document).ready(function($){
 		close: function() {
 			this.$overlay.hide();
 			this.remove();
+			this.closeModal();
 			this.trigger( 'closed' );
 			return false;
 		}
-	});
+	} ) );
 
 	/**
 	 * Search View
@@ -403,8 +506,13 @@ jQuery(document).ready(function($){
 	 * The modal that confirms a bulk attendance change, showing the live count
 	 * of matching attendees before anything is written.
 	 */
-	camptix.views.BulkConfirmView = Backbone.View.extend({
+	camptix.views.BulkConfirmView = Backbone.View.extend( _.extend( {}, camptix.modalKeyboard, {
 		className: 'attendee-toggle-wrap',
+
+		attributes: {
+			role: 'dialog',
+			'aria-modal': 'true'
+		},
 
 		template: wp.template( 'attendee-bulk-confirm' ),
 
@@ -429,6 +537,7 @@ jQuery(document).ready(function($){
 				error: this.error
 			}) );
 			this.$overlay.show();
+			this.openModal();
 			return this;
 		},
 
@@ -465,9 +574,10 @@ jQuery(document).ready(function($){
 		close: function() {
 			this.$overlay.hide();
 			this.remove();
+			this.closeModal();
 			return false;
 		}
-	});
+	} ) );
 
 	/**
 	 * Main Application View and controller.

@@ -171,6 +171,74 @@ class Test_Attendee_Details extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The choices load even when there's no secret link, e.g. after it expired, so saving Setup doesn't wipe them.
+	 */
+	public function test_details_load_without_secret() {
+		global $camptix;
+
+		$saved = get_option( 'camptix_options' );
+		update_option( 'camptix_options', array_merge( (array) $saved, array(
+			'attendance-secret'    => '',
+			'attendance-details'   => array( 'ticket' ),
+			'attendance-questions' => array( 123 ),
+		) ) );
+		$camptix->load_options();
+
+		$addon = new CampTix_Attendance();
+		$addon->camptix_init();
+
+		update_option( 'camptix_options', $saved );
+		$camptix->load_options();
+
+		$this->assertSame( array( 'ticket' ), $addon->details );
+		$this->assertSame( array( 123 ), $addon->questions );
+	}
+
+	/**
+	 * The purchase date is the day in the site's timezone, like the rest of CampTix shows it.
+	 */
+	public function test_purchase_date_uses_site_timezone() {
+		update_option( 'timezone_string', 'Asia/Kolkata' );
+		update_option( 'date_format', 'F j, Y' );
+
+		$object = $this->addon( array( 'date' ) )->_make_object( $this->create_attendee( $this->create_ticket(), '2026-12-08 20:00:00' ) );
+
+		$this->assertSame( array( 'Purchased', 'December 9, 2026' ), $object['extras'][0] );
+	}
+
+	/**
+	 * A missing GMT date (some imports) still shows a real date, not "false".
+	 */
+	public function test_purchase_date_without_gmt_date() {
+		global $wpdb;
+
+		update_option( 'date_format', 'F j, Y' );
+		$attendee_id = $this->create_attendee( $this->create_ticket(), '2026-12-08 10:00:00' );
+		$wpdb->update( $wpdb->posts, array( 'post_date_gmt' => '0000-00-00 00:00:00' ), array( 'ID' => $attendee_id ) );
+		clean_post_cache( $attendee_id );
+
+		$object = $this->addon( array( 'date' ) )->_make_object( $attendee_id );
+
+		$this->assertSame( array( 'Purchased', 'December 8, 2026' ), $object['extras'][0] );
+	}
+
+	/**
+	 * Title filters get the ticket ID, like everywhere else in WordPress.
+	 */
+	public function test_ticket_title_filter_gets_id() {
+		$ticket_id = $this->create_ticket( 'Student' );
+		$filter    = function ( $title, $id ) {
+			return $title . ' #' . $id;
+		};
+		add_filter( 'the_title', $filter, 10, 2 );
+
+		$object = $this->addon( array( 'ticket' ) )->_make_object( $this->create_attendee( $ticket_id ) );
+
+		remove_filter( 'the_title', $filter, 10 );
+		$this->assertSame( 'Student #' . $ticket_id, $object['extras'][0][1] );
+	}
+
+	/**
 	 * Only the known details are saved.
 	 */
 	public function test_sanitize_details() {

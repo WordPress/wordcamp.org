@@ -44,12 +44,8 @@ class CampTix_Attendance extends CampTix_Addon {
 			add_action( 'admin_post_camptix_reissue_checkin_code', array( $this, 'reissue_checkin_code' ) );
 		}
 
-		if ( empty( $camptix_options['attendance-secret'] ) )
-			return;
-
-		$this->secret = $camptix_options['attendance-secret'];
-		$this->secret_generated = $camptix_options['attendance-secret-generated'] ?? '';
-
+		// Read these before the secret check, so the Setup screen shows what's saved
+		// (and saving it keeps them) even when the link has expired.
 		if ( isset( $camptix_options['attendance-questions'] ) ) {
 			$this->questions = $camptix_options['attendance-questions'];
 		}
@@ -57,6 +53,12 @@ class CampTix_Attendance extends CampTix_Addon {
 		if ( isset( $camptix_options['attendance-details'] ) ) {
 			$this->details = (array) $camptix_options['attendance-details'];
 		}
+
+		if ( empty( $camptix_options['attendance-secret'] ) )
+			return;
+
+		$this->secret = $camptix_options['attendance-secret'];
+		$this->secret_generated = $camptix_options['attendance-secret-generated'] ?? '';
 
 		if ( empty( $camptix_options['attendance-enabled'] ) )
 			return;
@@ -1146,7 +1148,7 @@ class CampTix_Attendance extends CampTix_Addon {
 			if ( $ticket && 'tix_ticket' === $ticket->post_type ) {
 				$extras[] = array(
 					__( 'Ticket', 'wordcamporg' ),
-					html_entity_decode( apply_filters( 'the_title', $ticket->post_title ) ), // Escaped on display.
+					html_entity_decode( apply_filters( 'the_title', $ticket->post_title, $ticket->ID ) ), // Escaped on display.
 				);
 			}
 		}
@@ -1154,7 +1156,8 @@ class CampTix_Attendance extends CampTix_Addon {
 		if ( in_array( 'date', $this->details, true ) ) {
 			$extras[] = array(
 				__( 'Purchased', 'wordcamporg' ),
-				wp_date( get_option( 'date_format' ), get_post_time( 'U', true, $attendee ) ),
+				// The same date CampTix shows as the purchase date elsewhere.
+				mysql2date( get_option( 'date_format' ), $attendee->post_date ),
 			);
 		}
 

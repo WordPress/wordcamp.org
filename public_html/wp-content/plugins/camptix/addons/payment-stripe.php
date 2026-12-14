@@ -472,7 +472,11 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 			$camptix->log(
 				'Refusing Stripe session: client_reference_id does not belong to this order.',
 				$order['attendee_id'] ?? null,
-				compact( 'payment_token', 'expected_reference', 'session' )
+				array(
+					'payment_token'      => $payment_token,
+					'expected_reference' => $expected_reference,
+					'session_id'         => $session['id'] ?? '',
+				)
 			);
 
 			if ( $interactive ) {
@@ -1511,6 +1515,11 @@ class CampTix_Stripe_API_Client {
 	 * @return array|WP_Error
 	 */
 	public function get_session( $session_id ) {
+		if ( ! is_string( $session_id ) || ! preg_match( '/\Acs_[A-Za-z0-9_]+\z/', $session_id ) ) {
+			// The `camptix_stripe_request_error_` prefix keeps the sweeps going: the problem is this order, not Stripe.
+			return new WP_Error( 'camptix_stripe_request_error_invalid_session_id', 'Not a Stripe Checkout Session ID.' );
+		}
+
 		return $this->send_request(
 			'get_session',
 			array(

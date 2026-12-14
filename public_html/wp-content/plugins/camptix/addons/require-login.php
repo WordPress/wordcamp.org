@@ -1002,6 +1002,7 @@ class CampTix_Require_Login extends CampTix_Addon {
 			return;
 		}
 
+		update_post_meta( $attendee->ID, 'tix_edit_token', bin2hex( random_bytes( 16 ) ) );
 		update_post_meta( $attendee->ID, 'tix_username', $current_user->user_login );
 
 		if ( self::UNCONFIRMED_USERNAME == $old_username ) {

@@ -63,9 +63,19 @@ class Test_CampTix_Visa_Letters_Layout extends WP_UnitTestCase {
 		$right_margin = 0;
 		$past         = array();
 
-		// No remote fetches: the web fonts aren't needed to see whether something fits.
+		/*
+		 * Measure with a font DomPDF ships with, and fetch nothing remotely. DomPDF remembers which
+		 * file each font family resolved to for the rest of the process, so a Noto Sans that an
+		 * earlier test cached in a folder it has since removed would otherwise be looked up here.
+		 */
+		$html = str_replace(
+			'</head>',
+			'<style>body, strong, th { font-family: "DejaVu Sans", sans-serif; }</style></head>',
+			CampTix_Addon_Visa_Letters::render_letter_html( $letter_id )
+		);
+
 		$dompdf = new \Dompdf\Dompdf( array( 'isRemoteEnabled' => false ) );
-		$dompdf->loadHtml( CampTix_Addon_Visa_Letters::render_letter_html( $letter_id ) );
+		$dompdf->loadHtml( $html );
 
 		// DomPDF frees each page's frames once the page is drawn, so measure them while it draws.
 		$dompdf->setCallbacks(

@@ -51,10 +51,7 @@ class Test_Feed_Lockdown extends WP_UnitTestCase {
 	 * A feed request is refused while Coming Soon is active.
 	 */
 	public function test_feed_request_is_refused() {
-		$plugin = $this->plugin_with_coming_soon( 'on' );
-
-		$this->go_to( '/?feed=rss2' );
-		$this->assertTrue( is_feed(), 'The request should be a feed request.' );
+		$this->plugin_with_coming_soon( 'on' );
 
 		// `wp_die()` in a feed request routes through the XML handler; point it at the test
 		// case's throwing handler so the refusal surfaces as an exception we can assert on.
@@ -64,7 +61,8 @@ class Test_Feed_Lockdown extends WP_UnitTestCase {
 		$this->expectExceptionCode( 403 );
 		$this->expectExceptionMessage( 'Feeds are not available while the site is in Coming Soon mode.' );
 
-		$plugin->disable_feeds();
+		// The refusal runs on `wp`, inside the main query, before any template is chosen.
+		$this->go_to( '/?feed=rss2' );
 	}
 
 	/**

@@ -99,6 +99,14 @@ jobs:
         restore-keys: |
           composer-${{ runner.os }}-
 
+    - name: Drop the cached WordPress.org plugins and themes
+      # composer-dev.json installs them from `latest-stable` zips at version 999, and Composer caches each zip by
+      # its URL alone. A restored cache would keep installing the version it was saved with (Gutenberg 23.8.0 once
+      # WordPress 7.2 needed a newer one), so download them fresh.
+      run: |
+        files=$( composer config cache-files-dir )
+        rm -rf "$files/wordpress-plugin" "$files/wordpress-theme"
+
     - name: Start installing PHP dependencies
       # wporg-mu-plugins (installed via composer, then moved into place by a
       # post-install script — see composer-dev.json's installer-paths) is loaded

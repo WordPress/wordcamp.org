@@ -10,6 +10,7 @@ defined( 'WPINC' ) || die();
 add_action( 'pre_get_comments', __NAMESPACE__ . '\pre_get_comments', 99 );
 add_filter( 'rest_prepare_comment', __NAMESPACE__ . '\rest_prepare_comment', PHP_INT_MAX, 2 );
 add_filter( 'rest_comment_query', __NAMESPACE__ . '\rest_comment_query' );
+add_filter( 'comment_feed_where', __NAMESPACE__ . '\comment_feed_where' );
 
 /**
  * Only return feedback comments from the query when that type is specifically called for.
@@ -39,6 +40,21 @@ function pre_get_comments( &$query_ref ) {
 	}
 
 	$query_ref->query_vars['type__not_in'] = $type_vars['type__not_in'];
+}
+
+/**
+ * Leave feedback comments out of comment feeds.
+ *
+ * Comment feeds build their own SQL instead of using WP_Comment_Query, so `pre_get_comments` doesn't reach them.
+ *
+ * @param string $where
+ *
+ * @return string
+ */
+function comment_feed_where( $where ) {
+	global $wpdb;
+
+	return $where . $wpdb->prepare( " AND {$wpdb->comments}.comment_type != %s", COMMENT_TYPE );
 }
 
 /**

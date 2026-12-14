@@ -157,4 +157,44 @@ class Test_SpeakerFeedback_Query extends WP_UnitTestCase {
 		$this->assertCount( $expected_total, $response->get_data() );
 		$this->assertSame( $expected_total, (int) $response->get_headers()['X-WP-Total'] );
 	}
+
+	/**
+	 * Data provider for test_comment_feeds().
+	 *
+	 * @return array
+	 */
+	public function data_comment_feeds() {
+		return array(
+			'site comments feed'    => array( false ),
+			'session comments feed' => array( true ),
+		);
+	}
+
+	/**
+	 * @covers \WordCamp\SpeakerFeedback\Query\comment_feed_where()
+	 * @dataProvider data_comment_feeds
+	 *
+	 * @param bool $singular
+	 */
+	public function test_comment_feeds( $singular ) {
+		$comment_id = self::factory()->comment->create( array(
+			'comment_post_ID'  => self::$posts['session']->ID,
+			'comment_approved' => 1,
+		) );
+
+		$query_args = $singular
+			? array(
+				'p'         => self::$posts['session']->ID,
+				'post_type' => 'wcb_session',
+				'feed'      => 'rss2',
+			)
+			: array( 'feed' => 'comments-rss2' );
+
+		$query = new \WP_Query( $query_args );
+
+		$this->assertTrue( $query->is_comment_feed() );
+		$comment_ids = wp_list_pluck( $query->comments, 'comment_ID' );
+		$this->assertContains( (string) $comment_id, $comment_ids );
+		$this->assertNotContains( self::$feedback->comment_ID, $comment_ids );
+	}
 }

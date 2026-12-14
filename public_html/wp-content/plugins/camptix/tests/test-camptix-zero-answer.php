@@ -62,7 +62,7 @@ class Test_CampTix_Zero_Answer extends WP_UnitTestCase {
 	protected function submit_edit_form( $attendee, $question, $answer ) {
 		global $camptix, $post;
 
-		$post = get_post( self::factory()->post->create() );
+		$post = get_post( self::factory()->post->create( array( 'post_content' => '[camptix]' ) ) );
 
 		$_GET['tix_action']            = 'edit_attendee';
 		$_REQUEST['tix_edit_token']    = 'abc123';

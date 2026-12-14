@@ -130,6 +130,8 @@ $line_breaks    = array( 'br' => array() );
 			/* DomPDF multiplies the font's own line height, which is already generous in Noto Sans. */
 			line-height: 1;
 			color: #000;
+			/* DomPDF only breaks lines at spaces and hyphens, so a long value without them would widen the details table past the page. */
+			overflow-wrap: anywhere;
 		}
 
 		p {

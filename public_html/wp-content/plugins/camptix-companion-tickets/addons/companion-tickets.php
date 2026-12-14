@@ -657,12 +657,15 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 		// (published, or pending payment) is a duplicate; an order still in
 		// flight at the gateway is not yet a registration, so it gets its own
 		// accurate message rather than "you are already registered".
-		if ( $this->user_has_registration( $username, $ticket_id ) ) {
-			return self::DUPLICATE_FLAG;
-		}
-
+		//
+		// Drafts first: a seat only moves from draft to held, so one that
+		// publishes between the two queries is still seen by the second.
 		if ( $this->user_has_in_flight_registration( $username, $ticket_id ) ) {
 			return self::IN_PROGRESS_FLAG;
+		}
+
+		if ( $this->user_has_registration( $username, $ticket_id ) ) {
+			return self::DUPLICATE_FLAG;
 		}
 
 		// Eligible only if they already hold a published qualifying main ticket.

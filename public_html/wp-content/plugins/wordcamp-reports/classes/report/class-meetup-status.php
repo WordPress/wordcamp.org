@@ -318,7 +318,7 @@ class Meetup_Status extends Base_Status {
 		$status = $params['status'];
 
 		if ( ! empty( $params )  && isset( $params['range'] ) ) {
-			$report = new self( $params['range']->start, $params['range']->end, $status, $params['options'] );
+			$report = self::get_public_report( $params['range']->start, $params['range']->end, $status, $params['options'] );
 		}
 
 		include get_views_dir_path() . 'public/meetup-status.php';

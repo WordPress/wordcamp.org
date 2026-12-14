@@ -6,7 +6,7 @@
  */
 
 import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
-import { goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
+import { fetchGatherPressNonce, goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
 
 const MAX_TIMEOUT = 2147483647;
 
@@ -606,11 +606,7 @@ async function getNonce( apiBase ) {
 	if ( cachedNonce ) {
 		return cachedNonce;
 	}
-	const resp = await sameOriginFetch( apiBase + '/nonce', {
-		credentials: 'same-origin',
-	} );
-	const data = await resp.json();
-	cachedNonce = data.nonce;
+	cachedNonce = await fetchGatherPressNonce( apiBase );
 	return cachedNonce;
 }
 

@@ -21,6 +21,9 @@
  * nothing a logged-out visitor of the group's own pages couldn't already see:
  *
  * - Only published, non-password-protected events on active group sites.
+ * - Nothing from an unlisted group (#2566): a test group, or one hidden while
+ *   a problem is sorted out. Its events then drop out of a full pass, so the
+ *   importer removes them from events.wordpress.org.
  * - A password-protected venue contributes nothing; the event is still listed,
  *   with no venue.
  * - Online events are flagged, but the meeting link is never included.
@@ -68,6 +71,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 
+use function WordCamp\Groups\Archive\get_unlisted_group_site_ids;
 use function WordCamp\Groups\Frontend\Defaults\filter_to_description_blocks;
 use function WordCamp\Groups\Frontend\Group_Location\get_location;
 
@@ -195,7 +199,7 @@ function register_route(): void {
  */
 function get_feed( WP_REST_Request $request ) {
 	$after    = (int) $request->get_param( 'after' );
-	$site_ids = get_group_site_ids();
+	$site_ids = get_feed_site_ids();
 
 	if ( 0 !== $after && ! in_array( $after, $site_ids, true ) ) {
 		return new WP_Error( 'wporg_groups_events_feed_invalid_cursor', 'Invalid cursor.', array( 'status' => 400 ) );
@@ -244,6 +248,20 @@ function get_group_site_ids(): array {
 	);
 
 	return array_map( 'intval', $site_ids );
+}
+
+/**
+ * IDs of the group sites whose events the feed lists: the active ones, less
+ * the unlisted ones (#2566), in ascending order.
+ *
+ * Kept apart from `get_group_site_ids()`, which the daily group stats read
+ * too: an unlisted group is still a group, and Central's tracker still
+ * counts it.
+ *
+ * @return int[]
+ */
+function get_feed_site_ids(): array {
+	return array_values( array_diff( get_group_site_ids(), get_unlisted_group_site_ids() ) );
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
- * Featured image picker shared by the event modal and the group-settings
- * Events tab.
+ * Image picker shared by the event modal (featured image) and the
+ * group-settings Design tab (logo).
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -23,14 +23,26 @@ import { getFeaturedImageHelp, getUploadSpaceNotice } from './featured-image-hel
  * one from the site's media library. The selected attachment id is
  * lifted up to the parent via `onChange` and the thumbnail URL is
  * displayed inline as a preview.
+ *
+ * The wording is the featured image's unless the caller passes its own.
  */
-export default function FeaturedImagePicker( { imageId, imageUrl, onChange, classPrefix } ) {
+export default function FeaturedImagePicker( {
+	imageId,
+	imageUrl,
+	onChange,
+	classPrefix,
+	label = __( 'Featured image', 'wordcamporg' ),
+	frameTitle = __( 'Select a featured image', 'wordcamporg' ),
+	chooseLabel = __( 'Choose featured image', 'wordcamporg' ),
+	help = getFeaturedImageHelp( window.wporgGroupsEventModal?.maxUploadSize || '' ),
+	disabled = false,
+} ) {
 	const openMediaFrame = () => {
 		if ( ! window.wp || ! window.wp.media ) {
 			return;
 		}
 		const frame = window.wp.media( {
-			title: __( 'Select a featured image', 'wordcamporg' ),
+			title: frameTitle,
 			button: { text: __( 'Use this image', 'wordcamporg' ) },
 			library: { type: 'image' },
 			multiple: false,
@@ -61,7 +73,7 @@ export default function FeaturedImagePicker( { imageId, imageUrl, onChange, clas
 		h(
 			'label',
 			{ className: 'components-base-control__label' },
-			__( 'Featured image', 'wordcamporg' )
+			label
 		),
 		h(
 			'div',
@@ -88,13 +100,13 @@ export default function FeaturedImagePicker( { imageId, imageUrl, onChange, clas
 				)
 				: h(
 					Button,
-					{ variant: 'secondary', onClick: openMediaFrame, 'aria-describedby': describedBy },
-					__( 'Choose featured image', 'wordcamporg' )
+					{ variant: 'secondary', onClick: openMediaFrame, disabled, 'aria-describedby': describedBy },
+					chooseLabel
 				),
 			h(
 				'p',
 				{ id: helpId, className: helpId },
-				getFeaturedImageHelp( window.wporgGroupsEventModal?.maxUploadSize || '' )
+				help
 			),
 			spaceNotice &&
 				h(

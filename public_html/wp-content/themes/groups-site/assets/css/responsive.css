@@ -34,6 +34,12 @@
 	.groups-site-hero-content .groups-site-hero-join {
 		display: flex;
 	}
+
+	/* A wide logo leaves too little room for the group's name beside it. */
+	.groups-site-hero .groups-site-hero-title {
+		flex-direction: column;
+		align-items: flex-start;
+	}
 }
 
 /* ==========================================================================

@@ -331,6 +331,7 @@ function register_shortcodes() {
 }
 
 add_action( 'plugins_loaded', __NAMESPACE__ . '\register_shortcodes' );
+add_action( Report\Base::BUILD_HOOK, array( __NAMESPACE__ . '\Report\Base', 'build_queued_report' ), 10, 2 );
 
 /**
  * Register endpoints for reports that have a REST API interface.

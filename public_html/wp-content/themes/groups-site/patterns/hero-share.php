@@ -23,7 +23,7 @@ namespace WordCamp\Groups\Site\Patterns\HeroShare;
 defined( 'ABSPATH' ) || exit;
 
 $share_url  = home_url( '/' );
-$share_text = get_bloginfo( 'name' );
+$share_text = html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' );
 
 // Every endpoint wants the same two facts under its own key names, so build
 // the query strings once here and keep the list below to one line per network.

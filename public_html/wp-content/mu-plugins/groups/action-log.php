@@ -61,6 +61,8 @@ function get_action_labels(): array {
 		'group_created'     => __( 'Created a group', 'wordcamporg' ),
 		'group_archived'    => __( 'Archived a group', 'wordcamporg' ),
 		'group_reactivated' => __( 'Reactivated a group', 'wordcamporg' ),
+		'group_unlisted'    => __( 'Unlisted a group', 'wordcamporg' ),
+		'group_listed'      => __( 'Listed a group again', 'wordcamporg' ),
 		'transfer_approved' => __( 'Approved an ownership transfer', 'wordcamporg' ),
 		'transfer_rejected' => __( 'Rejected an ownership transfer', 'wordcamporg' ),
 		'message_queued'    => __( 'Sent a message', 'wordcamporg' ),

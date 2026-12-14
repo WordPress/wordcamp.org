@@ -30,6 +30,7 @@ namespace WordCamp\Groups\Messaging;
 
 use WordCamp\Groups\Frontend\Member_Joined;
 use WordCamp\Logger;
+use WP_Error;
 
 defined( 'WPINC' ) || die();
 
@@ -178,12 +179,44 @@ function enqueue_assets( string $hook_suffix ): void {
 	wp_enqueue_script( 'select2' );
 	wp_enqueue_style( 'select2' );
 
+	/*
+	 * Select2 hides the labelled `<select>` from screen readers and moves focus
+	 * to its own search box, which it rebuilds on every change: label it each
+	 * time. Picking a group can only narrow the audience, so it also switches
+	 * the scope to "Only the groups selected below".
+	 */
+	$script = <<<'JS'
+jQuery( function ( $ ) {
+	var $groups = $( SELECTOR );
+
+	function labelSearchField() {
+		$groups.next( '.select2' ).find( '.select2-search__field' ).attr( 'aria-label', LABEL );
+	}
+
+	$groups.select2( { placeholder: PLACEHOLDER, width: '25em' } ).on( 'change', function () {
+		labelSearchField();
+
+		if ( ( $groups.val() || [] ).length ) {
+			$( 'input[name="scope"]' ).filter( function () {
+				return this.value === SCOPE_SELECTED;
+			} ).prop( 'checked', true );
+		}
+	} );
+
+	labelSearchField();
+} );
+JS;
+
 	wp_add_inline_script(
 		'select2',
-		sprintf(
-			'jQuery( function ( $ ) { $( %1$s ).select2( { placeholder: %2$s, width: "25em" } ); } );',
-			wp_json_encode( '#' . GROUPS_FIELD_ID ),
-			wp_json_encode( 'Type to search for a group' )
+		strtr(
+			$script,
+			array(
+				'SELECTOR'       => wp_json_encode( '#' . GROUPS_FIELD_ID ),
+				'PLACEHOLDER'    => wp_json_encode( 'Type to search for a group' ),
+				'LABEL'          => wp_json_encode( 'Search groups' ),
+				'SCOPE_SELECTED' => wp_json_encode( SCOPE_SELECTED ),
+			)
 		)
 	);
 }
@@ -231,7 +264,13 @@ function get_group_choices(): array {
 		$choices[ $site_id ] = $name ? $name : untrailingslashit( get_site( $site_id )->path );
 	}
 
-	uasort( $choices, 'strnatcasecmp' );
+	// `remove_accents()` so "Århus" sorts with the A's, not after "Zagreb".
+	uasort(
+		$choices,
+		static function ( string $a, string $b ): int {
+			return strnatcasecmp( remove_accents( $a ), remove_accents( $b ) );
+		}
+	);
 
 	return $choices;
 }
@@ -615,25 +654,34 @@ function record_summary( array $job ): void {
  *
  * The scope has to be stated outright. It used to fall back to every group
  * unless it was exactly "selected", so a missing or mangled value turned into
- * a network-wide send -- the one mistake this screen most needs to prevent.
+ * a network-wide send: the one mistake this screen most needs to prevent.
+ * For the same reason, "all groups" with groups also picked is refused
+ * rather than guessed at.
  *
  * @param string $scope    Submitted scope, one of the `SCOPE_*` constants.
- * @param int[]  $selected Submitted group site IDs. Only used for `SCOPE_SELECTED`.
- * @return int[]|null Group site IDs to message, or null if the scope isn't
- *                    one of the `SCOPE_*` constants.
+ * @param int[]  $selected Submitted group site IDs.
+ * @return int[]|WP_Error Group site IDs to message, or an error whose code is
+ *                        the notice to show.
  */
-function get_scoped_group_ids( string $scope, array $selected ): ?array {
+function get_scoped_group_ids( string $scope, array $selected ) {
 	$group_ids = get_group_site_ids();
+	$selected  = array_filter( $selected );
 
 	if ( SCOPE_ALL === $scope ) {
+		if ( $selected ) {
+			return new WP_Error( 'conflicting-scope' );
+		}
+
 		return $group_ids;
 	}
 
 	if ( SCOPE_SELECTED === $scope ) {
-		return array_values( array_intersect( $group_ids, $selected ) );
+		$group_ids = array_values( array_intersect( $group_ids, $selected ) );
+
+		return $group_ids ? $group_ids : new WP_Error( 'no-groups' );
 	}
 
-	return null;
+	return new WP_Error( 'invalid-scope' );
 }
 
 /**
@@ -667,8 +715,8 @@ function handle_form_post(): void {
 
 	$group_ids = get_scoped_group_ids( $scope, $selected );
 
-	if ( null === $group_ids ) {
-		redirect_with_notice( 'invalid-scope' );
+	if ( is_wp_error( $group_ids ) ) {
+		redirect_with_notice( $group_ids->get_error_code() );
 	}
 
 	if ( empty( $group_ids ) ) {
@@ -730,7 +778,7 @@ function render_notice(): void {
 	$groups = isset( $_GET['groups'] ) ? absint( $_GET['groups'] ) : 0;
 
 	$messages = array(
-		'queued'           => array(
+		'queued'            => array(
 			'success',
 			sprintf(
 				/* translators: %s: number of groups. */
@@ -743,11 +791,12 @@ function render_notice(): void {
 				number_format_i18n( $groups )
 			),
 		),
-		'empty-message'    => array( 'error', 'Please provide both a subject and a message.' ),
-		'no-groups'        => array( 'error', 'Please select at least one group.' ),
-		'invalid-audience' => array( 'error', 'Please choose who should receive the message.' ),
-		'invalid-scope'    => array( 'error', 'Please choose whether to message all groups or only selected ones.' ),
-		'queue-busy'       => array( 'error', 'The message queue was busy and your message was not queued. Please try again.' ),
+		'empty-message'     => array( 'error', 'Please provide both a subject and a message.' ),
+		'no-groups'         => array( 'error', 'Please select at least one group.' ),
+		'invalid-audience'  => array( 'error', 'Please choose who should receive the message.' ),
+		'invalid-scope'     => array( 'error', 'Please choose whether to message all groups or only selected ones.' ),
+		'conflicting-scope' => array( 'error', 'You chose "All groups on the network" but also picked groups. Choose "Only the groups selected below", or clear the picked groups to message every group.' ),
+		'queue-busy'        => array( 'error', 'The message queue was busy and your message was not queued. Please try again.' ),
 	);
 
 	if ( ! isset( $messages[ $notice ] ) ) {

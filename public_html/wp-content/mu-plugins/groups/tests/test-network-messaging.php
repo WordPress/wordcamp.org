@@ -57,6 +57,10 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 
 		delete_site_option( Messaging\JOBS_OPTION );
 		delete_site_option( Messaging\SUMMARY_OPTION );
+		unset( $GLOBALS['super_admins'] );
+
+		$_POST    = array();
+		$_REQUEST = array();
 		wp_clear_scheduled_hook( Messaging\CRON_HOOK );
 
 		parent::tearDown();
@@ -141,17 +145,79 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
-	 * The group selector lists groups by name, not in site (path) order, so a
-	 * group can be found by scanning the list.
+	 * Make the current user a super admin, who can use every audience.
+	 *
+	 * `grant_super_admin()` can't be used: the suite truncates `sitemeta`, so
+	 * `site_admins` isn't an array.
+	 */
+	protected function become_super_admin(): void {
+		$user_id = self::factory()->user->create();
+
+		$GLOBALS['super_admins'] = array( get_userdata( $user_id )->user_login ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		wp_set_current_user( $user_id );
+	}
+
+	/**
+	 * Submit the compose form and return the notice it redirects back with.
+	 *
+	 * @param array $fields Form fields, on top of a valid subject, body, audience and nonce.
+	 * @return string
+	 *
+	 * @throws \Exception Anything other than the redirect.
+	 */
+	protected function submit_form( array $fields ): string {
+		$this->become_super_admin();
+
+		$_POST = array_merge(
+			array(
+				'subject'  => 'Hello',
+				'body'     => 'A message.',
+				'audience' => Messaging\AUDIENCE_ORGANIZERS,
+				'_wpnonce' => wp_create_nonce( Messaging\FORM_ACTION ),
+			),
+			$fields
+		);
+
+		$_REQUEST = $_POST;
+		$location = '';
+
+		$catcher = static function ( $url ) use ( &$location ) {
+			$location = $url;
+
+			throw new \Exception( 'redirected' );
+		};
+
+		add_filter( 'wp_redirect', $catcher );
+
+		try {
+			Messaging\handle_form_post();
+			$this->fail( 'The handler should have redirected.' );
+		} catch ( \Exception $thrown ) {
+			if ( 'redirected' !== $thrown->getMessage() ) {
+				throw $thrown;
+			}
+		} finally {
+			remove_filter( 'wp_redirect', $catcher );
+		}
+
+		wp_parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+
+		return $query['notice'] ?? '';
+	}
+
+	/**
+	 * The group selector lists groups by name, ignoring case and accents, not
+	 * in site (path) order, so a group can be found by scanning the list.
 	 */
 	public function test_group_choices_are_sorted_by_name() {
-		update_blog_option( $this->group_sites['brisbane'], 'blogname', 'WordPress Brisbane' );
-		update_blog_option( $this->group_sites['hobart'], 'blogname', 'hobart WP' );
+		update_blog_option( $this->group_sites['brisbane'], 'blogname', 'brisbane WordPress' );
+		update_blog_option( $this->group_sites['hobart'], 'blogname', 'Århus WordPress' );
 
 		$this->assertSame(
 			array(
-				$this->group_sites['hobart']   => 'hobart WP',
-				$this->group_sites['brisbane'] => 'WordPress Brisbane',
+				$this->group_sites['hobart']   => 'Århus WordPress',
+				$this->group_sites['brisbane'] => 'brisbane WordPress',
 			),
 			// Other suites' groups may be on the network too; only these two matter.
 			array_intersect_key( Messaging\get_group_choices(), array_flip( $this->group_sites ) )
@@ -169,6 +235,17 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
+	 * "All groups" with groups also picked is ambiguous, so it's refused
+	 * rather than read as every group.
+	 */
+	public function test_all_scope_with_picked_groups_is_refused() {
+		$result = Messaging\get_scoped_group_ids( Messaging\SCOPE_ALL, array( $this->group_sites['hobart'] ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'conflicting-scope', $result->get_error_code() );
+	}
+
+	/**
 	 * The selected scope is limited to the groups picked, and ignores IDs
 	 * that aren't groups.
 	 */
@@ -181,11 +258,16 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 			)
 		);
 
-		$this->assertSame( array(), Messaging\get_scoped_group_ids( Messaging\SCOPE_SELECTED, array() ) );
+		foreach ( array( array(), array( GROUPS_ROOT_BLOG_ID ) ) as $selected ) {
+			$result = Messaging\get_scoped_group_ids( Messaging\SCOPE_SELECTED, $selected );
+
+			$this->assertWPError( $result );
+			$this->assertSame( 'no-groups', $result->get_error_code() );
+		}
 	}
 
 	/**
-	 * A missing or unknown scope must never fall back to every group -- that
+	 * A missing or unknown scope must never fall back to every group: that
 	 * would turn an incomplete form into a network-wide email.
 	 *
 	 * @dataProvider data_invalid_scopes
@@ -193,7 +275,10 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	 * @param string $scope Submitted scope.
 	 */
 	public function test_a_missing_or_unknown_scope_addresses_no_groups( string $scope ) {
-		$this->assertNull( Messaging\get_scoped_group_ids( $scope, array_values( $this->group_sites ) ) );
+		$result = Messaging\get_scoped_group_ids( $scope, array_values( $this->group_sites ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid-scope', $result->get_error_code() );
 	}
 
 	/**
@@ -209,6 +294,61 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
+	 * A submission without a clear group choice is sent back with a notice,
+	 * and nothing is queued.
+	 *
+	 * @dataProvider data_unclear_group_choices
+	 *
+	 * @param array  $fields Submitted scope and groups.
+	 * @param string $notice Expected notice.
+	 */
+	public function test_an_unclear_group_choice_queues_nothing( array $fields, string $notice ) {
+		$this->assertSame( $notice, $this->submit_form( $fields ) );
+		$this->assertSame( array(), Messaging\get_jobs() );
+	}
+
+	/**
+	 * Group choices the handler must refuse.
+	 *
+	 * @return array<string, array{array, string}>
+	 */
+	public function data_unclear_group_choices(): array {
+		return array(
+			'no scope'                => array( array(), 'invalid-scope' ),
+			'unknown scope'           => array( array( 'scope' => 'everyone' ), 'invalid-scope' ),
+			'scope as an array'       => array( array( 'scope' => array( 'all' ) ), 'invalid-scope' ),
+			'selected, none picked'   => array( array( 'scope' => 'selected' ), 'no-groups' ),
+			'all, with groups picked' => array(
+				array(
+					'scope'  => 'all',
+					'groups' => array( '1' ),
+				),
+				'conflicting-scope',
+			),
+		);
+	}
+
+	/**
+	 * A clear choice is queued for exactly the groups picked.
+	 */
+	public function test_selected_groups_are_queued() {
+		$this->assertSame(
+			'queued',
+			$this->submit_form(
+				array(
+					'scope'  => 'selected',
+					'groups' => array( (string) $this->group_sites['hobart'] ),
+				)
+			)
+		);
+
+		$jobs = Messaging\get_jobs();
+
+		$this->assertCount( 1, $jobs );
+		$this->assertSame( array( $this->group_sites['hobart'] ), $jobs[0]['sites'] );
+	}
+
+	/**
 	 * Nothing on the compose form is pre-selected, so sending means choosing
 	 * the recipients and the groups on purpose.
 	 */
@@ -216,14 +356,13 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 		// For `submit_button()`, which only loads in wp-admin.
 		require_once ABSPATH . 'wp-admin/includes/template.php';
 
-		wp_set_current_user( self::factory()->user->create() );
-		grant_super_admin( get_current_user_id() );
+		$this->become_super_admin();
 
 		ob_start();
 		Messaging\render_page();
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( 'name="audience"', $html );
+		$this->assertStringContainsString( 'name="audience" value="' . Messaging\AUDIENCE_MEMBERS . '"', $html, 'A super admin should see every audience.' );
 		$this->assertStringContainsString( 'name="scope"', $html );
 		$this->assertStringNotContainsString( 'checked', $html );
 		$this->assertStringNotContainsString( 'selected="selected"', $html );

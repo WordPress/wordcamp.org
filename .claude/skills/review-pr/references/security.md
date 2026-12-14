@@ -11,6 +11,9 @@
 - `$_POST`-keyed capability grants fire on form-encoded REST too, under other names (`author`): replay against `/wp/v2/<rest_base>/<id>`. Re-reading core fields needs core's precedence and cast: `post_author_override` only when `! empty()`, `(int)`.
 - MySQL `_ci` collations fold case, PHP doesn't; `GET_LOCK` names are case-sensitive. Key locks on the stored value (#2217).
 - Filters added in a `wp` callback miss `wp-comments-post.php`, `xmlrpc.php`, REST and admin-ajax (#2292).
+- A `rest_prepare_*` gate leaves the collection: stubs and `X-WP-Total` still enumerate. Filter the `rest_*_query` too. Return a `WP_REST_Response` (`rest_convert_error_to_response()`): GatherPress calls `get_data()` on it.
+- A notice shown instead of public content is page-cached for anonymous GETs with query strings (WP Super Cache, `$wp_cache_no_cache_for_get = 0`): set `DONOTCACHEPAGE`.
+- Superglobal answers can be arrays (`field[]=x`): an array offset or `isset( $a[ $answer ] )` throws a TypeError, and a cache filled after it never fills.
 - REST slug guards compare `sanitize_title( $request['slug'] )` (`HEADER` passed, #2379).
 - `WP::parse_request()` lets query vars beat the path: a `/group/wp-json/<route>` exemption also serves `?rest_route=<any>`, and plain-permalink roots render `?feed=` and `?s=` (#2277).
 

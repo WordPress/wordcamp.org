@@ -25,6 +25,7 @@ docker compose exec -T wordcamp.db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWO
 
 - Review in a `git worktree`. `cp -cR` in the gitignored deps: `public_html/mu`, `wp-config.php`, `wp-cli.yml`, `mu-plugins/vendor`, `mu-plugins-private`, ignored plugins and themes (`git status --ignored`), `build/` dirs (then rebuild), and each workspace's `node_modules` before its first build (else Jest resolves the root's packages).
 - Bind mounts need every mountpoint pre-created ("outside of rootfs"); `rmdir` the empty dirs Docker leaves in the main checkout. Run phpcs from main's `vendor/bin` with the worktree's `phpcs.xml.dist`.
+- Subagents share the scratchpad and `rm` their own paths there: keep your scripts, overrides and logs in a sibling dir of the scratchpad.
 - Throwaway stubs go in `mu-plugins/sandbox-functionality.php` (gitignored, auto-loaded).
 - Serve a worktree from a second `wordcamp-test-local` container on `wordcamporg_default` (`-p 9443:443`, shared DB); `curl --resolve events.wordpress.test:9443:127.0.0.1`. Cookies ignore ports: destroy those sessions (`WP_Session_Tokens::destroy()`) after. One plugin changed: mount just it over main. `docker run` needs `--entrypoint bash` and `.docker/local`.
 - PHPUnit on a worktree: a second phpunit container with its own `DB_NAME` (`wp-tests-config.php` copy) and a writable `.docker/test_suite` copy. A fresh `mariadb:12.0` needs `--skip-ssl`. Never two runs on one test DB: the first exits 0 on missing tables.

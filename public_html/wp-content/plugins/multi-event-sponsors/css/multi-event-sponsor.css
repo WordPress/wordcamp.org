@@ -24,7 +24,9 @@
 	color: #d63638; /* The admin's error red. Qualified to win over core's `.widefat p`. */
 }
 
-/* A select is as wide as its longest option, and some currency names are long. */
+/*
+ * A select is as wide as its longest option, and some currency names are long.
+ */
 .mes-agreement-amounts select {
 	max-width: 12em;
 }

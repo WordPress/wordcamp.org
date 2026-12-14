@@ -7,6 +7,8 @@ namespace WordCamp\Reports\Report;
 defined( 'WPINC' ) || die();
 
 use WP_Error, WP_Post, WP_REST_Response;
+use const WordCamp\Reports\CAPABILITY;
+use function WordCamp\Reports\get_report_classes;
 
 /**
  * Class Base
@@ -32,6 +34,16 @@ use WP_Error, WP_Post, WP_REST_Response;
  * @package WordCamp\Reports\Report
  */
 abstract class Base {
+	/**
+	 * Cron hook that builds a report requested from a public page.
+	 */
+	const BUILD_HOOK = 'wordcamp_reports_build';
+
+	/**
+	 * The most builds that can wait in the queue at once.
+	 */
+	const MAX_QUEUED_BUILDS = 10;
+
 	/**
 	 * Report name.
 	 *
@@ -128,6 +140,81 @@ abstract class Base {
 	 * @return array
 	 */
 	abstract public function get_data();
+
+	/**
+	 * Create a report for a public page.
+	 *
+	 * Data that isn't cached yet is built by cron instead of during the request.
+	 *
+	 * @param mixed ...$args The report's constructor arguments.
+	 *
+	 * @return static
+	 */
+	public static function get_public_report( ...$args ) {
+		$report = new static( ...$args );
+
+		if (
+			$report->error->has_errors() ||
+			false === $report->options['cache_data'] ||
+			true === $report->options['flush_cache'] ||
+			current_user_can( CAPABILITY ) ||
+			false !== get_transient( $report->get_cache_key() )
+		) {
+			return $report;
+		}
+
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		$event_args = array( static::class, $args );
+
+		if ( ! wp_next_scheduled( self::BUILD_HOOK, $event_args ) ) {
+			if ( self::count_queued_builds() >= self::MAX_QUEUED_BUILDS ) {
+				$report->error->add( 'report_busy', 'Too many reports are being prepared right now. Please try again later.' );
+
+				return $report;
+			}
+
+			wp_schedule_single_event( time(), self::BUILD_HOOK, $event_args );
+		}
+
+		$report->error->add( 'report_queued', 'This report is being prepared. Please check back in a few minutes.' );
+
+		return $report;
+	}
+
+	/**
+	 * Count the reports waiting to be built.
+	 *
+	 * @return int
+	 */
+	protected static function count_queued_builds() {
+		$count = 0;
+
+		foreach ( (array) _get_cron_array() as $hooks ) {
+			$count += count( $hooks[ self::BUILD_HOOK ] ?? array() );
+		}
+
+		return $count;
+	}
+
+	/**
+	 * Build and cache a report queued by `get_public_report()`.
+	 *
+	 * @param string $class_name A report class.
+	 * @param array  $args       The report's constructor arguments.
+	 *
+	 * @return void
+	 */
+	public static function build_queued_report( $class_name, $args ) {
+		if ( ! in_array( $class_name, get_report_classes(), true ) || ! is_array( $args ) ) {
+			return;
+		}
+
+		$report = new $class_name( ...$args );
+		$report->get_data();
+	}
 
 	/**
 	 * Compile the report data into results.

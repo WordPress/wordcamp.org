@@ -533,6 +533,10 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 	/**
 	 * Dispatches GatherPress's own roster route.
 	 *
+	 * Reads as an administrator: since GatherPress 0.37.2 the route leaves
+	 * user IDs out for anyone who cannot edit the event, and these tests
+	 * identify attendees by user ID. The current user is put back after.
+	 *
 	 * @param int    $post_id       Series post ID.
 	 * @param string $recurrence_id Recurrence identifier, or none.
 	 * @return array Response payload.
@@ -545,7 +549,16 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 			$request->set_param( 'gpre_occurrence', $recurrence_id );
 		}
 
+		$current_user = get_current_user_id();
+		$admin        = self::factory()->user->create( array( 'role' => 'administrator' ) );
+
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+
+		wp_set_current_user( $admin );
 		$response = rest_do_request( $request );
+		wp_set_current_user( $current_user );
 
 		$this->assertSame( 200, $response->get_status(), 'Upstream roster route did not answer: ' . wp_json_encode( $response->get_data() ) );
 

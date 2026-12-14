@@ -46,21 +46,13 @@ export function sameOriginFetch( url, options ) {
 /**
  * Ask GatherPress for a REST nonce.
  *
- * GatherPress 0.37.2 answers `/nonce` on POST only, so no cache keeps a
- * visitor's nonce; 0.37.1 and earlier answer GET only. Try POST and fall back
- * to GET while production may still run either version.
+ * GatherPress answers `/nonce` on POST only, so no cache keeps a visitor's nonce.
  *
  * @param {string} apiBase GatherPress's `gatherpress/v1/event` REST URL.
  * @return {Promise<string>} The nonce, or an empty string.
  */
 export async function fetchGatherPressNonce( apiBase ) {
-	const url = apiBase + '/nonce';
-	let resp = await sameOriginFetch( url, { method: 'POST', credentials: 'same-origin' } );
-
-	if ( 404 === resp.status || 405 === resp.status ) {
-		resp = await sameOriginFetch( url, { credentials: 'same-origin' } );
-	}
-
+	const resp = await sameOriginFetch( apiBase + '/nonce', { method: 'POST', credentials: 'same-origin' } );
 	const data = await resp.json();
 
 	return data?.nonce || '';

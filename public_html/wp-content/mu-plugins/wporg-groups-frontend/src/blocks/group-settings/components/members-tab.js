@@ -22,7 +22,7 @@ import {
 	Notice,
 } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 import OwnershipTransferPanel from './ownership-transfer-panel';
 import MessageMembersModal from '../../event-manage/message-members-modal';
@@ -182,7 +182,11 @@ export default function MembersTab( { canManageRoles = false } ) {
 				__nextHasNoMarginBottom: true,
 			} ),
 			h( 'span', { className: 'wporg-members-tab__count' },
-				total.toLocaleString() + ' ' + ( total === 1 ? __( 'member', 'wordcamporg' ) : __( 'members', 'wordcamporg' ) )
+				sprintf(
+					/* translators: %s: number of members. */
+					_n( '%s member', '%s members', total, 'wordcamporg' ),
+					total.toLocaleString()
+				)
 			),
 			loading && h( Spinner ),
 			canManageRoles &&
@@ -229,6 +233,12 @@ export default function MembersTab( { canManageRoles = false } ) {
 					),
 					canEditRole
 						? h( SelectControl, {
+							label: sprintf(
+								/* translators: %s: member name. */
+								__( 'Role for %s', 'wordcamporg' ),
+								member.name
+							),
+							hideLabelFromVision: true,
 							value: member.role,
 							options: ROLE_OPTIONS,
 							onChange: ( val ) => updateRole( member.id, val ),

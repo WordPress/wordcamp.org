@@ -52,6 +52,9 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 		delete_option( 'page_on_front' );
 		update_option( 'show_on_front', 'posts' );
 
+		// Back to the admin this bootstrap runs in. See `go_to_front_page()`.
+		$GLOBALS['current_screen'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
 		parent::tearDown();
 	}
 
@@ -70,10 +73,30 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	}
 
 	/**
+	 * Load the front page as a visitor sees it.
+	 *
+	 * This bootstrap defines `WP_ADMIN`, and in the admin core's main query
+	 * isn't the home page, so `is_front_page()` would be false. `go_to()`
+	 * clears `$current_screen`, so the front-end screen goes in from
+	 * `parse_request`, ahead of the main query.
+	 */
+	private function go_to_front_page(): void {
+		$front = static function (): void {
+			set_current_screen( 'front' );
+		};
+
+		add_action( 'parse_request', $front );
+		$this->go_to( home_url( '/' ) );
+		remove_action( 'parse_request', $front );
+
+		$this->assertTrue( is_front_page() );
+	}
+
+	/**
 	 * Render the hero image on the front page, which lists the latest posts.
 	 */
 	private function render_hero_image(): string {
-		$this->go_to( home_url( '/' ) );
+		$this->go_to_front_page();
 
 		return do_blocks( self::HERO_IMAGE );
 	}
@@ -129,7 +152,7 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	 */
 	public function test_shows_the_cover_in_a_template_saved_before_the_class() {
 		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
-		$this->go_to( home_url( '/' ) );
+		$this->go_to_front_page();
 
 		$html = do_blocks( '<!-- wp:post-featured-image {"aspectRatio":"16/9","style":{"border":{"radius":"2px"}}} /-->' );
 
@@ -141,7 +164,7 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	 */
 	public function test_leaves_featured_images_in_a_query_loop_alone() {
 		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
-		$this->go_to( home_url( '/' ) );
+		$this->go_to_front_page();
 
 		$parsed   = array(
 			'blockName'    => 'core/post-featured-image',

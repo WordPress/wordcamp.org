@@ -3354,6 +3354,31 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Clean up a submitted answer to a ticket question.
+	 *
+	 * Checkbox questions hold a list of values. Every other type holds one.
+	 *
+	 * @param WP_Post|object $question The question.
+	 * @param mixed          $answer   The submitted answer, unslashed.
+	 *
+	 * @return string|string[]
+	 */
+	protected function clean_question_answer( $question, $answer ) {
+		if ( is_array( $answer ) ) {
+			if ( 'checkbox' !== $question->tix_type ) {
+				return '';
+			}
+
+			$answer = array_filter( $answer, 'is_scalar' );
+			$answer = array_map( 'strip_tags', $answer );
+
+			return array_map( 'trim', $answer );
+		}
+
+		return is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
+	}
+
+	/**
 	 * Returns all available ticket types, you can
 	 * extend this with filters and actions.
 	 */
@@ -5599,16 +5624,7 @@ class CampTix_Plugin {
 			$new_answers = array();
 			foreach ( $questions as $question ) {
 				if ( isset( $_POST['tix_ticket_questions'][ $question->ID ] ) ) {
-					$answer = wp_unslash( $_POST['tix_ticket_questions'][ $question->ID ] );
-					if ( is_array( $answer ) ) {
-						$answer = array_filter( $answer, 'is_scalar' );
-						$answer = array_map( 'strip_tags', $answer );
-						$answer = array_map( 'trim', $answer );
-					} else {
-						$answer = is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
-					}
-
-					$new_answers[ $question->ID ] = $answer;
+					$new_answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_ticket_questions'][ $question->ID ] ) );
 				}
 
 				// @todo maybe check $user_values against $type and $question_values
@@ -7066,16 +7082,7 @@ class CampTix_Plugin {
 
 				foreach ( $questions as $question ) {
 					if ( isset( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) ) {
-						$answer = wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] );
-						if ( is_array( $answer ) ) {
-							$answer = array_filter( $answer, 'is_scalar' );
-							$answer = array_map( 'strip_tags', $answer );
-							$answer = array_map( 'trim', $answer );
-						} else {
-							$answer = is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
-						}
-
-						$answers[ $question->ID ] = $answer;
+						$answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) );
 					}
 
 					if ( $question->tix_required && empty( $answers[ $question->ID ] ) ) {

@@ -457,7 +457,7 @@ function get_twitter_username( $attendee ) {
 			continue;
 		}
 
-		if ( ! isset( $attendee->tix_questions[ $question->ID ] ) ) {
+		if ( ! isset( $attendee->tix_questions[ $question->ID ] ) || ! is_scalar( $attendee->tix_questions[ $question->ID ] ) ) {
 			continue;
 		}
 

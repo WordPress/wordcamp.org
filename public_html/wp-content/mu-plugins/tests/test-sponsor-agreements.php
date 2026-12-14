@@ -1139,4 +1139,40 @@ class Test_Sponsor_Agreements extends WP_UnitTestCase {
 			$this->delete_files_on_disk( $directory, 'quiet*' );
 		}
 	}
+
+	/**
+	 * A user can only name an attachment they can edit as their sponsor's agreement.
+	 */
+	public function test_a_file_the_user_cannot_edit_is_left_alone() {
+		$contributor = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		$sponsor_id  = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'draft',
+			'post_author' => $contributor,
+		) );
+		$others_file = self::factory()->attachment->create_object( array(
+			'file'           => 'header.jpg',
+			'post_parent'    => 0,
+			'post_status'    => 'inherit',
+			'post_mime_type' => 'image/jpeg',
+			'post_author'    => self::$organizer,
+		) );
+		$own_file    = self::factory()->attachment->create_object( array(
+			'file'           => 'agreement.pdf',
+			'post_parent'    => $sponsor_id,
+			'post_status'    => 'inherit',
+			'post_mime_type' => 'application/pdf',
+			'post_author'    => $contributor,
+		) );
+
+		wp_set_current_user( $contributor );
+
+		update_post_meta( $sponsor_id, '_wcpt_sponsor_agreement', $others_file );
+		$this->assertSame( 'inherit', get_post_field( 'post_status', $others_file ) );
+		$this->assertFalse( is_agreement( $others_file ) );
+
+		update_post_meta( $sponsor_id, '_wcpt_sponsor_agreement', $own_file );
+		$this->assertSame( 'private', get_post_status( $own_file ) );
+		$this->assertTrue( is_agreement( $own_file ) );
+	}
 }

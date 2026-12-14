@@ -2279,4 +2279,57 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 
 		return isset( $options['camptix-admin-flags-data-parsed'] ) ? (array) $options['camptix-admin-flags-data-parsed'] : array();
 	}
+
+	/**
+	 * A seat another checkout wrote after this one's first check is caught under the checkout lock,
+	 * even though the first check's result is still in the query cache.
+	 */
+	public function test_checkout_lock_catches_a_seat_written_after_the_first_check() {
+		global $camptix, $wpdb;
+
+		$main = $this->make_ticket( 'Main' );
+		$cd   = $this->make_ticket( 'Contributor Day' );
+		$this->set_companion_config( array( $cd ) );
+		$this->make_attendee( $main, 'alice', 'publish' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'user_login' => 'alice' ) ) );
+		$camptix->error_flags = array();
+
+		$attendee = (object) array( 'ticket_id' => $cd );
+		$attendee = apply_filters( 'camptix_form_register_complete_attendee_object', $attendee, array(), 1 );
+		$this->assertSame( array(), $camptix->error_flags );
+
+		// Written by another request, so nothing in this one invalidates its cache.
+		$seat = array(
+			'post_type'   => 'tix_attendee',
+			'post_status' => 'publish',
+			'post_title'  => 'Alice',
+		);
+		$wpdb->insert( $wpdb->posts, $seat );
+		$seat_id = $wpdb->insert_id;
+
+		$seat_meta = array(
+			'tix_ticket_id' => $cd,
+			'tix_username'  => 'alice',
+		);
+		foreach ( $seat_meta as $key => $value ) {
+			$meta = array(
+				'post_id'    => $seat_id,
+				'meta_key'   => $key,
+				'meta_value' => $value,
+			);
+			$wpdb->insert( $wpdb->postmeta, $meta );
+		}
+
+		apply_filters( 'camptix_form_register_complete_attendee_object', $attendee, array(), 1 );
+		$this->assertSame( array(), $camptix->error_flags, 'the cached check still misses the seat' );
+
+		$camptix->lock_checkout_rows( array( $cd ) );
+		do_action_ref_array( 'camptix_checkout_locked', array( array( $attendee ) ) );
+		$camptix->release_checkout_rows();
+
+		$this->assertArrayHasKey( CampTix_Companion_Tickets_Addon::DUPLICATE_FLAG, $camptix->error_flags );
+
+		$camptix->error_flags = array();
+	}
 }

@@ -7158,6 +7158,19 @@ class CampTix_Plugin {
 		try {
 			$this->verify_order( $this->order );
 
+			if ( ! $this->error_flags ) {
+				/**
+				 * Fires under the checkout lock, after the order is counted again and before its
+				 * drafts are written. For checks that must see other checkouts' seats; set an error
+				 * flag to refuse the order. Read live, and don't render: the lock is held.
+				 *
+				 * Not do_action(): it would pass a one-attendee order as the bare object.
+				 *
+				 * @param object[] $attendees Attendee objects for the order.
+				 */
+				do_action_ref_array( 'camptix_checkout_locked', array( $attendees ) );
+			}
+
 			// This count, under the lock, is the one that decides; the earlier checks may be stale.
 			if ( ! $this->error_flags ) {
 				$access_token  = bin2hex( random_bytes( 16 ) );

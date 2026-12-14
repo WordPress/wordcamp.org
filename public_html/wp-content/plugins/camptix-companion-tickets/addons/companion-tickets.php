@@ -52,6 +52,13 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 	private $held_companion_cache = array();
 
 	/**
+	 * Whether the eligibility queries skip the query cache (set under the checkout lock).
+	 *
+	 * @var bool
+	 */
+	private $live_reads = false;
+
+	/**
 	 * Attendee IDs queued for release (cancel) at shutdown.
 	 *
 	 * A transfer is detected mid-save, while CampTix still holds a stale copy of
@@ -114,6 +121,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 
 		// Public checkout: gate ineligible registrations, link, and cascade.
 		add_filter( 'camptix_form_register_complete_attendee_object', array( $this, 'gate_companion_attendee' ), 20, 3 );
+		add_action( 'camptix_checkout_locked',                        array( $this, 'gate_companion_attendees_locked' ), 10, 1 );
 		add_action( 'camptix_form_attendee_info_errors',              array( $this, 'render_gate_errors' ), 10, 1 );
 		add_action( 'camptix_checkout_update_post_meta',              array( $this, 'link_companion_attendee' ), 20, 2 );
 		add_action( 'transition_post_status',                         array( $this, 'maybe_cascade_cancel' ), 10, 3 );
@@ -438,6 +446,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 			'posts_per_page'   => 50,
 			'fields'           => 'ids',
 			'meta_query'       => $meta_query,
+			'cache_results'    => ! $this->live_reads,
 			'suppress_filters' => false,
 		) );
 
@@ -497,6 +506,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 					'value' => absint( $ticket_id ),
 				),
 			),
+			'cache_results'    => ! $this->live_reads,
 			'suppress_filters' => false,
 		) );
 
@@ -562,6 +572,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 					'type'    => 'NUMERIC',
 				),
 			),
+			'cache_results'    => ! $this->live_reads,
 			'suppress_filters' => false,
 		) );
 
@@ -692,6 +703,27 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 		}
 
 		return $attendee;
+	}
+
+	/**
+	 * Checkout hook, under CampTix's checkout lock: run the gate again, reading live.
+	 *
+	 * The gate above runs before the lock, so two checkouts started together both pass
+	 * it. The lock is per ticket, so by now the other checkout's seat is written; the
+	 * cache would still hide it, which is why the reads skip it.
+	 *
+	 * @param object[] $attendees Attendee objects for the order.
+	 */
+	public function gate_companion_attendees_locked( $attendees ) {
+		$this->live_reads = true;
+
+		try {
+			foreach ( (array) $attendees as $i => $attendee ) {
+				$this->gate_companion_attendee( $attendee, array(), $i );
+			}
+		} finally {
+			$this->live_reads = false;
+		}
 	}
 
 	/**

@@ -27,7 +27,6 @@ class Test_CampTix_Question_Answers extends \WP_UnitTestCase {
 		global $camptix;
 
 		$method = new ReflectionMethod( $camptix, 'clean_question_answer' );
-		$method->setAccessible( true );
 
 		return $method->invoke( $camptix, (object) array( 'tix_type' => $type ), $answer );
 	}

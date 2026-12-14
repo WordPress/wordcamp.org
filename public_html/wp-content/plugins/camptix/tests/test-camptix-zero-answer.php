@@ -94,7 +94,6 @@ class Test_CampTix_Zero_Answer extends WP_UnitTestCase {
 		global $camptix;
 
 		$property = new ReflectionProperty( $camptix, 'shortcode_str' );
-		$property->setAccessible( true );
 		$property->setValue( $camptix, $value );
 	}
 

@@ -132,6 +132,13 @@ jobs:
         restore-keys: |
           composer-${{ runner.os }}-
 
+    - name: Drop cached latest-stable plugins and themes
+      # composer-dev.json pins these as version 999 with a latest-stable zip,
+      # so the cache key never changes when a new release ships, and a cached
+      # zip stays in use forever. An old cached Gutenberg (23.8) on WordPress 7.2
+      # left notices in the admin bar that covered the editor's Publish button.
+      run: rm -rf "${{ steps.composer-cache.outputs.dir }}/files/wordpress-plugin" "${{ steps.composer-cache.outputs.dir }}/files/wordpress-theme"
+
     - name: Install dependencies
       # The lock file is removed so that the latest wporg-mu-plugins dev-build is always installed.
       run: |

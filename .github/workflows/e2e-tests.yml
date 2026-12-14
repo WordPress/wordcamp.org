@@ -99,6 +99,13 @@ jobs:
         restore-keys: |
           composer-${{ runner.os }}-
 
+    - name: Drop cached latest-stable plugins and themes
+      # composer-dev.json pins these as version 999 with a latest-stable zip,
+      # so the cache key never changes when a new release ships, and a cached
+      # zip stays in use forever. An old cached Gutenberg (23.8) on WordPress 7.2
+      # left notices in the admin bar that covered the editor's Publish button.
+      run: rm -rf "${{ steps.composer-cache.outputs.dir }}/files/wordpress-plugin" "${{ steps.composer-cache.outputs.dir }}/files/wordpress-theme"
+
     - name: Start installing PHP dependencies
       # wporg-mu-plugins (installed via composer, then moved into place by a
       # post-install script — see composer-dev.json's installer-paths) is loaded
@@ -195,7 +202,7 @@ jobs:
     - name: Install GatherPress on the groups site
       run: |
         docker compose exec -T wordcamp.test wp plugin install \
-          https://github.com/GatherPress/gatherpress/releases/download/0.37.1/gatherpress.0.37.1.zip \
+          https://github.com/GatherPress/gatherpress/releases/download/0.37.2/gatherpress.0.37.2.zip \
           --activate --url=events.wordpress.test/group/sunshine-coast-qld/
 
     - name: Create role-tier test users

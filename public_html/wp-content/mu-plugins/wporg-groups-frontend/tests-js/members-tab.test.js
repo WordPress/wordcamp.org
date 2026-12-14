@@ -47,6 +47,7 @@ jest.mock(
 	'@wordpress/i18n',
 	() => ( {
 		__: ( text ) => text,
+		_n: jest.fn( ( single, plural, number ) => ( 1 === number ? single : plural ) ),
 		sprintf: ( format, ...args ) => args.reduce( ( text, arg ) => text.replace( '%s', arg ), format ),
 	} ),
 	{ virtual: true }
@@ -58,7 +59,8 @@ jest.mock( '../src/blocks/group-settings/components/remove-member-modal', () => 
 jest.mock( '../src/blocks/group-settings/components/banned-list', () => () => null );
 
 const apiFetch = require( '@wordpress/api-fetch' );
-const { SearchControl, Spinner } = require( '@wordpress/components' );
+const { SearchControl, SelectControl, Spinner } = require( '@wordpress/components' );
+const { _n } = require( '@wordpress/i18n' );
 const MembersTab = require( '../src/blocks/group-settings/components/members-tab' ).default;
 
 const MEMBERS = [
@@ -124,5 +126,35 @@ describe( 'MembersTab search', () => {
 
 		expect( renderer.root.findByType( SearchControl ) ).toBe( field );
 		expect( renderer.root.findAllByType( Spinner ) ).toHaveLength( 0 );
+	} );
+} );
+
+describe( 'MembersTab for organizers', () => {
+	afterEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	test( 'names each role select after its member, for screen readers', async () => {
+		apiFetch.mockImplementationOnce( () => respondWith( MEMBERS ) );
+
+		let renderer;
+		await act( async () => {
+			renderer = create( <MembersTab canManageRoles /> );
+		} );
+
+		const selects = renderer.root.findAllByType( SelectControl );
+
+		expect( selects.map( ( select ) => select.props.label ) ).toEqual( [ 'Role for Ana', 'Role for Ben' ] );
+		expect( selects.every( ( select ) => select.props.hideLabelFromVision ) ).toBe( true );
+	} );
+
+	test( 'counts members with a plural string translators can inflect', async () => {
+		apiFetch.mockImplementationOnce( () => respondWith( MEMBERS ) );
+
+		await act( async () => {
+			create( <MembersTab canManageRoles /> );
+		} );
+
+		expect( _n ).toHaveBeenCalledWith( '%s member', '%s members', 2, 'wordcamporg' );
 	} );
 } );

@@ -223,6 +223,19 @@ abstract class Extra_Fields extends CampTix_Addon {
 	}
 
 	/**
+	 * Get the stored value of the field. It holds one value.
+	 *
+	 * @param int $post_id
+	 *
+	 * @return string
+	 */
+	protected function get_stored_value( $post_id ) {
+		$value = get_post_meta( $post_id, 'tix_' . static::SLUG, true );
+
+		return is_scalar( $value ) ? (string) $value : '';
+	}
+
+	/**
 	 * Retrieve the stored value of the new field for use when displaying the attendee info.
 	 *
 	 * Back-compat only, for where the field was stored outside of the question answers.
@@ -234,7 +247,7 @@ abstract class Extra_Fields extends CampTix_Addon {
 	 */
 	public function populate_attendee_answer( $ticket_info, $attendee ) {
 		$attendee = get_post( $attendee );
-		$value    = get_post_meta( $attendee->ID, 'tix_' . static::SLUG, true );
+		$value    = $this->get_stored_value( $attendee->ID );
 
 		$ticket_info[ static::SLUG ] ??= $this->options[ $value ] ?? $value;
 
@@ -264,7 +277,7 @@ abstract class Extra_Fields extends CampTix_Addon {
 		/** @var $camptix CampTix_Plugin */
 		global $camptix;
 
-		$answer = get_post_meta( $attendee->ID, 'tix_' . static::SLUG, true );
+		$answer = $this->get_stored_value( $attendee->ID );
 
 		if ( isset( $this->options[ $answer ] ) ) {
 			$camptix->increment_summary( $summary, $this->options[ $answer ] );
@@ -295,7 +308,7 @@ abstract class Extra_Fields extends CampTix_Addon {
 	 * @return string
 	 */
 	public function add_export_column_value( $value, $attendee ) {
-		$value = get_post_meta( $attendee->ID, 'tix_' . static::SLUG, true );
+		$value = $this->get_stored_value( $attendee->ID );
 
 		return $this->options[ $value ] ?? '';
 	}
@@ -325,7 +338,7 @@ abstract class Extra_Fields extends CampTix_Addon {
 	 */
 	public function export_attendee_prop( $export, $key, $label, $post ) {
 		if ( 'tix_' . static::SLUG === $key ) {
-			$value = get_post_meta( $post->ID, 'tix_' . static::SLUG, true );
+			$value = $this->get_stored_value( $post->ID );
 
 			if ( isset( $this->options[ $value ] ) ) {
 				$value = $this->options[ $value ];

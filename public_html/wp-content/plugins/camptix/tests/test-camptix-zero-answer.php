@@ -62,7 +62,10 @@ class Test_CampTix_Zero_Answer extends WP_UnitTestCase {
 	protected function submit_edit_form( $attendee, $question, $answer ) {
 		global $camptix, $post;
 
-		$post = get_post( self::factory()->post->create( array( 'post_content' => '[camptix]' ) ) );
+		$post = get_post( self::factory()->post->create() );
+
+		// CampTix sets this while it handles the page request. The form blanks the page content without it.
+		self::set_shortcode_string( '[camptix]' );
 
 		$_GET['tix_action']            = 'edit_attendee';
 		$_REQUEST['tix_edit_token']    = 'abc123';
@@ -83,10 +86,25 @@ class Test_CampTix_Zero_Answer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Set CampTix's shortcode string, which it normally sets while it handles the page request.
+	 *
+	 * @param string|null $value The shortcode string.
+	 */
+	protected static function set_shortcode_string( $value ) {
+		global $camptix;
+
+		$property = new ReflectionProperty( $camptix, 'shortcode_str' );
+		$property->setAccessible( true );
+		$property->setValue( $camptix, $value );
+	}
+
+	/**
 	 * Clean up the request globals the forms read.
 	 */
 	public function tear_down() {
 		unset( $_GET['tix_action'], $_REQUEST['tix_edit_token'], $_REQUEST['tix_attendee_id'], $_POST['tix_attendee_save'], $_POST['tix_ticket_info'], $_POST['tix_ticket_questions'] );
+		self::set_shortcode_string( null );
+
 		parent::tear_down();
 	}
 

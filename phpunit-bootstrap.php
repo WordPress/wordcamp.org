@@ -103,6 +103,10 @@ if ( ! $core_tests_directory ) {
 // Give access to tests_add_filter() function.
 require_once( $core_tests_directory . '/includes/functions.php' );
 
+// Jetpack 16.5's Backup abilities pass a null plugin file to `is_plugin_active()` when the Backup plugin
+// isn't installed, which is a deprecation on PHP 8.5. No test uses Jetpack's abilities.
+tests_add_filter( 'jetpack_wp_abilities_enabled', '__return_false' );
+
 /*
  * Load individual plugin bootstrappers
  *

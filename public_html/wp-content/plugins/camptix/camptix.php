@@ -177,6 +177,7 @@ class CampTix_Plugin {
 
 		// Log attendee status changes.
 		add_action( 'transition_post_status', array( $this, 'log_attendee_status_change' ), 10, 3 );
+		add_filter( 'wp_insert_post_data', array( $this, 'keep_attendee_status_on_edit_screens' ), 10, 2 );
 
 		// Handle query extras for attendees, tickets, etc.
 		add_action( 'pre_get_posts', array( $this, 'pre_get_posts' ) );
@@ -4252,6 +4253,44 @@ class CampTix_Plugin {
 		}
 
 		$this->log( 'Saved coupon post with form data.', $post_id, $_POST );
+	}
+
+	/**
+	 * Keep an attendee's status when someone who can't change it saves it from an editor.
+	 *
+	 * The edit screen and Quick/Bulk Edit only offer the status to users with `manage_sites`, and the same
+	 * applies to autosaves and XML-RPC. Payments, refunds and trashing change the status through their own
+	 * paths, which this leaves alone.
+	 *
+	 * @param array $data    The post data about to be saved.
+	 * @param array $postarr The post data passed to `wp_insert_post()`.
+	 *
+	 * @return array
+	 */
+	function keep_attendee_status_on_edit_screens( $data, $postarr ) {
+		if ( 'tix_attendee' !== $data['post_type'] || empty( $postarr['ID'] ) || current_user_can( 'manage_sites' ) ) {
+			return $data;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification -- Only reads which screen is saving; core checks the nonce.
+		$action = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
+
+		$is_edit_screen = is_admin() && (
+			in_array( $action, array( 'editpost', 'inline-save', 'heartbeat' ), true )
+			|| isset( $_REQUEST['bulk_edit'] ) // phpcs:ignore WordPress.Security.NonceVerification -- As above.
+		);
+
+		if ( ! $is_edit_screen && ! ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) ) {
+			return $data;
+		}
+
+		$stored_status = get_post_status( $postarr['ID'] );
+
+		if ( $stored_status && 'auto-draft' !== $stored_status ) {
+			$data['post_status'] = $stored_status;
+		}
+
+		return $data;
 	}
 
 	/**

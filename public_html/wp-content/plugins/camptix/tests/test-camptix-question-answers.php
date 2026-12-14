@@ -4,7 +4,7 @@ namespace CampTix\Tests;
 
 use CampTix_Plugin;
 use ReflectionMethod;
-use WordCamp\CampTix_Tweaks\Accommodations_Field;
+use WordCamp\CampTix_Tweaks\Extra_Fields;
 
 defined( 'WPINC' ) || die();
 
@@ -83,12 +83,26 @@ class Test_CampTix_Question_Answers extends \WP_UnitTestCase {
 	 * The extra fields read their stored value as one value.
 	 */
 	public function test_extra_field_reads_a_single_value() {
-		if ( ! class_exists( Accommodations_Field::class ) ) {
+		if ( ! class_exists( Extra_Fields::class ) ) {
 			require_once SUT_WPMU_PLUGIN_DIR . '/camptix-tweaks/addons/extra-fields.php';
-			require_once SUT_WPMU_PLUGIN_DIR . '/camptix-tweaks/addons/extra-fields/accommodations.php';
 		}
 
-		$field = new Accommodations_Field();
+		// A field of its own, as the WordCamp fields register themselves as CampTix addons when loaded.
+		$field = new class() extends Extra_Fields {
+			public const SLUG = 'accommodations';
+
+			/**
+			 * Set up the options.
+			 */
+			public function init() {
+				$this->question = 'Question';
+				$this->options  = array(
+					'yes' => 'Yes',
+					'no'  => 'No',
+				);
+			}
+		};
+
 		$field->init();
 
 		// The readers only use the post's meta. An attendee post would make CampTix look up the WordCamp on Central.

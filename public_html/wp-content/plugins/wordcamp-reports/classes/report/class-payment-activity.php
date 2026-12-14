@@ -706,7 +706,7 @@ class Payment_Activity extends Date_Range {
 				'earliest_start' => new \DateTime( '2015-01-01' ), // No indexed payment data before 2015.
 			);
 
-			$report = new self( $range['start_date'], $range['end_date'], $wordcamp_id, $options );
+			$report = self::get_public_report( $range['start_date'], $range['end_date'], $wordcamp_id, $options );
 		}
 
 		include Reports\get_views_dir_path() . 'public/payment-activity.php';

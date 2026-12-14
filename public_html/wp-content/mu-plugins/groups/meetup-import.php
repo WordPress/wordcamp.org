@@ -3211,10 +3211,12 @@ function plan_events( int $site_id, array $events ): array {
 			foreach ( $events as $event ) {
 				$existing = find_existing_event( $event );
 
-				if ( ! $existing && find_covering_series( $event ) ) {
+				$series = $existing ? null : find_covering_series( $event );
+
+				if ( $series ) {
 					$plan[] = array(
 						'event'  => $event,
-						'status' => 'in_series',
+						'status' => is_series_own_date( $series, $event ) && needs_photo( $series, $event ) ? 'photo' : 'in_series',
 					);
 					continue;
 				}
@@ -3337,6 +3339,25 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 		$series = find_covering_series( $event );
 
 		if ( $series ) {
+			// The date the recurring event was imported from still brings it new
+			// hosts and a missing photo, as its folded row would.
+			if ( is_series_own_date( $series, $event ) ) {
+				$backfill = $match_people && 'publish' === $series->post_status ? backfill_people( $series, $event ) : null;
+
+				if ( needs_photo( $series, $event ) ) {
+					return array_merge( add_missing_photo( $series, $event ), array( 'backfill' => $backfill ) );
+				}
+
+				if ( $backfill && $backfill['hosts'] ) {
+					return array(
+						'event'    => $event,
+						'status'   => 'backfilled',
+						'post_id'  => $series->ID,
+						'backfill' => $backfill,
+					);
+				}
+			}
+
 			return array(
 				'event'   => $event,
 				'status'  => 'in_series',
@@ -3639,13 +3660,23 @@ function find_series_post( string $series_id ): ?\WP_Post {
  * The recurring event an unfolded event row is already one of the dates of.
  *
  * A date from before the recurring event starts isn't one of its dates, so a
- * past date of the series is still imported on its own, as history.
+ * past date of the series is still imported on its own, as history. The date
+ * the recurring event was imported from is the exception: it stays one of its
+ * dates wherever it now starts.
  *
  * @param array $event Normalized event, on the current site.
  */
 function find_covering_series( array $event ): ?\WP_Post {
 	if ( ! empty( $event['recurrence'] ) ) {
 		return null;
+	}
+
+	// The recurring event keeps the Meetup ID of the date it was imported from,
+	// so that date is one of its dates wherever it now starts.
+	$own = find_imported_post( Event::POST_TYPE, EVENT_ID_META, $event['meetup_id'] );
+
+	if ( $own && get_post_meta( $own->ID, SERIES_ID_META, true ) ) {
+		return $own;
 	}
 
 	$series = find_series_post( $event['series']['id'] ?? '' );
@@ -3662,6 +3693,16 @@ function find_covering_series( array $event ): ?\WP_Post {
 	}
 
 	return $series;
+}
+
+/**
+ * Whether an event row is the date a recurring event was imported from.
+ *
+ * @param \WP_Post $series Recurring event, on the current site.
+ * @param array    $event  Normalized event.
+ */
+function is_series_own_date( \WP_Post $series, array $event ): bool {
+	return get_post_meta( $series->ID, EVENT_ID_META, true ) === $event['meetup_id'];
 }
 
 /**
@@ -4794,8 +4835,9 @@ function backfill_people( \WP_Post $post, array $event ): array {
 			$counts['hosts'] = add_new_hosts( $post->ID, $event['hosts'], $is_new );
 		}
 
-		// As for drafts, RSVPs to a recurring event stay on Meetup.
-		if ( empty( $event['recurrence'] ) ) {
+		// As for drafts, RSVPs to a recurring event stay on Meetup, its first
+		// date's included: they would have no date to belong to.
+		if ( empty( $event['recurrence'] ) && ! get_post_meta( $post->ID, SERIES_ID_META, true ) ) {
 			$rsvps = import_rsvps(
 				$post->ID,
 				$event['meetup_id'],

@@ -5385,6 +5385,114 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
+	 * The series' first date stays one of its dates when it now starts before
+	 * the recurring event (moved on Meetup, or the event moved here), rather
+	 * than being imported again as an event of its own.
+	 */
+	public function test_series_first_date_moved_earlier_is_in_series() {
+		$post_id = Meetup_Import\import_events( $this->site_id, $this->folded_series( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ) ) )[0]['post_id'];
+
+		$first  = $this->raw_dated_events( array( '2027-01-12 18:00' ), 400000001, array( 'series' => $this->raw_series() ) );
+		$events = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) );
+
+		$this->assertSame( 'in_series', Meetup_Import\plan_events( $this->site_id, $events )[0]['status'] );
+
+		$results = Meetup_Import\import_events( $this->site_id, $events );
+
+		$this->assertSame( 'in_series', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * When the series no longer folds, its first date still brings the
+	 * recurring event the hosts who signed up since, but not its RSVPs.
+	 */
+	public function test_series_first_date_backfills_hosts_of_the_series() {
+		$host = self::factory()->user->create( array( 'user_email' => 'host@example.org' ) );
+		$raw  = array(
+			array(
+				'status'      => 'YES',
+				'guestsCount' => 0,
+				'member'      => array( 'email' => 'late@example.org' ),
+			),
+		);
+		$this->fake_rsvps( $raw );
+
+		$hosts   = array(
+			'eventHosts' => array(
+				array( 'member' => array( 'email' => 'host@example.org' ) ),
+				array( 'member' => array( 'email' => 'cohost@example.org' ) ),
+			),
+		);
+		$dates   = $this->raw_dated_events( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ), 400000001, array_merge( $hosts, array( 'series' => $this->raw_series() ) ) );
+		$post_id = Meetup_Import\import_events( $this->site_id, Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $dates ) ), true )[0]['post_id'];
+
+		$cohost = $this->signs_up_later( 'cohost@example.org' );
+		$late   = $this->signs_up_later( 'late@example.org' );
+
+		$first   = $this->raw_dated_events( array( '2027-01-13 18:00' ), 400000001, array_merge( $hosts, array( 'series' => $this->raw_series() ) ) );
+		$results = Meetup_Import\import_events( $this->site_id, Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) ), true );
+
+		$this->assertSame( 'backfilled', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertSame( 1, $results[0]['backfill']['hosts'] );
+		$this->assertSame( 0, $results[0]['backfill']['rsvps'] );
+		$this->assertNull( $this->rsvp_status( $post_id, $late ) );
+		$this->assertSame(
+			array( $host, $cohost ),
+			$this->on_site(
+				static function () use ( $post_id ) {
+					return array_map( 'intval', (array) get_post_meta( $post_id, \WordCamp\Groups\Frontend\Event_Hosts\META_KEY, true ) );
+				}
+			)
+		);
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * When the series no longer folds, its first date still gives the
+	 * recurring event the photo it was imported without.
+	 */
+	public function test_series_first_date_adds_missing_photo_to_the_series() {
+		$photo = array(
+			'featuredEventPhoto' => $this->raw_photo(),
+			'series'             => $this->raw_series(),
+		);
+		$dates = $this->raw_dated_events( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ), 400000001, $photo );
+
+		add_filter(
+			'wcorg_meetup_import_pre_sideload_photo',
+			static function () {
+				return new \WP_Error( 'upload_error', 'Unable to create directory' );
+			}
+		);
+		$post_id = Meetup_Import\import_events( $this->site_id, Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $dates ) ) )[0]['post_id'];
+		remove_all_filters( 'wcorg_meetup_import_pre_sideload_photo' );
+
+		$first  = $this->raw_dated_events( array( '2027-01-13 18:00' ), 400000001, $photo );
+		$events = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) );
+
+		$this->assertSame( 'photo', Meetup_Import\plan_events( $this->site_id, $events )[0]['status'] );
+
+		$downloads = 0;
+		$this->fake_photo_downloads( $downloads );
+		$results = Meetup_Import\import_events( $this->site_id, $events );
+
+		$this->assertSame( 'photo_added', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertNotSame(
+			0,
+			$this->on_site(
+				static function () use ( $post_id ) {
+					return (int) get_post_thumbnail_id( $post_id );
+				}
+			)
+		);
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
 	 * Without "Match people", members aren't fetched or counted.
 	 */
 	public function test_members_not_fetched_without_match_people() {

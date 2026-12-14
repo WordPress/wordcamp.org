@@ -282,4 +282,102 @@ class Test_Blocks_Content extends WP_UnitTestCase {
 
 		return $cases;
 	}
+
+	/**
+	 * A listed post whose content holds a listing block that includes it again.
+	 *
+	 * @dataProvider data_nested_listing_blocks
+	 *
+	 * @param string $outer_type  The post type of the post holding the block.
+	 * @param string $outer_block The block in that post.
+	 * @param string $inner_type  The post type of a post listed by that block.
+	 * @param string $inner_block The block in that post.
+	 */
+	public function test_post_content_is_shown_once_per_branch( string $outer_type, string $outer_block, string $inner_type, string $inner_block ) {
+		$this->register_listing_blocks();
+
+		$outer = self::factory()->post->create( array(
+			'post_type'    => $outer_type,
+			'post_status'  => 'publish',
+			'post_title'   => 'Outer item',
+			'post_content' => sprintf( '<!-- wp:%s {"mode":"all"} /-->', $outer_block ),
+		) );
+
+		if ( $inner_type !== $outer_type ) {
+			self::factory()->post->create( array(
+				'post_type'    => $inner_type,
+				'post_status'  => 'publish',
+				'post_title'   => 'Inner item',
+				'post_content' => sprintf( '<p>Inner body.</p><!-- wp:%s {"mode":"all"} /-->', $inner_block ),
+			) );
+		}
+
+		$output = get_all_the_content( $outer );
+
+		$this->assertStringContainsString( 'Outer item', $output );
+
+		if ( $inner_type !== $outer_type ) {
+			$this->assertSame( 1, substr_count( $output, 'Inner body.' ) );
+		}
+
+		// The function keeps working for the next caller.
+		$this->assertSame( $output, get_all_the_content( $outer ) );
+	}
+
+	/**
+	 * Many listed posts that each list all the others are shown two levels deep.
+	 */
+	public function test_post_content_is_shown_two_levels_deep() {
+		$this->register_listing_blocks();
+
+		$args = array(
+			'post_type'    => 'wcb_speaker',
+			'post_status'  => 'publish',
+			'post_content' => '<!-- wp:wordcamp/speakers {"mode":"all"} /-->',
+		);
+
+		$ids = self::factory()->post->create_many( 8, $args );
+
+		$calls   = 0;
+		$counter = static function ( $content ) use ( &$calls ) {
+			$calls++;
+			return $content;
+		};
+		add_filter( 'the_content', $counter );
+
+		get_all_the_content( $ids[0] );
+
+		remove_filter( 'the_content', $counter );
+
+		// The post itself, and the seven others it lists. Their lists show no bodies.
+		$this->assertSame( 8, $calls );
+	}
+
+	/**
+	 * Listing blocks placed in posts of their own type, and of another type.
+	 *
+	 * @return array
+	 */
+	public function data_nested_listing_blocks(): array {
+		return array(
+			'speaker lists speakers'        => array( 'wcb_speaker', 'wordcamp/speakers', 'wcb_speaker', 'wordcamp/speakers' ),
+			'sponsor lists sponsors'        => array( 'wcb_sponsor', 'wordcamp/sponsors', 'wcb_sponsor', 'wordcamp/sponsors' ),
+			'organizer lists organizers'    => array( 'wcb_organizer', 'wordcamp/organizers', 'wcb_organizer', 'wordcamp/organizers' ),
+			'speaker lists sponsors'        => array( 'wcb_speaker', 'wordcamp/sponsors', 'wcb_sponsor', 'wordcamp/speakers' ),
+			'organizer lists speakers'      => array( 'wcb_organizer', 'wordcamp/speakers', 'wcb_speaker', 'wordcamp/organizers' ),
+		);
+	}
+
+	/**
+	 * Register the listing blocks, if the `init` hook they use already ran.
+	 */
+	private function register_listing_blocks() {
+		$registry = \WP_Block_Type_Registry::get_instance();
+
+		foreach ( array( 'organizers', 'sessions', 'speakers', 'sponsors' ) as $name ) {
+			if ( ! $registry->is_registered( "wordcamp/$name" ) ) {
+				call_user_func( 'WordCamp\\Blocks\\' . ucfirst( $name ) . '\\init' );
+			}
+		}
+	}
 }

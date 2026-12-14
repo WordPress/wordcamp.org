@@ -533,9 +533,11 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 	/**
 	 * Dispatches GatherPress's own roster route.
 	 *
-	 * Reads as an administrator: since GatherPress 0.37.2 the route leaves
-	 * user IDs out for anyone who cannot edit the event, and these tests
-	 * identify attendees by user ID. The current user is put back after.
+	 * Reads as someone who can edit the event: since GatherPress 0.37.2 the
+	 * route leaves user IDs out for anyone else, and these tests identify
+	 * attendees by user ID. Not an administrator, because GatherPress skips
+	 * the roster cache for anyone who can moderate comments, and some of
+	 * these tests are about that cache. The current user is put back after.
 	 *
 	 * @param int    $post_id       Series post ID.
 	 * @param string $recurrence_id Recurrence identifier, or none.
@@ -550,15 +552,20 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 		}
 
 		$current_user = get_current_user_id();
-		$admin        = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$editor_id    = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$can_edit     = static function ( $caps, $cap, $user_id, $args ) use ( $editor_id, $post_id ) {
+			if ( 'edit_post' === $cap && $user_id === $editor_id && (int) ( $args[0] ?? 0 ) === $post_id ) {
+				return array( 'exist' );
+			}
 
-		if ( is_multisite() ) {
-			grant_super_admin( $admin );
-		}
+			return $caps;
+		};
 
-		wp_set_current_user( $admin );
+		add_filter( 'map_meta_cap', $can_edit, 10, 4 );
+		wp_set_current_user( $editor_id );
 		$response = rest_do_request( $request );
 		wp_set_current_user( $current_user );
+		remove_filter( 'map_meta_cap', $can_edit, 10 );
 
 		$this->assertSame( 200, $response->get_status(), 'Upstream roster route did not answer: ' . wp_json_encode( $response->get_data() ) );
 

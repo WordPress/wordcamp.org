@@ -25,6 +25,7 @@ Gateways follow `docs/camptix-payment-gateways.md` (`payment-lookup` via `reconc
 - `REFUND_FAILED` after the money moved leaves tickets active: a retry refunds twice.
 - Edit Attendee Status is `manage_sites` only; organizers use the front-end Refund Request. Test both.
 - Require Login binds one attendee per account: open attendee 2's `tix_edit_token` as a second user.
+- Writes to `tix_username` fire Profile Tickets' sync (`camptix-tweaks/addons/profile-tickets.php`), which copies the edit link: change `tix_edit_token` first. The claim link is also the claimer's own e-mailed link.
 
 ## Cleanup
 

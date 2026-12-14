@@ -36,11 +36,26 @@ function get_all_the_content( $post ) {
 		return get_the_password_form( $post );
 	}
 
+	/*
+	 * A listed post can hold a listing block of its own. Content is shown two
+	 * levels deep at most, and a post that lists itself, directly or through
+	 * another listed post, renders without its body the second time.
+	 */
+	static $rendering = array();
+
+	if ( isset( $rendering[ $post->ID ] ) || count( $rendering ) >= 2 ) {
+		return '';
+	}
+
+	$rendering[ $post->ID ] = true;
+
 	$content = wp_kses_post( $post->post_content );
 
 	/** This filter is documented in wp-includes/post-template.php */
 	$content = apply_filters( 'the_content', $content );
 	$content = str_replace( ']]>', ']]&gt;', $content );
+
+	unset( $rendering[ $post->ID ] );
 
 	return $content;
 }

@@ -41,7 +41,8 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
-		add_filter( 'render_block_core/post-featured-image', 'WordCamp\\Groups\\Site\\render_home_hero_image', 10, 3 );
+		add_filter( 'render_block_data', 'WordCamp\\Groups\\Site\\name_the_home_hero_image', 10, 3 );
+		add_filter( 'render_block_core/post-featured-image', 'WordCamp\\Groups\\Site\\render_home_hero_image', 10, 2 );
 	}
 
 	/**
@@ -147,35 +148,75 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	}
 
 	/**
-	 * A front-page template saved in the Site Editor before #2350 has the hero
-	 * image block without its class. It shows the cover too.
+	 * A front-page template saved in the Site Editor between #1957 and #2350
+	 * has the hero image block without its class, inside the hero card. It
+	 * shows the cover too.
 	 */
 	public function test_shows_the_cover_in_a_template_saved_before_the_class() {
 		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
 		$this->go_to_front_page();
 
-		$html = do_blocks( '<!-- wp:post-featured-image {"aspectRatio":"16/9","style":{"border":{"radius":"2px"}}} /-->' );
+		$html = do_blocks(
+			'<!-- wp:group {"className":"groups-site-hero-card"} --><div class="wp-block-group groups-site-hero-card">' .
+			'<!-- wp:post-featured-image {"aspectRatio":"16/9","style":{"border":{"radius":"2px"}}} /-->' .
+			'</div><!-- /wp:group -->'
+		);
+
+		$this->assertStringContainsString( 'cover.jpg', $html );
+		$this->assertStringContainsString( 'groups-site-home-hero-image', $html );
+	}
+
+	/**
+	 * A front-page template saved in the Site Editor before #1957 has the hero
+	 * image block with `groups-site-hero-media`. It shows the cover too.
+	 */
+	public function test_shows_the_cover_in_a_template_saved_before_the_hero_card() {
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+		$this->go_to_front_page();
+
+		$html = do_blocks(
+			'<!-- wp:group {"className":"groups-site-hero"} --><div class="wp-block-group groups-site-hero">' .
+			'<!-- wp:post-featured-image {"aspectRatio":"4/1","className":"groups-site-hero-media","style":{"border":{"radius":"4px"}}} /-->' .
+			'</div><!-- /wp:group -->'
+		);
 
 		$this->assertStringContainsString( 'cover.jpg', $html );
 	}
 
 	/**
-	 * Event cards on the front page are inside a query loop, and keep their own images.
+	 * Cards in a query loop on the front page keep their own images.
+	 *
+	 * Rendered through a real query loop: core's post template doesn't pass
+	 * `queryId` to its inner blocks, so a block built by hand doesn't show
+	 * what the front page does.
 	 */
 	public function test_leaves_featured_images_in_a_query_loop_alone() {
 		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+
+		$with_image = self::factory()->post->create();
+		set_post_thumbnail( $with_image, $this->create_image( 'card.jpg' ) );
+
 		$this->go_to_front_page();
 
-		$parsed   = array(
-			'blockName'    => 'core/post-featured-image',
-			'attrs'        => array(),
-			'innerBlocks'  => array(),
-			'innerHTML'    => '',
-			'innerContent' => array(),
+		$html = do_blocks(
+			'<!-- wp:query {"queryId":1,"query":{"postType":"post","perPage":3,"inherit":false}} --><div class="wp-block-query">' .
+			'<!-- wp:post-template --><!-- wp:post-featured-image /--><!-- /wp:post-template -->' .
+			'</div><!-- /wp:query -->'
 		);
-		$instance = new \WP_Block( $parsed, array( 'queryId' => 1 ) );
 
-		$this->assertSame( '<figure>card</figure>', \WordCamp\Groups\Site\render_home_hero_image( '<figure>card</figure>', $parsed, $instance ) );
+		$this->assertStringContainsString( 'card.jpg', $html );
+		$this->assertStringNotContainsString( 'cover.jpg', $html );
+		$this->assertStringNotContainsString( 'groups-site-home-hero-image', $html );
+	}
+
+	/**
+	 * A featured image block on the front page that isn't the hero is left alone.
+	 */
+	public function test_leaves_a_featured_image_outside_the_hero_alone() {
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+		$this->go_to_front_page();
+
+		$this->assertStringNotContainsString( 'cover.jpg', do_blocks( '<!-- wp:post-featured-image /-->' ) );
 	}
 
 	/**

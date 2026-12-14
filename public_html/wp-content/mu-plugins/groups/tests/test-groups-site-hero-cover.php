@@ -41,7 +41,7 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
-		add_filter( 'render_block_core/post-featured-image', 'WordCamp\\Groups\\Site\\render_home_hero_image', 10, 2 );
+		add_filter( 'render_block_core/post-featured-image', 'WordCamp\\Groups\\Site\\render_home_hero_image', 10, 3 );
 	}
 
 	/**
@@ -116,6 +116,43 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 		$html = $this->render_hero_image();
 		$this->assertStringContainsString( 'cover.jpg', $html );
 		$this->assertStringNotContainsString( 'about.jpg', $html );
+
+		// Removed on the settings screen, which keeps the option as 0.
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, 0 );
+
+		$this->assertSame( '', $this->render_hero_image() );
+	}
+
+	/**
+	 * A front-page template saved in the Site Editor before #2350 has the hero
+	 * image block without its class. It shows the cover too.
+	 */
+	public function test_shows_the_cover_in_a_template_saved_before_the_class() {
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+		$this->go_to( home_url( '/' ) );
+
+		$html = do_blocks( '<!-- wp:post-featured-image {"aspectRatio":"16/9","style":{"border":{"radius":"2px"}}} /-->' );
+
+		$this->assertStringContainsString( 'cover.jpg', $html );
+	}
+
+	/**
+	 * Event cards on the front page are inside a query loop, and keep their own images.
+	 */
+	public function test_leaves_featured_images_in_a_query_loop_alone() {
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+		$this->go_to( home_url( '/' ) );
+
+		$parsed   = array(
+			'blockName'    => 'core/post-featured-image',
+			'attrs'        => array(),
+			'innerBlocks'  => array(),
+			'innerHTML'    => '',
+			'innerContent' => array(),
+		);
+		$instance = new \WP_Block( $parsed, array( 'queryId' => 1 ) );
+
+		$this->assertSame( '<figure>card</figure>', \WordCamp\Groups\Site\render_home_hero_image( '<figure>card</figure>', $parsed, $instance ) );
 	}
 
 	/**

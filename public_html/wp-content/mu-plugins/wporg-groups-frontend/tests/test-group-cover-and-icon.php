@@ -38,6 +38,8 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 		delete_option( 'site_icon' );
 		delete_option( SITE_ICON_CHOSEN_OPTION );
 		delete_option( COVER_IMAGE_OPTION );
+		delete_option( 'page_on_front' );
+		update_option( 'show_on_front', 'posts' );
 
 		parent::tearDown();
 	}
@@ -122,7 +124,8 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 		$response = $this->save( array( 'cover_image' => 0 ) );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertFalse( get_option( COVER_IMAGE_OPTION ) );
+		// Kept as 0, so a static front page's featured image doesn't come back.
+		$this->assertSame( '0', (string) get_option( COVER_IMAGE_OPTION ) );
 		$this->assertSame(
 			array(
 				'id'  => 0,
@@ -130,6 +133,24 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 			),
 			$response->get_data()['cover']
 		);
+	}
+
+	/**
+	 * Until a cover is chosen, a static front page's featured image is the
+	 * cover, in the form as in the hero. Removing it keeps it removed.
+	 */
+	public function test_shows_a_static_front_pages_featured_image_until_one_is_chosen() {
+		$page_id  = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$image_id = $this->create_image();
+		set_post_thumbnail( $page_id, $image_id );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+
+		$this->assertSame( $image_id, $this->read()['cover']['id'] );
+
+		$this->save( array( 'cover_image' => 0 ) );
+
+		$this->assertSame( 0, $this->read()['cover']['id'] );
 	}
 
 	/**

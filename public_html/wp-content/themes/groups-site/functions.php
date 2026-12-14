@@ -305,30 +305,33 @@ add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\hero_image_sizes' );
  * The hero's `core/post-featured-image` block would show the featured image
  * of whatever post is current, but group sites have no static Home page:
  * the front page lists posts, so that's the latest news post's image. The
- * cover is set on the settings screen instead and kept in its own option
- * (`COVER_IMAGE_OPTION` in `wporg-groups-frontend/inc/rest.php`). Without
- * one the block prints nothing, and the stylesheet drops the media column.
+ * cover is set on the settings screen instead, and
+ * `WordCamp\Groups\Frontend\REST\get_cover_image_id()` says which image
+ * it is. Without one the block prints nothing, and the stylesheet drops the
+ * media column.
  *
- * @param string $content The rendered block.
- * @param array  $block   The parsed block.
+ * The hero is the block with the `groups-site-home-hero-image` class, or on
+ * the front page any featured image block outside a query loop: front-page
+ * templates saved in the Site Editor before the class was added (#2350)
+ * have the block without it. The event cards' images are all inside a
+ * query, which gives them a `queryId`.
+ *
+ * @param string         $content  The rendered block.
+ * @param array          $block    The parsed block.
+ * @param \WP_Block|null $instance The block being rendered.
  * @return string
  */
-function render_home_hero_image( string $content, array $block ): string {
+function render_home_hero_image( string $content, array $block, $instance = null ): string {
 	$classes = explode( ' ', $block['attrs']['className'] ?? '' );
+	$is_hero = in_array( 'groups-site-home-hero-image', $classes, true )
+		|| ( is_front_page() && $instance instanceof \WP_Block && ! isset( $instance->context['queryId'] ) );
 
-	if ( ! in_array( 'groups-site-home-hero-image', $classes, true ) ) {
+	if ( ! $is_hero || ! function_exists( 'WordCamp\Groups\Frontend\REST\get_cover_image_id' ) ) {
 		return $content;
 	}
 
-	$cover_id = (int) get_option( 'wporg_groups_cover_image' );
-
-	// A site someone gave a static front page keeps showing that page's
-	// featured image until a cover is set, as the hero did before covers.
-	if ( ! $cover_id && 'page' === get_option( 'show_on_front' ) ) {
-		$cover_id = (int) get_post_thumbnail_id( (int) get_option( 'page_on_front' ) );
-	}
-
-	$image = $cover_id ? wp_get_attachment_image(
+	$cover_id = \WordCamp\Groups\Frontend\REST\get_cover_image_id();
+	$image    = $cover_id ? wp_get_attachment_image(
 		$cover_id,
 		'large',
 		false,
@@ -348,7 +351,7 @@ function render_home_hero_image( string $content, array $block ): string {
 		$image
 	);
 }
-add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\render_home_hero_image', 10, 2 );
+add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\render_home_hero_image', 10, 3 );
 
 /**
  * Prime the featured-image cache for the theme's event card grids.

@@ -443,7 +443,7 @@ function get_group_info(): WP_REST_Response {
 			'dateChoices'   => build_choices( get_date_formats() ),
 			'timeChoices'   => build_choices( get_time_formats() ),
 			'logo'          => get_group_logo(),
-			'cover'         => image_choice( (int) get_option( COVER_IMAGE_OPTION ) ),
+			'cover'         => image_choice( get_cover_image_id() ),
 			'icon'          => image_choice( (int) get_option( 'site_icon' ) ),
 		)
 	);
@@ -465,6 +465,29 @@ function image_choice( int $attachment_id ): array {
 		'id'  => $url ? $attachment_id : 0,
 		'url' => (string) $url,
 	);
+}
+
+/**
+ * The image the front page hero shows as the group's cover, or 0 for none.
+ *
+ * Until organizers choose a cover or remove it, a site that was given a
+ * static front page in wp-admin keeps that page's featured image, which is
+ * what the hero showed before covers. Once they've chosen, the option holds
+ * their choice, 0 included. The settings tab and the `groups-site` theme
+ * both read this, so the field always shows what the hero shows.
+ */
+function get_cover_image_id(): int {
+	$cover = get_option( COVER_IMAGE_OPTION );
+
+	if ( false !== $cover ) {
+		return (int) $cover;
+	}
+
+	if ( 'page' !== get_option( 'show_on_front' ) ) {
+		return 0;
+	}
+
+	return (int) get_post_thumbnail_id( (int) get_option( 'page_on_front' ) );
 }
 
 /**
@@ -632,7 +655,9 @@ function update_group_info( WP_REST_Request $request ) {
 		if ( $cover_image ) {
 			update_option( COVER_IMAGE_OPTION, $cover_image );
 		} else {
-			delete_option( COVER_IMAGE_OPTION );
+			// Kept as 0 rather than deleted, so a static front page's
+			// featured image doesn't come back. See `get_cover_image_id()`.
+			update_option( COVER_IMAGE_OPTION, 0 );
 		}
 	}
 

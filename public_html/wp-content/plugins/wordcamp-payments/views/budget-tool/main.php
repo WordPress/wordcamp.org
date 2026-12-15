@@ -6,6 +6,7 @@ window.wcb = window.wcb || {models:{}, input:[]};
 wcb.input = <?php echo json_encode( $budget[ $view ] ); ?>;
 wcb.urls = <?php echo json_encode( $inspire_urls ); ?>;
 wcb.currencies = <?php echo json_encode( $currencies ); ?>;
+wcb.usdRates = <?php echo wp_json_encode( (object) $usd_rates ); ?>;
 wcb.categories = <?php echo wp_json_encode( WordCamp_Budgets::get_payment_categories() ); ?>;
 wcb.status = <?php echo json_encode( $budget['status'] ); ?>;
 wcb.view = <?php echo json_encode( $view ); ?>;
@@ -95,15 +96,16 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
     <table class="wcb-budget-container">
         <tbody>
             <tr class="wcb-group-header">
-                <th style="width: 20%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
-                <th style="width: 40%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
-                <th style="width: 25%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
+                <th style="width: 18%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
+                <th style="width: 32%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
+                <th style="width: 20%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
+                <th style="width: 15%;" class="amount wcb-usd"><?php esc_html_e( 'USD', 'wordcamporg' ); ?></th>
                 <th style="width: 15%;"></th>
             </tr>
 
             <tr class="wcb-expense-placeholder">
                 <?php if ( $editable ) : ?>
-                <td colspan="4"><?php esc_html_e( 'New Expense Item', 'wordcamporg' ); ?></td>
+                <td colspan="5"><?php esc_html_e( 'New Expense Item', 'wordcamporg' ); ?></td>
                 <?php endif; ?>
             </tr>
         </tbody>
@@ -113,15 +115,16 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
     <table class="wcb-budget-container">
         <tbody>
             <tr class="wcb-group-header">
-                <th style="width: 20%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
-                <th style="width: 40%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
-                <th style="width: 25%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
+                <th style="width: 18%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
+                <th style="width: 32%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
+                <th style="width: 20%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
+                <th style="width: 15%;" class="amount wcb-usd"><?php esc_html_e( 'USD', 'wordcamporg' ); ?></th>
                 <th style="width: 15%;"></th>
             </tr>
 
             <tr class="wcb-income-placeholder">
                 <?php if ( $editable ) : ?>
-                <td colspan="4"><?php esc_html_e( 'New Income Item', 'wordcamporg' ); ?></td>
+                <td colspan="5"><?php esc_html_e( 'New Income Item', 'wordcamporg' ); ?></td>
                 <?php endif; ?>
             </tr>
         </tbody>
@@ -167,19 +170,23 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
     <tbody>
         <tr class="wcb-group-header">
             <th style="width: 50%;"></th>
-            <th style="width: 50%;"></th>
+            <th class="amount"><# if (data.show_usd) { #>{{data.currency}}<# } #></th>
+            <th class="amount wcb-usd"><?php esc_html_e( 'USD', 'wordcamporg' ); ?></th>
         </tr>
         <tr>
             <td><?php esc_html_e( 'Income', 'wordcamporg' ); ?></td>
             <td class="amount">{{data.income}}</td>
+            <td class="amount wcb-usd">{{data.income_usd}}</td>
         </tr>
         <tr>
             <td><?php esc_html_e( 'Expenses', 'wordcamporg' ); ?></td>
             <td class="amount">{{data.expenses}}</td>
+            <td class="amount wcb-usd">{{data.expenses_usd}}</td>
         </tr>
         <tr>
             <td><?php esc_html_e( 'Variance', 'wordcamporg' ); ?></td>
             <td class="amount <# if (data.variance_raw < 0) { #>wcb-negative<# } #>">{{data.variance}}</td>
+            <td class="amount wcb-usd <# if (data.variance_raw < 0) { #>wcb-negative<# } #>">{{data.variance_usd}}</td>
         </tr>
         <tr>
             <td>
@@ -190,9 +197,19 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
                 ?>
             </td>
             <td class="amount">{{data.per_person}}</td>
+            <td class="amount wcb-usd">{{data.per_person_usd}}</td>
         </tr>
         <tr>
+            <# if (data.show_usd) { #>
+            <td colspan="2" class="wcb-usd-rate">
+                <?php
+                /* translators: %s: The exchange rate, like "1 EUR = 1.0800 USD". */
+                printf( esc_html__( '%s at the latest rate.', 'wordcamporg' ), '{{data.rate}}' );
+                ?>
+            </td>
+            <# } else { #>
             <td></td>
+            <# } #>
             <td class="amount">
                 <# if (data.variance_raw < 0) { #>
                 <a href="#" target="_blank" class="inspire"><?php esc_html_e( 'inspire me', 'wordcamporg' ); ?></a>
@@ -256,7 +273,7 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
 
         <# if (wcb.editable) { #>
             <# if (data.type == 'expense') { #>
-            <td style="width: 20%" class="editable">
+            <td style="width: 18%" class="editable">
                 <select class="category">
                     <# _.each(wcb.categories, function(label,key){ #>
                     <option value="{{key}}" <#if(key==data.category){#>selected<#}#>>{{label}}</option>
@@ -264,13 +281,13 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
                 </select>
             </td>
             <# } else { #>
-            <td style="width: 20%">
+            <td style="width: 18%">
                 <?php esc_html_e( 'Income', 'wordcamporg' ); ?>
                 <input type="hidden" class="category" value="{{data.category}}" />
             </td>
             <# } #>
         <# } else { #>
-            <td style="width: 20%">
+            <td style="width: 18%">
             <# if (data.type == 'expense') { #>
                 {{wcb.categories[data.category]}}
             <# } else { #>
@@ -280,17 +297,17 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
         <# } #>
 
         <# if (wcb.editable) { #>
-        <td style="width: 40%" class="editable">
+        <td style="width: 32%" class="editable">
             <input class="note" type="text" value="{{data.note}}" />
         </td>
         <# } else { #>
-        <td style="width: 40%">
+        <td style="width: 32%">
             {{data.note}}
         </td>
         <# } #>
 
         <# if (wcb.editable) { #>
-        <td style="width: 25%" class="editable">
+        <td style="width: 20%" class="editable">
             <div class="link-toggle">
                 <select class="link-value">
                     <option value="" <#if(!data.link){#>selected<#}#>>none</option>
@@ -313,7 +330,7 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
             <# } #>
         </td>
         <# } else { #>
-        <td style="width: 25%;">
+        <td style="width: 20%;">
             <div class="amount">{{data.realAmountFormatted}}</div>
 
             <# if (data.link) { #>
@@ -327,6 +344,8 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
             <# } #>
         </td>
         <# } #>
+
+        <td style="width: 15%" class="amount wcb-usd">{{data.usdFormatted}}</td>
 
         <td style="width: 15%" class="actions">
             <# if (wcb.editable) { #>

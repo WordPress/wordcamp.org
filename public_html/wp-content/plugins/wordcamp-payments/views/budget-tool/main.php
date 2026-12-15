@@ -96,9 +96,9 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
     <table class="wcb-budget-container">
         <tbody>
             <tr class="wcb-group-header">
-                <th style="width: 20%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
-                <th style="width: 40%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
-                <th style="width: 25%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
+                <th style="width: 18%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
+                <th style="width: 32%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
+                <th style="width: 20%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
                 <th style="width: 15%;" class="amount wcb-usd"><?php esc_html_e( 'USD', 'wordcamporg' ); ?></th>
                 <th style="width: 15%;"></th>
             </tr>
@@ -115,9 +115,9 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
     <table class="wcb-budget-container">
         <tbody>
             <tr class="wcb-group-header">
-                <th style="width: 20%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
-                <th style="width: 40%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
-                <th style="width: 25%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
+                <th style="width: 18%;"><?php esc_html_e( 'Category', 'wordcamporg' ); ?></th>
+                <th style="width: 32%;"><?php esc_html_e( 'Detail',   'wordcamporg' ); ?></th>
+                <th style="width: 20%;" class="amount"><?php esc_html_e( 'Amount', 'wordcamporg' ); ?></th>
                 <th style="width: 15%;" class="amount wcb-usd"><?php esc_html_e( 'USD', 'wordcamporg' ); ?></th>
                 <th style="width: 15%;"></th>
             </tr>
@@ -273,7 +273,7 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
 
         <# if (wcb.editable) { #>
             <# if (data.type == 'expense') { #>
-            <td style="width: 20%" class="editable">
+            <td style="width: 18%" class="editable">
                 <select class="category">
                     <# _.each(wcb.categories, function(label,key){ #>
                     <option value="{{key}}" <#if(key==data.category){#>selected<#}#>>{{label}}</option>
@@ -281,13 +281,13 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
                 </select>
             </td>
             <# } else { #>
-            <td style="width: 20%">
+            <td style="width: 18%">
                 <?php esc_html_e( 'Income', 'wordcamporg' ); ?>
                 <input type="hidden" class="category" value="{{data.category}}" />
             </td>
             <# } #>
         <# } else { #>
-            <td style="width: 20%">
+            <td style="width: 18%">
             <# if (data.type == 'expense') { #>
                 {{wcb.categories[data.category]}}
             <# } else { #>
@@ -297,17 +297,17 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
         <# } #>
 
         <# if (wcb.editable) { #>
-        <td style="width: 40%" class="editable">
+        <td style="width: 32%" class="editable">
             <input class="note" type="text" value="{{data.note}}" />
         </td>
         <# } else { #>
-        <td style="width: 40%">
+        <td style="width: 32%">
             {{data.note}}
         </td>
         <# } #>
 
         <# if (wcb.editable) { #>
-        <td style="width: 25%" class="editable">
+        <td style="width: 20%" class="editable">
             <div class="link-toggle">
                 <select class="link-value">
                     <option value="" <#if(!data.link){#>selected<#}#>>none</option>
@@ -330,7 +330,7 @@ wcb.editable = <?php echo json_encode( $editable ); ?>;
             <# } #>
         </td>
         <# } else { #>
-        <td style="width: 25%;">
+        <td style="width: 20%;">
             <div class="amount">{{data.realAmountFormatted}}</div>
 
             <# if (data.link) { #>

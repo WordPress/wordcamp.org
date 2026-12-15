@@ -520,6 +520,91 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Checkout fires camptix_checkout_locked with the order's attendees while the lock is held
+	 * and before any draft is written, and an error flag set there refuses the order.
+	 */
+	public function test_checkout_locked_hook_can_refuse_the_order() {
+		$ticket_id = $this->create_ticket( 'Test Ticket', 0.00 );
+
+		$ticket                       = get_post( $ticket_id );
+		$ticket->tix_price            = 0.00;
+		$ticket->tix_remaining        = 50;
+		$ticket->tix_coupon_applied   = false;
+		$ticket->tix_discounted_price = 0.00;
+
+		self::set_protected_property( 'tickets', array( $ticket_id => $ticket ) );
+		self::set_protected_property( 'tickets_selected', array( $ticket_id => 1 ) );
+		self::set_protected_property(
+			'order',
+			array(
+				'items' => array(
+					array(
+						'id'          => $ticket_id,
+						'name'        => 'Test Ticket',
+						'description' => '',
+						'quantity'    => 1,
+						'price'       => 0.00,
+					),
+				),
+				'total' => 0.00,
+			)
+		);
+
+		$_GET['tix_action'] = 'checkout';
+		$_POST              = array(
+			'tix_attendee_info' => array(
+				1 => array(
+					'ticket_id'  => $ticket_id,
+					'first_name' => 'Ada',
+					'last_name'  => 'Lovelace',
+					'email'      => 'ada@example.test',
+				),
+			),
+			'tix_receipt_email' => 1,
+		);
+		self::set_protected_property( 'form_data', $_POST );
+		$GLOBALS['post'] = get_post( $this->create_block_page() );
+
+		$seen   = array();
+		$refuse = function ( $attendees ) use ( &$seen ) {
+			$seen = array(
+				'attendees' => $attendees,
+				'locked'    => self::get_protected_property( 'checkout_lock_open' ),
+				'drafts'    => $this->count_attendees(),
+			);
+			self::$camptix->error_flag( 'checkout_busy' );
+		};
+		add_action( 'camptix_checkout_locked', $refuse );
+
+		self::$camptix->form_checkout();
+
+		remove_action( 'camptix_checkout_locked', $refuse );
+		$_GET  = array();
+		$_POST = array();
+
+		$this->assertIsArray( $seen['attendees'] );
+		$this->assertCount( 1, $seen['attendees'] );
+		$this->assertSame( $ticket_id, $seen['attendees'][0]->ticket_id );
+		$this->assertTrue( $seen['locked'] );
+		$this->assertSame( 0, $seen['drafts'] );
+		$this->assertSame( 0, $this->count_attendees() );
+	}
+
+	/**
+	 * Helper: count attendee posts in any status, read live.
+	 *
+	 * @return int
+	 */
+	protected function count_attendees() {
+		return count( get_posts( array(
+			'post_type'     => 'tix_attendee',
+			'post_status'   => 'any',
+			'fields'        => 'ids',
+			'cache_results' => false,
+		) ) );
+	}
+
+	/**
 	 * Helper: create a page containing the CampTix block with the given attributes.
 	 *
 	 * @param array $attributes Block attributes.

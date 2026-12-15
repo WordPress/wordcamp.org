@@ -274,7 +274,7 @@ class Test_Groups_REST extends Groups_TestCase {
 
 		wp_set_current_user( 0 );
 		add_filter( 'determine_current_user', $authenticate, 99 );
-		$response = rest_do_request( '/gpre/v1/event/20260817T100000/nonce' );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260817T100000/nonce' ) );
 		remove_filter( 'determine_current_user', $authenticate, 99 );
 
 		wp_set_current_user( $user_id );

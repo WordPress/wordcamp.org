@@ -60,6 +60,15 @@ function can_vet(): bool {
 }
 
 /**
+ * Whether the current user may list sponsor invoices, matching the network sponsor invoices dashboard.
+ *
+ * @return bool
+ */
+function can_list_invoices(): bool {
+	return can_vet() && current_user_can( 'manage_network' );
+}
+
+/**
  * Registers the abilities' category.
  *
  * Everywhere, like the abilities: the registry fills once per request, on whichever site asks first, which may not
@@ -485,8 +494,9 @@ function get_abilities(): array {
 					'total_pages' => array( 'type' => 'integer' ),
 				),
 			),
-			'execute_callback' => __NAMESPACE__ . '\list_invoices',
-			'meta'             => $reads,
+			'execute_callback'    => __NAMESPACE__ . '\list_invoices',
+			'permission_callback' => __NAMESPACE__ . '\can_list_invoices',
+			'meta'                => $reads,
 		),
 		'sponsor-vetting/get-sponsorship'         => array(
 			'label'            => 'Get a sponsorship',

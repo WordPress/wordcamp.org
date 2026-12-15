@@ -22,6 +22,7 @@ require_once __DIR__ . '/includes/class-mes-migrate-groups.php';
 require_once __DIR__ . '/includes/class-mes-propagator.php';
 require_once __DIR__ . '/includes/class-mes-flagships.php';
 require_once __DIR__ . '/includes/class-mes-dry-run-page.php';
+require_once __DIR__ . '/includes/class-mes-link-sponsor.php';
 
 $GLOBALS['multi_event_sponsors']  = new Multi_Event_Sponsors();
 $GLOBALS['mes_sponsor']           = new MES_Region();
@@ -87,6 +88,49 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			}
 
 			WP_CLI::log( ( $dry_run ? '[dry-run] ' : '' ) . wp_json_encode( $summary ) );
+		}
+	);
+
+	WP_CLI::add_command(
+		'mes link-sponsor',
+		function ( $args, $assoc_args ) {
+			$site_id    = MES_Link_Sponsor::resolve_site( (string) ( $assoc_args['site'] ?? '' ) );
+			$sponsor_id = absint( $assoc_args['post'] ?? 0 );
+			$mes_id     = absint( $assoc_args['mes'] ?? 0 );
+			$unlink     = isset( $assoc_args['unlink'] );
+			$dry_run    = isset( $assoc_args['dry-run'] );
+			$prefix     = $dry_run ? '[dry-run] ' : '';
+
+			if ( ! $site_id ) {
+				WP_CLI::error( 'Pass --site=<blog id or site URL>, for a site that exists.' );
+			}
+
+			if ( ! $sponsor_id ) {
+				WP_CLI::error( 'Pass --post=<sponsor post id>.' );
+			}
+
+			if ( $unlink === (bool) $mes_id ) {
+				WP_CLI::error( 'Pass either --mes=<id> to link the post, or --unlink.' );
+			}
+
+			if ( $unlink ) {
+				$result = MES_Link_Sponsor::unlink( $site_id, $sponsor_id, $dry_run );
+
+				if ( $result['error'] ) {
+					WP_CLI::error( $result['error'] );
+				}
+
+				WP_CLI::success( sprintf( '%sUnlinked sponsor post %d on site %d.', $prefix, $sponsor_id, $site_id ) );
+				return;
+			}
+
+			$result = MES_Link_Sponsor::link( $site_id, $sponsor_id, $mes_id, $dry_run );
+
+			if ( $result['error'] ) {
+				WP_CLI::error( $result['error'] );
+			}
+
+			WP_CLI::success( sprintf( '%sLinked sponsor post %d on site %d to agreement %d, for the Sponsor ROI report.', $prefix, $sponsor_id, $site_id, $mes_id ) );
 		}
 	);
 }

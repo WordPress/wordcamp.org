@@ -38,8 +38,9 @@ class Sponsor_ROI extends Base {
 	 * Bump when the shape or meaning of the cached rows changes, so rows cached by an older
 	 * version aren't served after a deploy. 2: tiers read on Central, names decoded (#2193).
 	 * 3: "measured" needs a minimum share checked in (#1946).
+	 * 4: flagship posts linked case by case (#1946).
 	 */
-	const CACHE_VERSION = 3;
+	const CACHE_VERSION = 4;
 
 	/**
 	 * The share of registered attendees that must be checked in for a camp's attendance
@@ -79,6 +80,16 @@ class Sponsor_ROI extends Base {
 	 * @var string
 	 */
 	const AGREEMENT_AMOUNTS_META = '_mes_agreement_amounts';
+
+	/**
+	 * Meta on a camp's sponsor post: the agreement it was linked to case by case, for this report.
+	 *
+	 * Written by `wp mes link-sponsor` (`MES_Link_Sponsor` in multi-event-sponsors) for a post that
+	 * isn't a pushed copy, such as a flagship's own sponsor post. A pushed copy has `_mes_id`.
+	 *
+	 * @var string
+	 */
+	const LINKED_AGREEMENT_META = '_mes_roi_agreement_id';
 
 	/**
 	 * Report name.
@@ -398,8 +409,17 @@ class Sponsor_ROI extends Base {
 		);
 
 		if ( $this->mes_id ) {
-			$sponsor_query['meta_key']   = '_mes_id';
-			$sponsor_query['meta_value'] = $this->mes_id;
+			$sponsor_query['meta_query'] = array(
+				'relation' => 'OR',
+				array(
+					'key'   => '_mes_id',
+					'value' => $this->mes_id,
+				),
+				array(
+					'key'   => self::LINKED_AGREEMENT_META,
+					'value' => $this->mes_id,
+				),
+			);
 		}
 
 		$sponsors = get_posts( $sponsor_query );
@@ -414,6 +434,11 @@ class Sponsor_ROI extends Base {
 
 		foreach ( $sponsors as $sponsor ) {
 			$mes_id = absint( get_post_meta( $sponsor->ID, '_mes_id', true ) );
+
+			if ( ! $mes_id ) {
+				$mes_id = absint( get_post_meta( $sponsor->ID, self::LINKED_AGREEMENT_META, true ) );
+			}
+
 			$totals = $this->get_sponsor_invoice_totals( $sponsor->ID, $count_statuses );
 
 			$spend_usd = 0.0;

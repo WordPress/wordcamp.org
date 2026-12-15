@@ -176,6 +176,12 @@
 			</directory>
 		</testsuite>
 
+		<testsuite name="WordCamp Central Theme">
+			<directory prefix="test-" suffix=".php">
+				./public_html/wp-content/themes/wordcamp-central-2012/tests/
+			</directory>
+		</testsuite>
+
 		<testsuite name="GatherPress Recurring Events">
 			<directory prefix="test-" suffix=".php">
 				./public_html/wp-content/mu-plugins/gatherpress-recurring-events/tests/

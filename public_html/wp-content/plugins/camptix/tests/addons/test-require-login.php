@@ -1112,6 +1112,19 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 				array( 'tix_coupon' => 'SAVE10' ),
 				true,
 			),
+			'coupon submit in the form, code in the URL' => array(
+				array(
+					'tix_action' => 'attendee_info',
+					'tix_coupon' => 'SAVE10',
+				),
+				array( 'tix_coupon_submit' => '1' ),
+				true,
+			),
+			'register with an applied coupon'            => array(
+				array( 'tix_action' => 'attendee_info' ),
+				array( 'tix_coupon' => 'SAVE10' ),
+				true,
+			),
 			'coupon apply with no code'                  => array(
 				array( 'tix_action' => 'attendee_info' ),
 				array(

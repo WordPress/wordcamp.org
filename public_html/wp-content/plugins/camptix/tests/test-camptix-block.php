@@ -700,9 +700,11 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 		$cookie = 'wp-postpass_' . COOKIEHASH;
 		$_COOKIE[ $cookie ] = $hasher->HashPassword( 'secret' );
 
-		$this->run_template_redirect_for_page( $page_id );
-
-		unset( $_COOKIE[ $cookie ] );
+		try {
+			$this->run_template_redirect_for_page( $page_id );
+		} finally {
+			unset( $_COOKIE[ $cookie ] );
+		}
 
 		$this->assertTrue( self::get_protected_property( 'did_template_redirect' ) );
 		$this->assertSame( 'EARLYBIRD', $_REQUEST['tix_coupon'] );

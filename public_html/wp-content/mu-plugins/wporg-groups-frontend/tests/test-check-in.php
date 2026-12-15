@@ -450,6 +450,50 @@ class Test_Groups_Check_In extends Groups_TestCase {
 	}
 
 	/**
+	 * Someone checked in who then RSVPs not attending, as the event's own
+	 * RSVP route lets them while check-in is open, is no longer checked in:
+	 * they leave the list, so nobody could untick them.
+	 */
+	public function test_rsvp_not_attending_clears_the_check_in() {
+		$event_id                    = $this->create_event( '+30 minutes' );
+		list( $member, $comment_id ) = $this->rsvp( $event_id );
+		list( , $stays )             = $this->rsvp( $event_id );
+
+		$this->check_in_everyone( $event_id );
+		$this->assertTrue( is_checked_in( $comment_id ) );
+
+		wp_set_current_user( $member );
+		$request = new WP_REST_Request( 'POST', "/wporg-groups/v1/event/{$event_id}/rsvp" );
+		$request->set_body_params( array( 'status' => 'not_attending' ) );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$this->assertSame( 'not_attending', ( new Rsvp( $event_id ) )->get( $member )['status'] );
+		$this->assertFalse( is_checked_in( $comment_id ) );
+		$this->assertTrue( is_checked_in( $stays ) );
+	}
+
+	/**
+	 * Moving to the waiting list, or saving the same status again, keeps the
+	 * check-in: a walk-in let in from the waiting list came.
+	 */
+	public function test_waiting_list_keeps_the_check_in() {
+		$event_id                    = $this->create_event();
+		list( $member, $comment_id ) = $this->rsvp( $event_id );
+		$this->toggle( $event_id, $comment_id, true );
+
+		( new Rsvp( $event_id ) )->save( $member, 'attending' );
+		$this->assertTrue( is_checked_in( $comment_id ) );
+
+		wp_set_object_terms( $comment_id, 'waiting_list', '_gatherpress_rsvp_status' );
+		$this->assertTrue( is_checked_in( $comment_id ) );
+
+		( new Rsvp( $event_id ) )->save( $member, 'not_attending' );
+		$this->assertFalse( is_checked_in( $comment_id ) );
+		$this->assertFalse( event_has_check_ins( $event_id ) );
+	}
+
+	/**
 	 * Someone marked as a no-show in wp-admin is left alone: a check-in
 	 * would delete the mark, as GatherPress keeps one state per RSVP. The
 	 * list says who they are, and they can still be checked in by hand.

@@ -27,6 +27,28 @@ import {
 	withCheckIn,
 } from './check-in-helpers';
 
+/**
+ * The note under an attendee's name: why they're set apart, if they are.
+ *
+ * A no-show marked in wp-admin is skipped by "Check in everyone", so it says
+ * so. Ticking the row by hand clears the mark, as GatherPress keeps one
+ * state per RSVP.
+ *
+ * @param {Object} attendee Attendee row.
+ * @return {string|undefined} The note, or nothing.
+ */
+function attendeeNote( attendee ) {
+	if ( 'waiting_list' === attendee.status ) {
+		return __( 'Waiting list', 'wordcamporg' );
+	}
+
+	if ( attendee.noShow && ! attendee.checkedIn ) {
+		return __( 'No-show', 'wordcamporg' );
+	}
+
+	return undefined;
+}
+
 export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	const [ list, setList ] = useState( null );
 	const [ loadError, setLoadError ] = useState( '' );
@@ -318,10 +340,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 									label: attendee.login
 										? `${ attendee.name } (@${ attendee.login })`
 										: attendee.name,
-									help:
-										'waiting_list' === attendee.status
-											? __( 'Waiting list', 'wordcamporg' )
-											: undefined,
+									help: attendeeNote( attendee ),
 									checked: attendee.checkedIn,
 									disabled: checkingInEveryone || pending.includes( attendee.commentId ),
 									onChange: ( checked ) => toggle( attendee, checked ),

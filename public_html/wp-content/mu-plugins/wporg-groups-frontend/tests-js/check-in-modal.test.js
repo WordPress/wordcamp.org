@@ -152,6 +152,29 @@ describe( 'CheckInModal "Check in everyone"', () => {
 		expect( everyoneButton( renderer ) ).toBeUndefined();
 	} );
 
+	test( 'labels a no-show, until they are checked in', async () => {
+		const renderer = await renderModal(
+			listOf( [
+				{ ...row( 1, 'attending', false ), noShow: true },
+				row( 2, 'attending', false ),
+				row( 3, 'waiting_list', false ),
+			] )
+		);
+
+		const notes = () => renderer.root.findAllByType( CheckboxControl ).map( ( box ) => box.props.help );
+
+		expect( notes() ).toEqual( [ 'No-show', undefined, 'Waiting list' ] );
+
+		// Ticked, before the server answers.
+		apiFetch.mockReturnValueOnce( new Promise( () => {} ) );
+
+		await act( async () => {
+			renderer.root.findAllByType( CheckboxControl )[ 0 ].props.onChange( true );
+		} );
+
+		expect( notes() ).toEqual( [ undefined, undefined, 'Waiting list' ] );
+	} );
+
 	test( 'is not offered when only the waiting list is left', async () => {
 		const renderer = await renderModal(
 			listOf( [ row( 1, 'attending', true ), row( 2, 'waiting_list', false ) ] )

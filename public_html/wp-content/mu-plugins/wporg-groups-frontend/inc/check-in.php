@@ -12,7 +12,9 @@
  *
  *   - **Check-ins** are GatherPress's own `Check_In` flag on the RSVP
  *     comment, so the wp-admin RSVPs screen and this page show and change
- *     the same thing (#2213). GatherPress drops the flag with the RSVP.
+ *     the same thing (#2213). GatherPress drops the flag with the RSVP, and
+ *     `clear_on_rsvp_left()` drops it when the RSVP changes to not
+ *     attending, as the person then leaves the list and can't be unticked.
  *   - **Which dates use check-in** lives in one `wporg_groups_check_in_scopes`
  *     post meta on the event: the recurrence ids (or `''` for a plain event)
  *     with at least one check-in. Consumers deciding what "attended" means
@@ -61,6 +63,7 @@ use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
 use GatherPress\Core\Rsvp\Flag\No_Show as No_Show_Flag;
 use GatherPress\Core\Rsvp\Query;
+use GatherPress\Core\Rsvp\Response\Status as Rsvp_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 use WP_Comment;
 use WP_Error;
@@ -97,6 +100,48 @@ function bootstrap(): void {
 	add_action( 'rest_api_init', __NAMESPACE__ . '\register_routes' );
 	add_action( 'gatherpress_rsvp_flag_added', __NAMESPACE__ . '\on_flag_changed', 10, 2 );
 	add_action( 'gatherpress_rsvp_flag_removed', __NAMESPACE__ . '\on_flag_changed', 10, 2 );
+	add_action( 'set_object_terms', __NAMESPACE__ . '\clear_on_rsvp_left', 10, 4 );
+}
+
+/**
+ * Undo the check-in of an RSVP that changes to anything but attending or the
+ * waiting list.
+ *
+ * Someone checked in who then RSVPs not attending drops off the check-in
+ * list, so nobody could untick them, and they'd still count as attended.
+ * The waiting list keeps its check-ins: a walk-in let in from it came.
+ *
+ * Hooked to `set_object_terms`, the one point every RSVP save passes
+ * through, as in `RSVP_Confirmation`.
+ *
+ * @param int    $object_id Comment ID the terms were set on.
+ * @param array  $terms     Terms passed to `wp_set_object_terms()`.
+ * @param array  $tt_ids    Term taxonomy IDs now assigned.
+ * @param string $taxonomy  Taxonomy the terms belong to.
+ */
+function clear_on_rsvp_left( $object_id, $terms, $tt_ids, $taxonomy ): void {
+	if ( Rsvp_Status::TAXONOMY !== $taxonomy || ! is_checked_in( (int) $object_id ) ) {
+		return;
+	}
+
+	$statuses = $tt_ids ? get_terms(
+		array(
+			'taxonomy'         => Rsvp_Status::TAXONOMY,
+			'term_taxonomy_id' => array_map( 'intval', (array) $tt_ids ),
+			'fields'           => 'slugs',
+			'hide_empty'       => false,
+		)
+	) : array();
+
+	if ( ! is_wp_error( $statuses ) && array_intersect( (array) $statuses, array( Rsvp_Status::ATTENDING->value, Rsvp_Status::WAITING_LIST->value ) ) ) {
+		return;
+	}
+
+	$comment = get_comment( (int) $object_id );
+
+	if ( $comment instanceof WP_Comment ) {
+		set_checked_in( $comment, false );
+	}
 }
 
 /**

@@ -9,6 +9,7 @@ namespace WordPressdotorg\GatherPress_Recurring_Events;
 
 use GatherPress\Core\Calendar\External\External;
 use GatherPress\Core\Event\Email;
+use GatherPress\Core\Mailer;
 
 defined( 'WPINC' ) || die();
 
@@ -18,6 +19,9 @@ final class Plugin {
 
 	/** @var array<int, array<string, true>> Schedule metadata allowed through the published-series lock. */
 	private static array $schedule_updates_allowed = array();
+
+	/** @var array<int, object|null> Date active before each email job, restored when the job ends. */
+	private array $email_job_contexts = array();
 
 	/** Gets the singleton instance. */
 	public static function get_instance(): self {
@@ -181,6 +185,8 @@ final class Plugin {
 		add_filter( 'gatherpress_calendar_external_url', array( $this, 'calendar_url' ), 10, 2 );
 		add_filter( 'gatherpress_calendar_external_max_age', array( $this, 'calendar_max_age' ) );
 		add_filter( 'gatherpress_email_recipients', array( $this, 'skip_series_reminders' ), 10, 3 );
+		add_action( Mailer::JOB_HOOK, array( $this, 'start_email_job' ), 9, 2 );
+		add_action( Mailer::JOB_HOOK, array( $this, 'end_email_job' ), 11 );
 		add_filter( 'posts_clauses', array( Query::class, 'clauses' ), 30, 2 );
 		add_filter( 'the_posts', array( Query::class, 'posts' ), 20, 2 );
 		add_action( 'the_post', array( Query::class, 'activate' ), 10, 2 );
@@ -384,6 +390,46 @@ final class Plugin {
 		}
 
 		return $recipients;
+	}
+
+	/**
+	 * Activates the date of the RSVP a waiting-list promotion email is for.
+	 *
+	 * GatherPress queues the promotion with the series post and the RSVP only,
+	 * and every occurrence shares the series post, so without the RSVP's date
+	 * the email shows the series' first date. Runs just before GatherPress
+	 * sends the job.
+	 *
+	 * @param string $type    GatherPress mail type.
+	 * @param array  $payload Data the email was queued with.
+	 */
+	public function start_email_job( $type, $payload ): void {
+		$this->email_job_contexts[] = Context::get();
+
+		$post_id = (int) ( $payload['post_id'] ?? 0 );
+		if ( Email::PROMOTION_TYPE !== $type || ! Rule::is_recurring( $post_id ) ) {
+			return;
+		}
+
+		global $wpdb;
+		$recurrence_id = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT recurrence_id FROM %i WHERE comment_id = %d AND series_post_id = %d',
+				Database::comments_table(),
+				(int) ( $payload['comment_id'] ?? 0 ),
+				$post_id
+			)
+		);
+		$occurrence    = $recurrence_id ? Occurrences::get( $post_id, (string) $recurrence_id ) : null;
+
+		if ( $occurrence ) {
+			Context::set( $occurrence );
+		}
+	}
+
+	/** Restores the date that was active before the email job. */
+	public function end_email_job(): void {
+		Context::set( array_pop( $this->email_job_contexts ) );
 	}
 
 	/**

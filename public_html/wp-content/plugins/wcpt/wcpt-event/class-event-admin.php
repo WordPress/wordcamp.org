@@ -548,8 +548,15 @@ abstract class Event_Admin {
 
 			if ( in_array( $key, $username_fields, true ) ) {
 				$usernames_array        = empty( $values[ $key ] ) ? array() : explode( ',', $values[ $key ] );
-				$standardized_usernames = self::standardize_usernames( $usernames_array );
-				$values[ $key ]         = implode( ', ', $standardized_usernames );
+				$standardized_usernames = self::standardize_usernames( $usernames_array, 'error' );
+
+				// The stored value stays, so it's still a `user_login` and the rest of the form saves.
+				if ( is_wp_error( $standardized_usernames ) ) {
+					$this->active_admin_notices[] = 'unknown-username';
+					continue;
+				}
+
+				$values[ $key ] = implode( ', ', $standardized_usernames );
 			}
 
 			// Clear out user-facing location when switching event types, to avoid confusion & inaccurate data.
@@ -718,7 +725,7 @@ abstract class Event_Admin {
 	 */
 	public function add_admin_notices_to_redirect_url( $location, $post_id ) {
 		if ( $this->active_admin_notices ) {
-			$location = add_query_arg( 'wcpt_messages', implode( ',', $this->active_admin_notices ), $location );
+			$location = add_query_arg( 'wcpt_messages', implode( ',', array_unique( $this->active_admin_notices ) ), $location );
 		}
 
 		// Don't show conflicting messages like 'Post submitted'.
@@ -753,6 +760,11 @@ abstract class Event_Admin {
 		}
 
 		$notices = $this->get_admin_notices();
+
+		$notices['unknown-username'] = array(
+			'type'   => 'notice notice-error',
+			'notice' => __( 'A WordPress.org username wasn’t recognized, so its field was left unchanged.', 'wordcamporg' ),
+		);
 
 		if ( ! empty( $_REQUEST['wcpt_messages'] ) ) {
 			$active_notices = explode( ',', $_REQUEST['wcpt_messages'] );

@@ -14,6 +14,7 @@ defined( 'WPINC' ) || die();
  * @covers WordCamp_Coming_Soon_Page::force_placeholder_document_title
  * @covers WordCamp_Coming_Soon_Page::disable_canonical_redirect
  * @covers WordCamp_Coming_Soon_Page::remove_identifying_body_classes
+ * @covers WordCamp_Coming_Soon_Page::reset_main_query
  */
 class Test_Placeholder_Privacy extends WP_UnitTestCase {
 	/**
@@ -338,5 +339,65 @@ class Test_Placeholder_Privacy extends WP_UnitTestCase {
 
 		$this->assertEmpty( preg_grep( '/secret-category-slug/', $classes ) );
 		$this->assertContains( 'category-' . $term_id, $classes );
+	}
+
+	/**
+	 * While active, a search reads the same whatever it is for.
+	 */
+	public function test_search_reads_the_same_while_active() {
+		self::factory()->post->create( array( 'post_title' => 'Keynote schedule' ) );
+
+		$this->fresh_active_plugin();
+
+		$this->go_to( '/?s=keynote' );
+		$this->assertFalse( is_search() );
+		$this->assertFalse( is_404() );
+		$classes = get_body_class();
+
+		$this->go_to( '/?s=lunch' );
+		$this->assertSame( $classes, get_body_class() );
+	}
+
+	/**
+	 * While active, a post ID reads the same whether or not it exists.
+	 */
+	public function test_post_id_reads_the_same_while_active() {
+		$this->fresh_active_plugin();
+
+		$this->go_to( '/?p=' . self::$organizer_id );
+		$this->assertFalse( is_singular() );
+		$classes = get_body_class();
+
+		$this->go_to( '/?p=' . ( self::$organizer_id + 1000 ) );
+		$this->assertFalse( is_404() );
+		$this->assertSame( $classes, get_body_class() );
+	}
+
+	/**
+	 * `robots.txt` keeps its own handler while active.
+	 */
+	public function test_robots_request_is_kept_while_active() {
+		$this->fresh_active_plugin();
+
+		$this->go_to( '/?robots=1' );
+		$this->assertTrue( is_robots() );
+	}
+
+	/**
+	 * The main query is left alone while inactive.
+	 */
+	public function test_main_query_kept_while_inactive() {
+		self::factory()->post->create( array( 'post_title' => 'Keynote schedule' ) );
+
+		$this->set_coming_soon( 'off' );
+		$plugin = new WordCamp_Coming_Soon_Page();
+		$plugin->init();
+
+		$this->go_to( '/?s=keynote' );
+		$this->assertTrue( is_search() );
+		$this->assertContains( 'search-results', get_body_class() );
+
+		$this->go_to( '/?p=' . self::$organizer_id );
+		$this->assertTrue( is_singular() );
 	}
 }

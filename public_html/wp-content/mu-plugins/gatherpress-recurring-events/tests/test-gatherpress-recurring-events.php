@@ -177,7 +177,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 
 		$this->assertSame( 'callback-return', $returned );
 		$this->assertSame( 'monthly', get_post_meta( $post_id, Rule::META_PREFIX . 'frequency', true ) );
-		$this->assertSame( '', get_post_meta( $post_id, Rule::META_PREFIX . 'interval', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, Rule::META_PREFIX . 'interval' ) );
 	}
 
 	/** The lift is released afterwards, and confined to its own post. */

@@ -154,6 +154,7 @@ if ( ! class_exists( 'Meetup_Admin' ) ) :
 				'Number of past meetups',
 				'Last meetup on',
 				'Last meetup RSVP count',
+				'Last meetup.com API sync',
 			);
 		}
 

@@ -84,6 +84,39 @@ $visa_canadian  = ! empty( $visa_options['visa-letter-canadian'] );
 
 			<tr>
 				<td class="tix-left">
+					<label for="visa-letter-passport-authority">
+						<?php echo esc_html__( 'Passport issuing authority (as on passport)', 'wordcamporg' ); ?><span class="tix-required-star">*</span>
+					</label>
+				</td>
+				<td class="tix-right">
+					<input type="text" name="visa-letter-passport-authority" id="visa-letter-passport-authority" value="<?php echo esc_attr( $visa_prefill['passport_authority'] ?? '' ); ?>" />
+				</td>
+			</tr>
+
+			<tr>
+				<td class="tix-left">
+					<label for="visa-letter-passport-issue-date">
+						<?php echo esc_html__( 'Passport issue date', 'wordcamporg' ); ?><span class="tix-required-star">*</span>
+					</label>
+				</td>
+				<td class="tix-right">
+					<input type="date" name="visa-letter-passport-issue-date" id="visa-letter-passport-issue-date" value="<?php echo esc_attr( $visa_prefill['passport_issue_date'] ?? '' ); ?>" />
+				</td>
+			</tr>
+
+			<tr>
+				<td class="tix-left">
+					<label for="visa-letter-passport-expiry-date">
+						<?php echo esc_html__( 'Passport expiry date', 'wordcamporg' ); ?><span class="tix-required-star">*</span>
+					</label>
+				</td>
+				<td class="tix-right">
+					<input type="date" name="visa-letter-passport-expiry-date" id="visa-letter-passport-expiry-date" value="<?php echo esc_attr( $visa_prefill['passport_expiry_date'] ?? '' ); ?>" />
+				</td>
+			</tr>
+
+			<tr>
+				<td class="tix-left">
 					<label for="visa-letter-date-of-birth">
 						<?php echo esc_html__( 'Date of birth', 'wordcamporg' ); ?><span class="tix-required-star">*</span>
 					</label>
@@ -107,7 +140,7 @@ $visa_canadian  = ! empty( $visa_options['visa-letter-canadian'] );
 			<tr>
 				<td class="tix-left">
 					<label for="visa-letter-mailing-address">
-						<?php echo esc_html__( 'Mailing address', 'wordcamporg' ); ?><span class="tix-required-star">*</span>
+						<?php echo esc_html__( 'Home address', 'wordcamporg' ); ?><span class="tix-required-star">*</span>
 					</label>
 				</td>
 				<td class="tix-right">

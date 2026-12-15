@@ -123,4 +123,45 @@ class Test_Campus_Connect_Application_Tracker extends Database_TestCase {
 
 		restore_current_blog();
 	}
+
+	/**
+	 * Test that create_campus_connect_tracker() stores the location as text.
+	 */
+	public function test_create_campus_connect_tracker_stores_location_as_text() {
+		switch_to_blog( EVENTS_ROOT_BLOG_ID );
+
+		$fields = array(
+			'name'      => $this->build_mock_field( 'Name', 'Jane Doe' ),
+			'email'     => $this->build_mock_field( 'Email', 'jane@example.com' ),
+			'username'  => $this->build_mock_field( 'Username', 'janedoe' ),
+			'campus'    => $this->build_mock_field( 'Campus', 'Reed College' ),
+			'city'      => $this->build_mock_field( 'City', 'Portland < em >Oregon< /em >' ),
+			'country'   => $this->build_mock_field( 'Country', 'United States' ),
+			'date'      => $this->build_mock_field( 'Date', '2027-05-01' ),
+			'attendees' => $this->build_mock_field( 'Number of Attendees', '100' ),
+		);
+
+		\WordPress_Community\Applications\JetpackIntegration\create_campus_connect_tracker(
+			12346,
+			$fields,
+			false,
+			array( 'entry_permalink' => 'https://events.wordpress.org/campusconnect/organize/' )
+		);
+
+		restore_current_blog();
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+
+		$posts = get_posts(
+			array(
+				'post_type'   => 'wordcamp',
+				'post_status' => 'any',
+				's'           => 'Reed College',
+			)
+		);
+
+		$this->assertNotEmpty( $posts );
+		$this->assertSame( 'Portland &lt; em >Oregon&lt; /em >, United States', get_post_meta( $posts[0]->ID, 'Location', true ) );
+
+		restore_current_blog();
+	}
 }

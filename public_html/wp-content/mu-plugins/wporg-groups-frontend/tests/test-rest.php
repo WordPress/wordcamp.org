@@ -274,7 +274,7 @@ class Test_Groups_REST extends Groups_TestCase {
 
 		wp_set_current_user( 0 );
 		add_filter( 'determine_current_user', $authenticate, 99 );
-		$response = rest_do_request( '/gpre/v1/event/20260817T100000/nonce' );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260817T100000/nonce' ) );
 		remove_filter( 'determine_current_user', $authenticate, 99 );
 
 		wp_set_current_user( $user_id );
@@ -691,6 +691,19 @@ class Test_Groups_REST extends Groups_TestCase {
 	}
 
 	/**
+	 * The About tab shows the group name and tagline as typed: WordPress stores both HTML-escaped.
+	 */
+	public function test_group_info_decodes_name_and_tagline() {
+		update_option( 'blogname', "Tom's Builders & Co" );
+		update_option( 'blogdescription', "Builders & engineers. Everyone's welcome." );
+
+		$data = get_group_info()->get_data();
+
+		$this->assertSame( "Tom's Builders & Co", $data['title'] );
+		$this->assertSame( "Builders & engineers. Everyone's welcome.", $data['description'] );
+	}
+
+	/**
 	 * A country code that no longer resolves still reports the stored location.
 	 *
 	 * The settings form is built from this response, so collapsing it to `null`
@@ -869,7 +882,7 @@ class Test_Groups_REST extends Groups_TestCase {
 		$update = $this->event_request( $this->base_event_params() + array( 'id' => $event_id ) );
 		$this->assertNotWPError( update_event( $update ) );
 
-		$this->assertSame( '', get_post_meta( $event_id, 'gatherpress_is_all_day', true ) );
+		$this->assertFalse( metadata_exists( 'post', $event_id, 'gatherpress_is_all_day' ) );
 		$this->assertStringEndsWith(
 			'18:00:00',
 			( new \GatherPress\Core\Event\Event( $event_id ) )->get_datetime()['datetime_start']

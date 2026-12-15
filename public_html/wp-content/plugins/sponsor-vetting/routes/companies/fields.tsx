@@ -3,6 +3,8 @@
  */
 
 import type { Field } from '@wordpress/dataviews';
+import type { ReactNode } from 'react';
+import { createContext, useContext } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __, sprintf } from '@wordpress/i18n';
 import { Badge, Link, Stack, Text } from '@wordpress/ui';
@@ -48,9 +50,13 @@ export function StatusBadge( { status, label }: { status: string; label: string 
  *
  * @param props       Props.
  * @param props.flags The flags.
- * @return The flags, one per line.
+ * @return The flags, one per line, or nothing for none, so a list row keeps no line for them.
  */
 export function Flags( { flags }: { flags: Flag[] } ) {
+	if ( ! flags.length ) {
+		return null;
+	}
+
 	return (
 		<Stack direction="column" gap="xs">
 			{ flags.map( ( flag ) => (
@@ -191,6 +197,43 @@ function getFollowUpField< Item >(
 }
 
 /**
+ * Whether a list shows a record's status beside its name, which the narrow list beside an open record does.
+ */
+export const StatusBesideName = createContext( false );
+
+/**
+ * A record's name in a list, with its status where the list shows that beside it.
+ *
+ * @param props        Props.
+ * @param props.name   The name.
+ * @param props.status The status.
+ * @return The name.
+ */
+function Name( { name, status }: { name: string; status: ReactNode } ) {
+	if ( ! useContext( StatusBesideName ) ) {
+		return name;
+	}
+
+	return (
+		<span className="sponsor-vetting__name">
+			{ name }
+			{ status }
+		</span>
+	);
+}
+
+/**
+ * A record's status in a list, unless the list shows it beside the name.
+ *
+ * @param props          Props.
+ * @param props.children The status.
+ * @return The status.
+ */
+function Status( { children }: { children: ReactNode } ) {
+	return useContext( StatusBesideName ) ? null : children;
+}
+
+/**
  * Builds the fields of the company list.
  *
  * @param statuses         The statuses.
@@ -202,6 +245,10 @@ export function getCompanyFields( {
 	company,
 	labels,
 }: Pick< Statuses, 'company' | 'labels' > ): Field< Company >[] {
+	const renderStatus = ( { status }: Company ) => (
+		<StatusBadge status={ status } label={ labels[ status ] ?? status } />
+	);
+
 	return [
 		{
 			id: 'title',
@@ -210,6 +257,7 @@ export function getCompanyFields( {
 			enableHiding: false,
 			filterBy: false,
 			getValue: ( { item } ) => getName( item ),
+			render: ( { item } ) => <Name name={ getName( item ) } status={ renderStatus( item ) } />,
 		},
 		{
 			id: 'domains',
@@ -223,7 +271,7 @@ export function getCompanyFields( {
 		...getStatusFields< Company >(
 			[ ...company.map( ( { slug } ) => slug ), TRASH ].map( ( status ) => toOption( status, labels ) ),
 			( { status } ) => status,
-			( { item } ) => <StatusBadge status={ item.status } label={ labels[ item.status ] ?? item.status } />
+			( { item } ) => <Status>{ renderStatus( item ) }</Status>
 		),
 		{
 			...getFollowUpField< Company >( ( { flags } ) => flags ),
@@ -359,7 +407,15 @@ export function getSponsorshipFields(
 	today: string
 ): Field< Sponsorship >[] {
 	const { labels } = statuses;
-	const getStatus = ( item: Sponsorship ) => getSponsorStatus( item, labels );
+	const renderStatus = ( item: Sponsorship ) => {
+		const { label, intent } = getSponsorStatus( item, labels );
+
+		return (
+			<Badge className="sponsor-vetting__status" intent={ intent }>
+				{ label }
+			</Badge>
+		);
+	};
 	/*
 	 * A field is sorted by its value, and a group is headed by it: so the heading says when, the date is the day
 	 * the event starts, and these know its other days. Events that start the same day sort as the last to end.
@@ -407,6 +463,9 @@ export function getSponsorshipFields(
 			enableHiding: false,
 			filterBy: false,
 			getValue: ( { item } ) => getSponsorName( item, item.company_summary ),
+			render: ( { item } ) => (
+				<Name name={ getSponsorName( item, item.company_summary ) } status={ renderStatus( item ) } />
+			),
 		},
 		{
 			id: 'event',
@@ -429,16 +488,8 @@ export function getSponsorshipFields(
 		},
 		...getStatusFields< Sponsorship >(
 			options,
-			( item ) => getStatus( item ).value,
-			( { item } ) => {
-				const { label, intent } = getStatus( item );
-
-				return (
-					<Badge className="sponsor-vetting__status" intent={ intent }>
-						{ label }
-					</Badge>
-				);
-			}
+			( item ) => getSponsorStatus( item, labels ).value,
+			( { item } ) => <Status>{ renderStatus( item ) }</Status>
 		),
 		getFollowUpField< Sponsorship >(
 			( item ) => {

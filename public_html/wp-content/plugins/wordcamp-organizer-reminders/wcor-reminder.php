@@ -8,6 +8,7 @@
 class WCOR_Reminder {
 	public const AUTOMATED_POST_TYPE_SLUG = 'organizer-reminder';
 	public const REQUIRED_CAPABILITY      = 'manage_options';
+	public const MANUAL_SEND_RESULT       = 'wcor_manual_email_sent_';
 
 	/**
 	 * Constructor
@@ -112,15 +113,35 @@ class WCOR_Reminder {
 	}
 
 	/**
+	 * Where `send_manual_email()` leaves its result for `admin_notices()`. One per login session,
+	 * so the notice shows in the browser that sent the e-mail.
+	 *
+	 * @return string
+	 */
+	public static function get_manual_send_result_key() {
+		return self::MANUAL_SEND_RESULT . get_current_user_id() . '_' . substr( wp_hash( wp_get_session_token() ), 0, 12 );
+	}
+
+	/**
 	 * Renders admin notices
 	 */
 	public function admin_notices() {
-		if ( isset( $_COOKIE['wcor_manual_email_sent'] ) ) {
-			list( $sent, $event ) = explode( ':', $_COOKIE['wcor_manual_email_sent'] );
-			setcookie( 'wcor_manual_email_sent', '', time() - HOUR_IN_SECONDS );
+		if ( ! current_user_can( self::REQUIRED_CAPABILITY ) ) {
+			return;
+		}
 
-			$wordcamp = get_post( $event );
-			if ( $sent ) {
+		$result_key = self::get_manual_send_result_key();
+		$result     = get_transient( $result_key );
+
+		if ( is_array( $result ) ) {
+			delete_transient( $result_key );
+
+			$wordcamp = get_post( absint( $result['wordcamp_id'] ?? 0 ) );
+			if ( ! $wordcamp || WCPT_POST_TYPE_ID !== $wordcamp->post_type ) {
+				return;
+			}
+
+			if ( ! empty( $result['sent'] ) ) {
 				?>
 				<div class="updated">
 					<p><?php printf( esc_html__( 'The e-mail was sent successfully to the recipient(s) for %s.', 'wordcamporg' ), esc_html( $wordcamp->post_title ) ); ?></p>
@@ -298,13 +319,26 @@ class WCOR_Reminder {
 		/** @var $WCOR_Mailer WCOR_Mailer */
 		global $WCOR_Mailer;
 
-		if ( empty( $form_values['wcor_manually_send'] ) || 'on' != $form_values['wcor_manually_send'] || in_array( $form_values['wcor_manually_send_wordcamp'], array( 'instructions', 'spacer' ) ) ) {
+		if ( empty( $form_values['wcor_manually_send'] ) || 'on' != $form_values['wcor_manually_send'] ) {
 			return;
 		}
 
-		$wordcamp = get_post( $form_values['wcor_manually_send_wordcamp'] );
+		// `get_post()` falls back to the global post (the reminder) when no WordCamp was selected.
+		$wordcamp = get_post( absint( $form_values['wcor_manually_send_wordcamp'] ?? 0 ) );
+		if ( ! $wordcamp || WCPT_POST_TYPE_ID !== $wordcamp->post_type ) {
+			return;
+		}
+
 		$sent = $WCOR_Mailer->send_manual_email( $email, $wordcamp );
 
-		setcookie( 'wcor_manual_email_sent', "{$sent}:{$wordcamp->ID}", time() + MINUTE_IN_SECONDS );
+		// Shown by `admin_notices()` after the redirect.
+		set_transient(
+			self::get_manual_send_result_key(),
+			array(
+				'sent'        => (bool) $sent,
+				'wordcamp_id' => $wordcamp->ID,
+			),
+			MINUTE_IN_SECONDS
+		);
 	}
 }

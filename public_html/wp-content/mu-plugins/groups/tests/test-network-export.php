@@ -821,6 +821,24 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
+	 * The group name reads as typed: WordPress stores the site title HTML-escaped.
+	 */
+	public function test_group_name_is_decoded() {
+		$brisbane = $this->group_sites['brisbane'];
+
+		update_blog_option( $brisbane, 'blogname', "Tom's Builders & Co" );
+		$this->assertSame( 'Tom&#039;s Builders &amp; Co', get_blog_option( $brisbane, 'blogname' ), 'Fixture precondition: the stored title is encoded.' );
+
+		$this->create_site_event( $brisbane, 'Brisbane Meetup' );
+		Network_Export\queue_export( array( $brisbane ) );
+		$this->drain_export();
+
+		$rows = get_site_option( Network_Export\EXPORT_OPTION )['rows'];
+
+		$this->assertSame( "Tom's Builders & Co", $rows[0]['group_name'] );
+	}
+
+	/**
 	 * A run stops at the batch boundary and every batch's rows survive into
 	 * the artifact — a resume that dropped its accumulated rows would leave
 	 * only the last batch's.
@@ -1227,7 +1245,7 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
-	 * Spreadsheet formula triggers are neutralised in every string column the
+	 * Spreadsheet formula triggers are neutralized in every string column the
 	 * export writes, not only in event titles.
 	 */
 	public function test_csv_cells_are_formula_escaped() {
@@ -1286,7 +1304,7 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
-	 * No attendee or organiser identity survives into the artifact or either
+	 * No attendee or organizer identity survives into the artifact or either
 	 * download format — the network export is aggregate-only by design.
 	 */
 	public function test_no_pii_in_artifact_or_output() {

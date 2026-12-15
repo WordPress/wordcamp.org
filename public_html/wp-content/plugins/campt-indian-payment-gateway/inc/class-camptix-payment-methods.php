@@ -115,7 +115,8 @@ class Camptix_Indian_Payment_Methods {
 	public function add_attendee_info( $attendee, $attendee_info, $current_count ) {
 		// Phone.
 		if ( ! empty( $_POST['tix_attendee_info'][ $current_count ]['phone'] ) ) {
-			$attendee->phone = trim( $_POST['tix_attendee_info'][ $current_count ]['phone'] );
+			// Still slashed: `save_attendee_info()` passes it to `update_post_meta()`, which unslashes it.
+			$attendee->phone = sanitize_text_field( $_POST['tix_attendee_info'][ $current_count ]['phone'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash
 		}
 
 		return $attendee;
@@ -154,7 +155,7 @@ class Camptix_Indian_Payment_Methods {
 		if ( $attendee_phone = get_post_meta( $attendee->ID, 'tix_phone', true ) ) {
 			$rows[] = array(
 				__( 'Phone Number', 'campt-indian-payment-gateway' ),
-				$attendee_phone,
+				esc_html( $attendee_phone ),
 			);
 		}
 

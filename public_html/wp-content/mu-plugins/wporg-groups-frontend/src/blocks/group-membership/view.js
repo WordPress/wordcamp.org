@@ -5,7 +5,7 @@
  */
 
 import { store, getContext } from '@wordpress/interactivity';
-import { goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
+import { fetchGatherPressNonce, goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
 
 store( 'wporg/group-membership', {
 	state: {
@@ -222,11 +222,7 @@ async function getNonce( ctx ) {
 	// Fallback: use the GatherPress nonce endpoint.
 	const apiBase = window.GatherPress?.urls?.eventApiUrl;
 	if ( apiBase ) {
-		const nonceResp = await sameOriginFetch( apiBase + '/nonce', {
-			credentials: 'same-origin',
-		} );
-		const nonceData = await nonceResp.json();
-		cachedNonce = nonceData.nonce;
+		cachedNonce = await fetchGatherPressNonce( apiBase );
 		return cachedNonce;
 	}
 	return '';

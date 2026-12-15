@@ -51,7 +51,7 @@ export default function RemoveMemberModal( { member, onClose, onRemoved } ) {
 				{},
 				sprintf(
 					/* translators: %s: member name. */
-					__( 'Remove %s from this group? Their RSVPs to upcoming events will be cancelled.', 'wordcamporg' ),
+					__( 'Remove %s from this group? Their RSVPs to upcoming events will be canceled.', 'wordcamporg' ),
 					member.name
 				)
 			),

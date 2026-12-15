@@ -44,6 +44,21 @@ export function sameOriginFetch( url, options ) {
 }
 
 /**
+ * Ask GatherPress for a REST nonce.
+ *
+ * GatherPress answers `/nonce` on POST only, so no cache keeps a visitor's nonce.
+ *
+ * @param {string} apiBase GatherPress's `gatherpress/v1/event` REST URL.
+ * @return {Promise<string>} The nonce, or an empty string.
+ */
+export async function fetchGatherPressNonce( apiBase ) {
+	const resp = await sameOriginFetch( apiBase + '/nonce', { method: 'POST', credentials: 'same-origin' } );
+	const data = await resp.json();
+
+	return data?.nonce || '';
+}
+
+/**
  * Send the browser to a login URL: on this site's origin, or WordPress.org's login.
  *
  * @param {string} url Login URL, from `wp_login_url()`.

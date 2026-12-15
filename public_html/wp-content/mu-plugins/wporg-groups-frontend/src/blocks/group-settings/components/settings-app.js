@@ -49,6 +49,13 @@ export default function SettingsApp( {
 				return;
 			}
 
+			// The same goes for the media library, opened from the logo field.
+			// It stays in the page, hidden, after it's closed.
+			const mediaModals = [ ...document.querySelectorAll( '.media-modal' ) ];
+			if ( mediaModals.some( ( modal ) => modal.getClientRects().length ) ) {
+				return;
+			}
+
 			if ( ev.key === 'Escape' ) {
 				ev.stopPropagation();
 				ev.preventDefault();

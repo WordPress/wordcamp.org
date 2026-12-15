@@ -31,6 +31,9 @@ add_filter( 'wp_unique_filename',                 __NAMESPACE__ . '\obscure_paym
 add_filter( 'wp_insert_post_data',                __NAMESPACE__ . '\keep_requester', 10, 2 );
 add_filter( 'wp_privacy_personal_data_exporters', __NAMESPACE__ . '\register_personal_data_exporters' );
 add_filter( 'wp_privacy_personal_data_erasers',   __NAMESPACE__ . '\register_personal_data_erasers'   );
+add_filter( 'xmlrpc_methods',                     __NAMESPACE__ . '\keep_budget_requests_out_of_xmlrpc' );
+add_filter( 'map_meta_cap',                       __NAMESPACE__ . '\keep_budget_requests_out_of_rest', 10, 4 );
+add_filter( 'wp_insert_attachment_data',          __NAMESPACE__ . '\keep_rest_files_off_budget_requests', 10, 4 );
 
 
 /**
@@ -68,12 +71,14 @@ function is_personal_data_tool_request() {
 /**
  * The post types this file acts on.
  *
- * Duplicates the `POST_TYPE` constants in `reimbursement-request.php` and `payment-request.php` rather than
- * referencing them: those files only load in the admin, and this one loads everywhere -- referencing them from
- * here fatals on front-end, REST, and XML-RPC requests. `Test_Privacy` asserts the two stay in step.
+ * Duplicates the `POST_TYPE` constants in `reimbursement-request.php`, `payment-request.php` and
+ * `sponsor-invoice.php` rather than referencing them: those files only load in the admin, and this one loads
+ * everywhere -- referencing them from here fatals on front-end, REST, and XML-RPC requests. `Test_Privacy`
+ * asserts they stay in step.
  */
 const REIMBURSEMENT_POST_TYPE   = 'wcb_reimbursement';
 const PAYMENT_REQUEST_POST_TYPE = 'wcp_payment_request';
+const SPONSOR_INVOICE_POST_TYPE = 'wcb_sponsor_invoice';
 
 
 /**
@@ -105,6 +110,141 @@ function get_budget_request_post_types() {
 	return array( REIMBURSEMENT_POST_TYPE, PAYMENT_REQUEST_POST_TYPE );
 }
 
+
+/**
+ * Leave budget requests out of XML-RPC.
+ *
+ * They're managed in the admin. Added as the server is built, so it applies to every XML-RPC endpoint and nothing
+ * else.
+ *
+ * @param array $methods The XML-RPC methods.
+ *
+ * @return array
+ */
+function keep_budget_requests_out_of_xmlrpc( $methods ) {
+	add_filter( 'map_meta_cap', __NAMESPACE__ . '\refuse_budget_request_caps', 10, 4 );
+	add_action( 'xmlrpc_call', __NAMESPACE__ . '\refuse_editing_budget_requests', 10, 2 );
+	add_filter( 'wp_insert_attachment_data', __NAMESPACE__ . '\keep_files_off_budget_requests', 10, 4 );
+
+	return $methods;
+}
+
+/**
+ * Leave budget requests out of the REST API, as out of XML-RPC.
+ *
+ * @param string[] $required_capabilities The primitive capabilities the requested one maps to.
+ * @param string   $requested_capability  The capability being checked.
+ * @param int      $user_id               The user being checked.
+ * @param array    $args                  Context, the post first.
+ *
+ * @return string[]
+ */
+function keep_budget_requests_out_of_rest( $required_capabilities, $requested_capability, $user_id, $args ) {
+	if ( ! wp_is_rest_endpoint() ) {
+		return $required_capabilities;
+	}
+
+	return refuse_budget_request_caps( $required_capabilities, $requested_capability, $user_id, $args );
+}
+
+/**
+ * Keep a file from being moved onto a budget request through the REST API.
+ *
+ * @param array $data        The attachment's post fields.
+ * @param array $postarr     The fields passed in, `ID` among them on an update.
+ * @param array $unsanitized Unused.
+ * @param bool  $update      Whether an existing attachment is being saved.
+ *
+ * @return array
+ */
+function keep_rest_files_off_budget_requests( $data, $postarr = array(), $unsanitized = array(), $update = false ) {
+	if ( ! wp_is_rest_endpoint() ) {
+		return $data;
+	}
+
+	return keep_files_off_budget_requests( $data, $postarr, $unsanitized, $update );
+}
+
+/**
+ * Keep a file from being moved onto a budget request. Files are added to a request on its screen in the admin.
+ *
+ * @param array $data        The attachment's post fields.
+ * @param array $postarr     The fields passed in, `ID` among them on an update.
+ * @param array $unsanitized Unused.
+ * @param bool  $update      Whether an existing attachment is being saved.
+ *
+ * @return array
+ */
+function keep_files_off_budget_requests( $data, $postarr = array(), $unsanitized = array(), $update = false ) {
+	if ( empty( $data['post_parent'] ) || ! is_budget_request( get_post( $data['post_parent'] ) ) ) {
+		return $data;
+	}
+
+	$data['post_parent'] = $update ? (int) get_post_field( 'post_parent', $postarr['ID'] ?? 0 ) : 0;
+
+	return $data;
+}
+
+/**
+ * Refuse `wp.editPost` on a budget request.
+ *
+ * @param string $method The XML-RPC method.
+ * @param array  $args   Its arguments, the post ID fourth.
+ */
+function refuse_editing_budget_requests( $method, $args ) {
+	if ( 'wp.editPost' !== $method || ! isset( $args[3] ) || ! is_numeric( $args[3] ) ) {
+		return;
+	}
+
+	if ( is_budget_request( get_post( (int) $args[3] ) ) ) {
+		wp_die(
+			esc_html__( 'Sorry, you are not allowed to edit this post.', 'wordcamporg' ),
+			'',
+			array( 'response' => 401 )
+		);
+	}
+}
+
+/**
+ * Refuse every capability on a budget request.
+ *
+ * @param string[] $required_capabilities The primitive capabilities the requested one maps to.
+ * @param string   $requested_capability  The capability being checked.
+ * @param int      $user_id               The user being checked.
+ * @param array    $args                  Context, the post first.
+ *
+ * @return string[]
+ */
+function refuse_budget_request_caps( $required_capabilities, $requested_capability, $user_id, $args ) {
+	$post_caps = array( 'read_post', 'read_page', 'edit_post', 'edit_page', 'delete_post', 'delete_page', 'publish_post' );
+
+	if ( ! in_array( $requested_capability, $post_caps, true ) ) {
+		return $required_capabilities;
+	}
+
+	if ( is_budget_request( get_capability_subject( $args ) ) ) {
+		return array( 'do_not_allow' );
+	}
+
+	return $required_capabilities;
+}
+
+/**
+ * Whether a post is a budget request, or a revision of one.
+ *
+ * @param WP_Post|null $post The post.
+ *
+ * @return bool
+ */
+function is_budget_request( $post ) {
+	if ( $post instanceof WP_Post && 'revision' === $post->post_type ) {
+		$post = get_post( $post->post_parent );
+	}
+
+	$budget_post_types = array( REIMBURSEMENT_POST_TYPE, PAYMENT_REQUEST_POST_TYPE, SPONSOR_INVOICE_POST_TYPE );
+
+	return $post instanceof WP_Post && in_array( $post->post_type, $budget_post_types, true );
+}
 
 /**
  * Keep a vendor payment or reimbursement request with the person who made it.

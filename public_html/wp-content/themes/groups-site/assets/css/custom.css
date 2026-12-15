@@ -256,6 +256,21 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: balance;
 }
 
+/* The logo is optional, and any shape: square ones are held to the height,
+   wide ones to the width. Without one the block prints nothing and the name
+   sits where it always has. */
+
+.groups-site-hero-title .wp-block-site-logo {
+	flex-shrink: 0;
+}
+
+.groups-site-hero-title .wp-block-site-logo img {
+	width: auto;
+	height: auto;
+	max-width: 200px;
+	max-height: 80px;
+}
+
 /* The mat is specced at 640×440 in the design file: 640px is half of the
    1280px content width (the media column's share), and the height comes from
    holding that 640/440 ratio, so the mat renders at exactly the specced size

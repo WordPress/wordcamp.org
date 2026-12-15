@@ -525,7 +525,7 @@ function collect_export_data( array $filters = array() ) {
 	return array(
 		'generated_gmt' => gmdate( 'Y-m-d H:i:s' ),
 		'group'         => array(
-			'name' => get_bloginfo( 'name' ),
+			'name' => html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ),
 			'url'  => home_url(),
 		),
 		'events'        => $export_events,

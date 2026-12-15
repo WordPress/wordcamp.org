@@ -78,8 +78,8 @@ class CampTix_Require_Login extends CampTix_Addon {
 			return;
 		}
 
-		// Bypass for coupon validation- the `tix_coupon_submit` value is set when "Apply Coupon" button is clicked.
-		if ( 'attendee_info' === $tix_action && isset( $_REQUEST['tix_coupon'], $_REQUEST['tix_coupon_submit'] ) ) {
+		// Let "Apply Coupon" through, on the same condition CampTix uses to show the ticket list again.
+		if ( 'attendee_info' === $tix_action && $camptix->is_coupon_apply_request() ) {
 			return;
 		}
 
@@ -1002,6 +1002,7 @@ class CampTix_Require_Login extends CampTix_Addon {
 			return;
 		}
 
+		update_post_meta( $attendee->ID, 'tix_edit_token', bin2hex( random_bytes( 16 ) ) );
 		update_post_meta( $attendee->ID, 'tix_username', $current_user->user_login );
 
 		if ( self::UNCONFIRMED_USERNAME == $old_username ) {

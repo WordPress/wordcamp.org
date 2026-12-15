@@ -45,7 +45,7 @@ final class Rest_API {
 			'gpre/v1',
 			'/event/(?P<recurrence_id>[0-9]{8}(?:T[0-9]{6})?)/nonce',
 			array(
-				'methods'             => WP_REST_Server::READABLE,
+				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => static function (): WP_REST_Response {
 					// Our own pages need no CORS headers to read the nonce, and
 					// the nonce is user-bound, so no foreign origin gets to see
@@ -56,13 +56,12 @@ final class Rest_API {
 
 					$response = new WP_REST_Response( array( 'nonce' => wp_create_nonce( 'wp_rest' ) ) );
 
-					// The answer depends on the origin, so nothing in front of
-					// us may serve one origin's response to another.
-					$response->header( 'Vary', 'Origin' );
+					// A nonce belongs to one visitor, so no cache may keep it.
+					$response->set_headers( array_filter( wp_get_nocache_headers() ) );
 
 					return $response;
 				},
-				'permission_callback' => array( self::class, 'is_same_origin_request' ),
+				'permission_callback' => array( self::class, 'can_read_nonce' ),
 			)
 		);
 
@@ -322,6 +321,16 @@ final class Rest_API {
 		$response->set_data( $data );
 
 		return $response;
+	}
+
+	/**
+	 * Whether a request may read the nonce: from this site's origin, never as JSONP. Mirrors GatherPress 0.37.2.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return bool Whether the request may read the nonce.
+	 */
+	public static function can_read_nonce( WP_REST_Request $request ): bool {
+		return null === $request->get_param( '_jsonp' ) && self::is_same_origin_request();
 	}
 
 	/**

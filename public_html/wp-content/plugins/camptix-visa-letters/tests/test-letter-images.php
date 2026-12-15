@@ -14,6 +14,17 @@ require_once WP_PLUGIN_DIR . '/wordcamp-docs/classes/class-wordcamp-docs-pdf-gen
  */
 class Test_CampTix_Visa_Letters_Images extends WP_UnitTestCase {
 	/**
+	 * Skip without GD, which makes the test images.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		if ( ! extension_loaded( 'gd' ) ) {
+			$this->markTestSkipped( 'The test images are made with GD.' );
+		}
+	}
+
+	/**
 	 * A small PNG with transparency, as GD writes it, so without a color profile.
 	 *
 	 * @return string

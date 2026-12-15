@@ -4350,6 +4350,10 @@ class CampTix_Plugin {
 			return;
 		}
 
+		if ( post_password_required( $post ) ) {
+			return;
+		}
+
 		$block         = $this->get_camptix_block( $post->post_content );
 		$shortcode_str = $this->get_camptix_shortcode_string( $post->post_content );
 
@@ -4615,7 +4619,7 @@ class CampTix_Plugin {
 			// Don't go past the start form if no payment methods are enabled.
 			$this->shortcode_contents = $this->form_start();
 		} elseif ( $tix_action ) {
-			if ( 'attendee_info' == $tix_action && isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) && ! empty( $_POST['tix_coupon'] ) ) {
+			if ( 'attendee_info' == $tix_action && $this->is_coupon_apply_request() ) {
 				$this->shortcode_contents = $this->form_start();
 			} elseif ( 'attendee_info' == $tix_action && isset( $this->error_flags['no_tickets_selected'] ) ) {
 				$this->shortcode_contents = $this->form_start();
@@ -4809,7 +4813,7 @@ class CampTix_Plugin {
 			$this->info( __( 'You are using a reservation, cool!', 'wordcamporg' ) );
 		}
 
-		if ( ! isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) || empty( $_POST['tix_coupon'] ) ) {
+		if ( ! $this->is_coupon_apply_request() ) {
 			if ( isset( $this->error_flags['no_tickets_selected'] ) && isset( $_GET['tix_action'] ) && 'attendee_info' == $_GET['tix_action'] ) {
 				if ( isset( $_POST['tix_tickets_selected'] ) && array_sum( $_POST['tix_tickets_selected'] ) ) {
 					$this->error( __( "It looks like somebody bought the last ticket(s) before you could complete your purchase. If you'd like to try to buy a different ticket, please try again.", 'wordcamporg' ) );
@@ -6391,6 +6395,15 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Whether the request is an "Apply Coupon" press with a coupon code filled in.
+	 *
+	 * @return bool
+	 */
+	public function is_coupon_apply_request() {
+		return isset( $_POST['tix_coupon_submit'] ) && ! empty( $_POST['tix_coupon'] );
+	}
+
+	/**
 	 * Return the tickets page URL.
 	 */
 	function get_tickets_url() {
@@ -7157,6 +7170,19 @@ class CampTix_Plugin {
 		$claimed = false;
 		try {
 			$this->verify_order( $this->order );
+
+			if ( ! $this->error_flags ) {
+				/**
+				 * Fires under the checkout lock, after the order is counted again and before its
+				 * drafts are written. For checks that must see other checkouts' seats; set an error
+				 * flag to refuse the order. Read live, and don't render: the lock is held.
+				 *
+				 * Not do_action(): it would pass a one-attendee order as the bare object.
+				 *
+				 * @param object[] $attendees Attendee objects for the order.
+				 */
+				do_action_ref_array( 'camptix_checkout_locked', array( $attendees ) );
+			}
 
 			// This count, under the lock, is the one that decides; the earlier checks may be stale.
 			if ( ! $this->error_flags ) {

@@ -91,7 +91,7 @@ function parse_landing_request( string $request ) {
 
 	return array(
 		'city' => $matches[1],
-		'year' => $is_year ? (int) $second : false,
+		'year' => $is_year ? $second : false,
 		'type' => ( '' !== $second && ! $is_year ) ? $second : false,
 	);
 }
@@ -248,9 +248,9 @@ function get_city_landing_sites( string $request_uri, int $limit ): array {
 	$year  = $landing['year'];
 	$title = $landing['type'];
 
-	if ( $year ) {
+	if ( false !== $year ) {
 		$regex = "^/$city/$year/";
-	} elseif ( $title ) {
+	} elseif ( false !== $title ) {
 		$regex = "^/$city/\d{4}/$title/";
 	} else {
 		$regex = "^/$city/";

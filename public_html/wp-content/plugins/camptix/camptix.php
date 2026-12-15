@@ -4350,6 +4350,10 @@ class CampTix_Plugin {
 			return;
 		}
 
+		if ( post_password_required( $post ) ) {
+			return;
+		}
+
 		$block         = $this->get_camptix_block( $post->post_content );
 		$shortcode_str = $this->get_camptix_shortcode_string( $post->post_content );
 

@@ -660,6 +660,59 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page that still needs its password is left alone.
+	 */
+	public function test_password_protected_page_is_not_processed() {
+		unset( $_REQUEST['tix_coupon'] );
+
+		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
+		wp_update_post(
+			array(
+				'ID'            => $page_id,
+				'post_password' => 'secret',
+			)
+		);
+
+		$this->run_template_redirect_for_page( $page_id );
+
+		$this->assertFalse( self::get_protected_property( 'did_template_redirect' ) );
+		$this->assertArrayNotHasKey( 'tix_coupon', $_REQUEST );
+	}
+
+	/**
+	 * Once the visitor has entered the page password, the page works as before.
+	 *
+	 * @expectedDeprecated get_page_by_title
+	 */
+	public function test_password_protected_page_is_processed_after_password() {
+		unset( $_REQUEST['tix_coupon'] );
+
+		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
+		wp_update_post(
+			array(
+				'ID'            => $page_id,
+				'post_password' => 'secret',
+			)
+		);
+
+		require_once ABSPATH . WPINC . '/class-phpass.php';
+		$hasher = new PasswordHash( 8, true );
+		$cookie = 'wp-postpass_' . COOKIEHASH;
+		$_COOKIE[ $cookie ] = $hasher->HashPassword( 'secret' );
+
+		try {
+			$this->run_template_redirect_for_page( $page_id );
+		} finally {
+			unset( $_COOKIE[ $cookie ] );
+		}
+
+		$this->assertTrue( self::get_protected_property( 'did_template_redirect' ) );
+		$this->assertSame( 'EARLYBIRD', $_REQUEST['tix_coupon'] );
+
+		unset( $_REQUEST['tix_coupon'] );
+	}
+
+	/**
 	 * Test backward compatibility: shortcode continues to work without block attributes.
 	 */
 	public function test_shortcode_still_detected() {

@@ -204,22 +204,24 @@ class WordCamp_Budget_Tool {
 			)
 		);
 
-		if ( ! $grant_lines ) {
+		$meta   = wp_list_filter( $lines, array( 'type' => 'meta' ) );
+		$amount = 0;
+
+		foreach ( $grant_lines as $line ) {
+			$amount += self::_get_real_value( (float) $line['amount'], $line['link'] ?? null, $meta );
+		}
+
+		// Every new budget starts with the line at 0, so an untouched line mustn't wipe a grant entered by hand.
+		if ( round( $amount, 2 ) <= 0 ) {
 			return;
 		}
 
-		$meta     = wp_list_filter( $lines, array( 'type' => 'meta' ) );
 		$currency = (string) current( wp_list_pluck( wp_list_filter( $meta, array( 'name' => 'currency' ) ), 'value' ) );
 		$wordcamp = get_wordcamp_post();
 
 		// The budget is posted by the organizer, so only a currency the tracker offers is copied.
 		if ( ! $wordcamp || ! array_key_exists( $currency, WordCamp_Budgets::get_currencies() ) ) {
 			return;
-		}
-
-		$amount = 0;
-		foreach ( $grant_lines as $line ) {
-			$amount += self::_get_real_value( (float) $line['amount'], $line['link'] ?? null, $meta );
 		}
 
 		$amount = number_format( $amount, 2, '.', '' );

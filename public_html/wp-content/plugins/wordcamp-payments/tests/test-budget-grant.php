@@ -150,9 +150,9 @@ class Test_Budget_Grant extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A budget without the line leaves a grant entered by hand alone.
+	 * The line every new budget starts with, left at 0, doesn't wipe a grant entered by hand.
 	 */
-	public function test_approval_without_community_sponsorships_keeps_grant(): void {
+	public function test_approval_with_untouched_community_sponsorships_keeps_grant(): void {
 		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
 		update_post_meta( self::$wordcamp_id, 'Global Sponsorship Grant Amount', '1500.00' );
 		update_post_meta( self::$wordcamp_id, 'Global Sponsorship Grant Currency', 'USD' );
@@ -160,6 +160,12 @@ class Test_Budget_Grant extends WP_UnitTestCase {
 
 		$this->approve_budget(
 			array(
+				array(
+					'type'     => 'income',
+					'category' => 'other',
+					'note'     => 'Community Sponsorships',
+					'amount'   => 0,
+				),
 				array(
 					'type'     => 'income',
 					'category' => 'other',

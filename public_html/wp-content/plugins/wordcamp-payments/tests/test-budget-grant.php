@@ -79,9 +79,15 @@ class Test_Budget_Grant extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Remove the central site, if this class created it.
+	 * Remove the tracker entry, and the central site if this class created it.
+	 *
+	 * The test suite only clears the current site's tables, not the central site's.
 	 */
 	public static function wpTearDownAfterClass(): void {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		wp_delete_post( self::$wordcamp_id, true );
+		restore_current_blog();
+
 		if ( self::$created_root_blog ) {
 			wp_delete_site( self::$created_root_blog );
 			self::$created_root_blog = null;

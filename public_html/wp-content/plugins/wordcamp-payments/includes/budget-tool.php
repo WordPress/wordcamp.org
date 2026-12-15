@@ -248,7 +248,7 @@ class WordCamp_Budget_Tool {
 	/**
 	 * Get the latest exchange rates, so the budget page can show each amount in US dollars.
 	 *
-	 * Kept network-wide for a day, so the rates service is asked once a day rather than once per camp.
+	 * Kept network-wide until the next UTC midnight, so the rates service is asked once a day rather than once per camp.
 	 *
 	 * @return float[] Units of each currency per US dollar, keyed by currency code. Empty when the rates can't be fetched.
 	 */
@@ -263,7 +263,7 @@ class WordCamp_Budget_Tool {
 		$rates = is_wp_error( $rates ) ? array() : $rates;
 
 		// A failed fetch retries for several seconds, so it's remembered too, though not for as long.
-		set_site_transient( 'wcb_budget_usd_rates', $rates, $rates ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
+		set_site_transient( 'wcb_budget_usd_rates', $rates, $rates ? strtotime( 'tomorrow' ) - time() : HOUR_IN_SECONDS );
 
 		return $rates;
 	}

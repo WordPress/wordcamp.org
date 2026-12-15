@@ -6391,17 +6391,17 @@ class CampTix_Plugin {
 	}
 
 	/**
-	 * Return the tickets page URL.
-	 */
-	/**
 	 * Whether the request is an "Apply Coupon" press with a coupon code filled in.
 	 *
 	 * @return bool
 	 */
 	public function is_coupon_apply_request() {
-		return isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) && ! empty( $_POST['tix_coupon'] );
+		return isset( $_POST['tix_coupon_submit'] ) && ! empty( $_POST['tix_coupon'] );
 	}
 
+	/**
+	 * Return the tickets page URL.
+	 */
 	function get_tickets_url() {
 		$tickets_url = home_url();
 

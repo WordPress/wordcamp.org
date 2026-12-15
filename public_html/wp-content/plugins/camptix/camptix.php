@@ -4615,7 +4615,7 @@ class CampTix_Plugin {
 			// Don't go past the start form if no payment methods are enabled.
 			$this->shortcode_contents = $this->form_start();
 		} elseif ( $tix_action ) {
-			if ( 'attendee_info' == $tix_action && isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) && ! empty( $_POST['tix_coupon'] ) ) {
+			if ( 'attendee_info' == $tix_action && $this->is_coupon_apply_request() ) {
 				$this->shortcode_contents = $this->form_start();
 			} elseif ( 'attendee_info' == $tix_action && isset( $this->error_flags['no_tickets_selected'] ) ) {
 				$this->shortcode_contents = $this->form_start();
@@ -4809,7 +4809,7 @@ class CampTix_Plugin {
 			$this->info( __( 'You are using a reservation, cool!', 'wordcamporg' ) );
 		}
 
-		if ( ! isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) || empty( $_POST['tix_coupon'] ) ) {
+		if ( ! $this->is_coupon_apply_request() ) {
 			if ( isset( $this->error_flags['no_tickets_selected'] ) && isset( $_GET['tix_action'] ) && 'attendee_info' == $_GET['tix_action'] ) {
 				if ( isset( $_POST['tix_tickets_selected'] ) && array_sum( $_POST['tix_tickets_selected'] ) ) {
 					$this->error( __( "It looks like somebody bought the last ticket(s) before you could complete your purchase. If you'd like to try to buy a different ticket, please try again.", 'wordcamporg' ) );
@@ -6393,6 +6393,15 @@ class CampTix_Plugin {
 	/**
 	 * Return the tickets page URL.
 	 */
+	/**
+	 * Whether the request is an "Apply Coupon" press with a coupon code filled in.
+	 *
+	 * @return bool
+	 */
+	public function is_coupon_apply_request() {
+		return isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) && ! empty( $_POST['tix_coupon'] );
+	}
+
 	function get_tickets_url() {
 		$tickets_url = home_url();
 

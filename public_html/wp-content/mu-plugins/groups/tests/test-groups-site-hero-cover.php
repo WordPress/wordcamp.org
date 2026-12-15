@@ -148,6 +148,36 @@ class Test_Groups_Site_Hero_Cover extends Groups_TestCase {
 	}
 
 	/**
+	 * The image drawn instead of core's keeps the loading hints core gave the block.
+	 *
+	 * On a static front page core renders that page's featured image first, and gives
+	 * it `fetchpriority="high"` as the first large image on the page.
+	 */
+	public function test_keeps_the_loading_hints_core_gave_the_hero() {
+		update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $this->create_image( 'cover.jpg' ) );
+		$this->go_to_front_page();
+
+		$block = array( 'attrs' => array( 'className' => 'groups-site-home-hero-image' ) );
+
+		$html = \WordCamp\Groups\Site\render_home_hero_image(
+			'<figure><img src="about.jpg" fetchpriority="high" decoding="async" /></figure>',
+			$block
+		);
+
+		$this->assertStringContainsString( 'cover.jpg', $html );
+		$this->assertStringContainsString( 'fetchpriority="high"', $html );
+		$this->assertStringNotContainsString( 'loading=', $html );
+
+		$html = \WordCamp\Groups\Site\render_home_hero_image(
+			'<figure><img src="about.jpg" loading="lazy" decoding="async" /></figure>',
+			$block
+		);
+
+		$this->assertStringContainsString( 'loading="lazy"', $html );
+		$this->assertStringNotContainsString( 'fetchpriority=', $html );
+	}
+
+	/**
 	 * A front-page template saved in the Site Editor between #1957 and #2350
 	 * has the hero image block without its class, inside the hero card. It
 	 * shows the cover too.

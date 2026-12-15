@@ -371,17 +371,29 @@ function render_home_hero_image( string $content, array $block ): string {
 		return $content;
 	}
 
+	$attributes = array(
+		// Set here: `hero_image_sizes()` only sees the block while core renders it.
+		'sizes' => HERO_IMAGE_SIZES['groups-site-home-hero-image'],
+		'style' => 'width:100%;height:100%;object-fit:cover;',
+	);
+
+	/*
+	 * Core has already rendered the block's own image, and spent the page's
+	 * `fetchpriority="high"` on it when it's the first large image. Keep its
+	 * loading hints on the image drawn instead, so the hero isn't left without them.
+	 */
+	$processor = new \WP_HTML_Tag_Processor( $content );
+
+	if ( $processor->next_tag( 'img' ) ) {
+		$fetchpriority = $processor->get_attribute( 'fetchpriority' );
+		$loading       = $processor->get_attribute( 'loading' );
+
+		$attributes['fetchpriority'] = is_string( $fetchpriority ) ? $fetchpriority : false;
+		$attributes['loading']       = is_string( $loading ) ? $loading : false;
+	}
+
 	$cover_id = \WordCamp\Groups\Frontend\REST\get_cover_image_id();
-	$image    = $cover_id ? wp_get_attachment_image(
-		$cover_id,
-		'large',
-		false,
-		array(
-			// Set here: `hero_image_sizes()` only sees the block while core renders it.
-			'sizes' => HERO_IMAGE_SIZES['groups-site-home-hero-image'],
-			'style' => 'width:100%;height:100%;object-fit:cover;',
-		)
-	) : '';
+	$image    = $cover_id ? wp_get_attachment_image( $cover_id, 'large', false, $attributes ) : '';
 
 	if ( ! $image ) {
 		return '';

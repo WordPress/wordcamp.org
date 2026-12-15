@@ -133,7 +133,14 @@ export default function DesignTab() {
 	};
 
 	const handleSave = async () => {
-		const sent = Object.fromEntries( dirtyImages.map( ( key ) => [ key, images[ key ] ] ) );
+		// An image changed and then changed back, like a site icon chosen and
+		// removed again, is left alone: sending it would still count as the
+		// organizers' choice, and the Meetup import would then skip it.
+		const sent = Object.fromEntries(
+			dirtyImages
+				.filter( ( key ) => images[ key ].id !== savedImages[ key ].id )
+				.map( ( key ) => [ key, images[ key ] ] )
+		);
 
 		setSaving( true );
 		setNotice( '' );
@@ -160,19 +167,27 @@ export default function DesignTab() {
 
 			// Put a refused image back the way it's saved, so the next save
 			// doesn't send it again and fail the same way.
-			// One chosen again while the save was in flight is left to the next save.
+			// One chosen again while the save was in flight is kept for the next save.
 			if ( refused && sent[ refused ] ) {
 				if ( imagesRef.current[ refused ].id === sent[ refused ].id ) {
 					setImages( ( current ) => ( { ...current, [ refused ]: savedImages[ refused ] } ) );
 					setDirtyImages( ( current ) => current.filter( ( key ) => key !== refused ) );
+					setNotice(
+						sprintf(
+							/* translators: %s: Why the image was refused. */
+							__( '%s The image was put back as it was. Save again to keep your other changes.', 'wordcamporg' ),
+							err.message
+						)
+					);
+				} else {
+					setNotice(
+						sprintf(
+							/* translators: %s: Why the image was refused. */
+							__( '%s The image you chose since then is kept. Save again to try it.', 'wordcamporg' ),
+							err.message
+						)
+					);
 				}
-				setNotice(
-					sprintf(
-						/* translators: %s: Why the image was refused. */
-						__( '%s The image was put back as it was. Save again to keep your other changes.', 'wordcamporg' ),
-						err.message
-					)
-				);
 			} else {
 				setNotice( err.message || __( 'Could not save settings.', 'wordcamporg' ) );
 			}
@@ -218,6 +233,8 @@ export default function DesignTab() {
 			label: __( 'Group logo', 'wordcamporg' ),
 			frameTitle: __( 'Select a logo', 'wordcamporg' ),
 			chooseLabel: __( 'Choose logo', 'wordcamporg' ),
+			replaceLabel: __( 'Replace logo', 'wordcamporg' ),
+			removeLabel: __( 'Remove logo', 'wordcamporg' ),
 			help: __(
 				'Shown next to your group’s name on the home page. Leave it empty to show only the name.',
 				'wordcamporg'
@@ -233,6 +250,8 @@ export default function DesignTab() {
 			label: __( 'Cover image', 'wordcamporg' ),
 			frameTitle: __( 'Select a cover image', 'wordcamporg' ),
 			chooseLabel: __( 'Choose cover image', 'wordcamporg' ),
+			replaceLabel: __( 'Replace cover image', 'wordcamporg' ),
+			removeLabel: __( 'Remove cover image', 'wordcamporg' ),
 			help: __(
 				'Shown beside your group’s name at the top of the home page, cropped to 16:9. Leave it empty and the name takes the full width.',
 				'wordcamporg'
@@ -248,6 +267,8 @@ export default function DesignTab() {
 			label: __( 'Site icon', 'wordcamporg' ),
 			frameTitle: __( 'Select a site icon', 'wordcamporg' ),
 			chooseLabel: __( 'Choose site icon', 'wordcamporg' ),
+			replaceLabel: __( 'Replace site icon', 'wordcamporg' ),
+			removeLabel: __( 'Remove site icon', 'wordcamporg' ),
 			help: __(
 				'Shown in browser tabs and when someone adds your group’s site to their phone’s home screen. Use a square image, at least 512 × 512 pixels.',
 				'wordcamporg'

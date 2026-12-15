@@ -1,6 +1,7 @@
 /**
- * The group settings Design tab sends an image only once it changes, and a
- * refused image or a change made during a save doesn't get stuck (#2593).
+ * The group settings Design tab sends an image only once it differs from the
+ * saved one, and a refused image or a change made during a save doesn't get
+ * stuck (#2593).
  */
 
 import { createElement } from 'react';
@@ -84,11 +85,11 @@ const GROUP_INFO = {
  */
 let posts;
 
-async function renderLoaded( onPost ) {
+async function renderLoaded( onPost, groupInfo = GROUP_INFO ) {
 	posts = [];
 	apiFetch.mockImplementation( ( options ) => {
 		if ( ! options.method ) {
-			return Promise.resolve( GROUP_INFO );
+			return Promise.resolve( groupInfo );
 		}
 
 		posts.push( options.data );
@@ -175,5 +176,90 @@ describe( 'Design tab', () => {
 		} );
 
 		expect( posts[ 1 ].site_logo ).toBe( 4 );
+	} );
+
+	it( 'leaves a site icon alone when it was chosen and removed again before saving', async () => {
+		const renderer = await renderLoaded( () => Promise.resolve( {} ), { ...GROUP_INFO, icon: { id: 0, url: '' } } );
+
+		await act( async () => {
+			picker( renderer, 'Site icon' ).props.onChange( 9, 'https://example.test/square.png' );
+		} );
+		await act( async () => {
+			picker( renderer, 'Site icon' ).props.onChange( 0, '' );
+		} );
+		await act( async () => {
+			saveButton( renderer ).props.onClick();
+		} );
+
+		// Sending `site_icon: 0` would mark the icon as the organizers' choice,
+		// and the Meetup import would then skip the group's photo.
+		expect( posts[ 0 ] ).not.toHaveProperty( 'site_icon' );
+	} );
+
+	it( 'still sends a saved site icon that was removed', async () => {
+		const renderer = await renderLoaded( () => Promise.resolve( {} ) );
+
+		await act( async () => {
+			picker( renderer, 'Site icon' ).props.onChange( 0, '' );
+		} );
+		await act( async () => {
+			saveButton( renderer ).props.onClick();
+		} );
+
+		expect( posts[ 0 ].site_icon ).toBe( 0 );
+	} );
+
+	it( 'names each image on its Replace and Remove buttons', async () => {
+		const renderer = await renderLoaded( () => Promise.resolve( {} ) );
+
+		expect( picker( renderer, 'Group logo' ).props ).toMatchObject( {
+			replaceLabel: 'Replace logo',
+			removeLabel: 'Remove logo',
+		} );
+		expect( picker( renderer, 'Cover image' ).props ).toMatchObject( {
+			replaceLabel: 'Replace cover image',
+			removeLabel: 'Remove cover image',
+		} );
+		expect( picker( renderer, 'Site icon' ).props ).toMatchObject( {
+			replaceLabel: 'Replace site icon',
+			removeLabel: 'Remove site icon',
+		} );
+	} );
+
+	it( 'keeps an icon chosen while a refused one was saving, and says so', async () => {
+		let refuse;
+		const renderer = await renderLoaded( () => new Promise( ( resolve, reject ) => ( refuse = reject ) ) );
+
+		await act( async () => {
+			picker( renderer, 'Site icon' ).props.onChange( 9, 'https://example.test/wide.png' );
+		} );
+		await act( async () => {
+			saveButton( renderer ).props.onClick();
+		} );
+		await act( async () => {
+			picker( renderer, 'Site icon' ).props.onChange( 11, 'https://example.test/square.png' );
+		} );
+		await act( async () => {
+			refuse( {
+				code: 'wporg_groups_invalid_site_icon',
+				message: 'The site icon must be a square image, at least 512 × 512 pixels.',
+			} );
+		} );
+
+		const notice = renderer.root.findByType( Notice ).props.children;
+
+		expect( picker( renderer, 'Site icon' ).props.imageId ).toBe( 11 );
+		expect( notice ).toContain( 'is kept' );
+		expect( notice ).not.toContain( 'put back' );
+
+		apiFetch.mockImplementation( ( options ) => {
+			posts.push( options.data );
+			return Promise.resolve( {} );
+		} );
+		await act( async () => {
+			saveButton( renderer ).props.onClick();
+		} );
+
+		expect( posts[ 1 ].site_icon ).toBe( 11 );
 	} );
 } );

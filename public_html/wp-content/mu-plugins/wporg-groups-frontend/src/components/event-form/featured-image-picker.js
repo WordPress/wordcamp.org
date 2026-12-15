@@ -25,6 +25,8 @@ import { getFeaturedImageHelp, getUploadSpaceNotice } from './featured-image-hel
  * displayed inline as a preview.
  *
  * The wording is the featured image's unless the caller passes its own.
+ * Replace and Remove keep their short text on screen, and say which image
+ * they act on to screen readers, since one form can hold several pickers.
  */
 export default function FeaturedImagePicker( {
 	imageId,
@@ -34,6 +36,8 @@ export default function FeaturedImagePicker( {
 	label = __( 'Featured image', 'wordcamporg' ),
 	frameTitle = __( 'Select a featured image', 'wordcamporg' ),
 	chooseLabel = __( 'Choose featured image', 'wordcamporg' ),
+	replaceLabel = __( 'Replace featured image', 'wordcamporg' ),
+	removeLabel = __( 'Remove featured image', 'wordcamporg' ),
 	help = getFeaturedImageHelp( window.wporgGroupsEventModal?.maxUploadSize || '' ),
 	disabled = false,
 } ) {
@@ -88,12 +92,18 @@ export default function FeaturedImagePicker( {
 						{ className: `${ classPrefix }__featured-actions` },
 						h(
 							Button,
-							{ variant: 'secondary', isSmall: true, onClick: openMediaFrame },
+							{ variant: 'secondary', isSmall: true, onClick: openMediaFrame, 'aria-label': replaceLabel },
 							__( 'Replace', 'wordcamporg' )
 						),
 						h(
 							Button,
-							{ variant: 'tertiary', isSmall: true, isDestructive: true, onClick: handleRemove },
+							{
+								variant: 'tertiary',
+								isSmall: true,
+								isDestructive: true,
+								onClick: handleRemove,
+								'aria-label': removeLabel,
+							},
 							__( 'Remove', 'wordcamporg' )
 						)
 					)

@@ -35,11 +35,29 @@ class Test_Budget_Grant extends WP_UnitTestCase {
 	protected static $wordcamp_id;
 
 	/**
-	 * Create the approver and the tracker entry.
+	 * The central site, when this class had to create it.
+	 *
+	 * @var int|null
+	 */
+	protected static $created_root_blog;
+
+	/**
+	 * Create the central site if needed, the approver and the tracker entry.
+	 *
+	 * The multisite test install only creates the default site, and `switch_to_blog()` doesn't check that one exists.
 	 *
 	 * @param \WP_UnitTest_Factory $factory The test factory.
 	 */
 	public static function wpSetUpBeforeClass( $factory ): void {
+		if ( ! get_site( WORDCAMP_ROOT_BLOG_ID ) ) {
+			self::$created_root_blog = $factory->blog->create(
+				array(
+					'blog_id'    => WORDCAMP_ROOT_BLOG_ID,
+					'network_id' => WORDCAMP_NETWORK_ID,
+				)
+			);
+		}
+
 		self::$network_admin = $factory->user->create(
 			array(
 				'role'       => 'administrator',
@@ -58,6 +76,16 @@ class Test_Budget_Grant extends WP_UnitTestCase {
 		);
 		update_post_meta( self::$wordcamp_id, '_site_id', $site_id );
 		restore_current_blog();
+	}
+
+	/**
+	 * Remove the central site, if this class created it.
+	 */
+	public static function wpTearDownAfterClass(): void {
+		if ( self::$created_root_blog ) {
+			wp_delete_site( self::$created_root_blog );
+			self::$created_root_blog = null;
+		}
 	}
 
 	/**

@@ -505,6 +505,108 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A camp row for the render tests, with $overrides applied.
+	 *
+	 * @param array $overrides
+	 *
+	 * @return array
+	 */
+	protected function camp_row( array $overrides = array() ) {
+		return array_merge(
+			array(
+				'rollup_key'          => 'local-5-9',
+				'mes_id'              => 0,
+				'wordcamp_id'         => 9,
+				'wordcamp_name'       => 'WordCamp Test',
+				'event_date'          => '2025-05-01',
+				'sponsor_name'        => 'Local Co',
+				'tier'                => 'Gold',
+				'spend_usd'           => 200.0,
+				'has_invoice'         => true,
+				'registered'          => 100,
+				'attended'            => 60,
+				'attendance_measured' => true,
+			),
+			$overrides
+		);
+	}
+
+	/**
+	 * An agreement with no events in the range shows its totals without an empty events table.
+	 */
+	public function test_render_leaves_out_the_events_table_without_events() {
+		$agreements = array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => 900.0,
+				'prorated'     => false,
+			),
+		);
+
+		$html = $this->render( array(), $agreements );
+
+		$this->assertStringContainsString( 'Total spend (USD)', $html );
+		$this->assertStringNotContainsString( 'Event Date', $html );
+	}
+
+	/**
+	 * A portfolio with events lists them.
+	 */
+	public function test_render_lists_the_events() {
+		$html = $this->render( array( $this->camp_row() ), array() );
+
+		$this->assertStringContainsString( 'Event Date', $html );
+		$this->assertStringContainsString( 'WordCamp Test', $html );
+	}
+
+	/**
+	 * When no event measured attendance, cost per checked-in attendee is a dash, with no note
+	 * about the measured events' spend next to it.
+	 */
+	public function test_render_has_no_measured_spend_note_when_nothing_was_measured() {
+		$row = $this->camp_row(
+			array(
+				'attended'            => 0,
+				'attendance_measured' => false,
+			)
+		);
+
+		$html = $this->render( array( $row ), array() );
+
+		$this->assertStringContainsString( 'attendance not measured at', $html );
+		$this->assertStringNotContainsString( 'spent at measured events', $html );
+	}
+
+	/**
+	 * When only some events measured attendance, the note says how much of the spend the
+	 * ratio uses.
+	 */
+	public function test_render_notes_the_measured_spend_when_some_events_were_measured() {
+		$rows = array(
+			$this->camp_row(
+				array(
+					'rollup_key'  => '7',
+					'mes_id'      => 7,
+					'wordcamp_id' => 1,
+				)
+			),
+			$this->camp_row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'wordcamp_id'         => 2,
+					'attended'            => 0,
+					'attendance_measured' => false,
+				)
+			),
+		);
+
+		$html = $this->render( $rows, array() );
+
+		$this->assertMatchesRegularExpression( '/from the\s+200\.00\s+spent at measured events/', $html );
+	}
+
+	/**
 	 * The methodology explains where agreement amounts come from.
 	 */
 	public function test_methodology_mentions_agreement_amounts() {

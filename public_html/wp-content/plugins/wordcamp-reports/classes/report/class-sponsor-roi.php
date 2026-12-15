@@ -547,6 +547,10 @@ class Sponsor_ROI extends Base {
 	 * goes into `measured_spend_usd`. An agreement with amounts but no camp rows still
 	 * gets a portfolio, so the money doesn't go missing.
 	 *
+	 * A portfolio is named after its first sponsor post, unless the agreement totals name the
+	 * agreement: then the agreement's title wins, so a flagship's own post linked case by case
+	 * can't head the agreement's portfolio.
+	 *
 	 * A camp's reach is counted once per portfolio, even when it has more than one of the
 	 * agreement's sponsor posts (a pushed copy and a post linked case by case). Their spend is
 	 * added up.
@@ -601,6 +605,7 @@ class Sponsor_ROI extends Base {
 				$portfolios[ $key ] = self::empty_portfolio( $agreement['sponsor_name'], (int) $mes_id );
 			}
 
+			$portfolios[ $key ]['sponsor_name']                 = $agreement['sponsor_name'];
 			$portfolios[ $key ]['totals']['agreement_usd']      = (float) $agreement['amount_usd'];
 			$portfolios[ $key ]['totals']['agreement_prorated'] = (bool) $agreement['prorated'];
 			$portfolios[ $key ]['totals']['agreement_skipped']  = (int) ( $agreement['skipped'] ?? 0 );

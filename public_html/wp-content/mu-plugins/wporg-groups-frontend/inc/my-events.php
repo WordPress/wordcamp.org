@@ -631,7 +631,7 @@ function get_past_occurrences( array $event_ids ): array {
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- As above.
-			"SELECT series_post_id, recurrence_id, datetime_start, datetime_start_gmt, timezone FROM {$table} WHERE series_post_id IN ( {$placeholders} ) AND datetime_end_gmt < %s AND status <> 'cancelled' ORDER BY datetime_start_gmt DESC",
+			"SELECT series_post_id, recurrence_id, datetime_start, datetime_start_gmt, datetime_end_gmt, timezone FROM {$table} WHERE series_post_id IN ( {$placeholders} ) AND datetime_end_gmt < %s AND status <> 'cancelled' ORDER BY datetime_start_gmt DESC",
 			$query_args
 		)
 	);

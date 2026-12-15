@@ -22,15 +22,19 @@
  * date counts for nobody, and nor does one that isn't published, as on
  * "Events you've attended".
  *
- * Two kinds of RSVP that weren't checked in still aren't no-shows:
+ * Three kinds of RSVP that weren't checked in still aren't no-shows:
  *
- *   - the event's author and hosts: the author is RSVP'd for them when they
- *     publish (`Organizer_Rsvp`), and they ran the event whether or not they
- *     checked themselves in;
- *   - anyone at an event imported from Meetup: the import keeps Meetup's
- *     "attended" as a check-in and "going" as attending, but leaves out
- *     Meetup's own no-shows, so "going" there says nothing about who missed
- *     it. Those events count who attended only.
+ *   - one made after its date had ended. Nobody was expecting that person
+ *     on the day. This is how an import of a past Meetup event arrives: the
+ *     import keeps Meetup's "attended" as a check-in and "going" as
+ *     attending, but leaves out Meetup's own no-shows, so "going" there says
+ *     nothing about who missed it. RSVPs an import brings in before the date,
+ *     and every RSVP to a series' dates (the import brings in none), were
+ *     there on the day like any other, so their no-shows count;
+ *   - the organizer's own RSVP made on publishing (`Organizer_RSVP`), whoever
+ *     published;
+ *   - the event's author's and hosts': they ran the event whether or not
+ *     they checked themselves in.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -44,13 +48,7 @@ use WordCamp\Groups\Frontend\Check_In;
 use WordCamp\Groups\Frontend\Event_Hosts;
 use WordCamp\Groups\Frontend\My_Events;
 
-/**
- * Post meta set on an event imported from Meetup.
- *
- * `WordCamp\Groups\Meetup_Import\EVENT_ID_META`, which lives in a plugin
- * that's only loaded on the Groups network.
- */
-const MEETUP_EVENT_ID_META = '_wporg_meetup_event_id';
+use const WordCamp\Groups\Frontend\Organizer_RSVP\AUTO_RSVP_META;
 
 /**
  * Attended and no-show counts for each of the given members.
@@ -83,11 +81,7 @@ function get_counts( array $user_ids ): array {
 		return $counts;
 	}
 
-	// The dates that have ended and weren't cancelled.
-	$past = array();
-	foreach ( My_Events\filter_to_past( $candidates ) as $date ) {
-		$past[ $date['event_id'] . '|' . $date['recurrence_id'] ] = true;
-	}
+	$ended = get_date_ends( $candidates );
 
 	Check_In\prime_check_ins( array_column( $candidates, 'comment_id' ) );
 
@@ -97,11 +91,13 @@ function get_counts( array $user_ids ): array {
 	foreach ( $candidates as $candidate ) {
 		$event_id = $candidate['event_id'];
 
-		if ( ! isset( $past[ $event_id . '|' . $candidate['recurrence_id'] ] ) ) {
+		$ended_at = $ended[ $event_id . '|' . $candidate['recurrence_id'] ] ?? null;
+
+		if ( null === $ended_at ) {
 			continue;
 		}
 
-		// A cancelled date of a series is already gone from `$past`; a
+		// A cancelled date of a series is already gone from `$ended`; a
 		// cancelled plain event isn't, as its date still passes.
 		$skipped[ $event_id ] ??= 'publish' !== get_post_status( $event_id )
 			|| ( new Event_Status( $event_id ) )->is_canceled();
@@ -119,29 +115,71 @@ function get_counts( array $user_ids ): array {
 			continue;
 		}
 
-		$exempt[ $event_id ] ??= get_no_show_exempt( $event_id );
+		$exempt[ $event_id ] ??= get_event_organizers( $event_id );
 
-		if ( true !== $exempt[ $event_id ] && ! in_array( $candidate['user_id'], $exempt[ $event_id ], true ) ) {
-			++$counts[ $candidate['user_id'] ]['noShows'];
+		if ( in_array( $candidate['user_id'], $exempt[ $event_id ], true ) ) {
+			continue;
 		}
+
+		$comment = get_comment( $candidate['comment_id'] );
+
+		if ( ! $comment || $comment->comment_date_gmt >= $ended_at || get_comment_meta( $candidate['comment_id'], AUTO_RSVP_META, true ) ) {
+			continue;
+		}
+
+		++$counts[ $candidate['user_id'] ]['noShows'];
 	}
 
 	return $counts;
 }
 
 /**
- * Who at an event can't be a no-show.
+ * When each of the candidates' dates ended, for the dates that have.
+ *
+ * The same dates as `My_Events\filter_to_past()`, cancelled series dates left
+ * out, with their end, which it doesn't give.
+ *
+ * @param array<int, array{event_id: int, recurrence_id: string}> $candidates RSVP candidates.
+ *
+ * @return array<string, string> GMT `Y-m-d H:i:s`, keyed by `event_id|recurrence_id`.
+ */
+function get_date_ends( array $candidates ): array {
+	$event_ids   = array_values( array_unique( array_column( $candidates, 'event_id' ) ) );
+	$series      = My_Events\get_series_datetimes( $event_ids );
+	$occurrences = My_Events\get_past_occurrences( $event_ids );
+	$now         = current_time( 'mysql', true );
+	$ends        = array();
+
+	foreach ( $candidates as $candidate ) {
+		$event_id      = $candidate['event_id'];
+		$recurrence_id = $candidate['recurrence_id'];
+
+		if ( '' !== $recurrence_id ) {
+			$end = $occurrences[ $event_id ][ $recurrence_id ]->datetime_end_gmt ?? null;
+		} else {
+			// A plain event, or an RSVP older than the recurring-events
+			// extension, which goes by the series' first date as in
+			// `My_Events\filter_to_past()`.
+			$end = $series[ $event_id ]->datetime_end_gmt ?? null;
+			$end = null !== $end && $end < $now ? $end : null;
+		}
+
+		if ( null !== $end ) {
+			$ends[ $event_id . '|' . $recurrence_id ] = (string) $end;
+		}
+	}
+
+	return $ends;
+}
+
+/**
+ * The user IDs of an event's author and hosts.
  *
  * @param int $event_id Event post ID.
  *
- * @return int[]|true The user IDs of its author and hosts, or true when nobody
- *                    can be, as for an event imported from Meetup.
+ * @return int[]
  */
-function get_no_show_exempt( int $event_id ) {
-	if ( '' !== (string) get_post_meta( $event_id, MEETUP_EVENT_ID_META, true ) ) {
-		return true;
-	}
-
+function get_event_organizers( int $event_id ): array {
 	$user_ids   = wp_list_pluck( Event_Hosts\get_event_hosts( $event_id ), 'ID' );
 	$user_ids[] = get_post_field( 'post_author', $event_id );
 

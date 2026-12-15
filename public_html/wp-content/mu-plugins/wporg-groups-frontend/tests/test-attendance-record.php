@@ -82,12 +82,29 @@ class Test_Groups_Attendance_Record extends Groups_TestCase {
 	}
 
 	/**
-	 * RSVP a member to an event.
+	 * RSVP a member to an event, as they would have before it: a month ago,
+	 * ahead of every date here.
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param int    $user_id  Member user ID.
+	 * @param string $status   RSVP status.
+	 * @param string $made     `strtotime()` time the RSVP was made.
 	 *
 	 * @return int The RSVP comment ID.
 	 */
-	private function rsvp( int $event_id, int $user_id, string $status = 'attending' ): int {
-		return (int) ( new Rsvp( $event_id ) )->save( $user_id, $status )['comment_id'];
+	private function rsvp( int $event_id, int $user_id, string $status = 'attending', string $made = '-30 days' ): int {
+		$comment_id = (int) ( new Rsvp( $event_id ) )->save( $user_id, $status )['comment_id'];
+		$made_at    = gmdate( 'Y-m-d H:i:s', strtotime( $made ) );
+
+		wp_update_comment(
+			array(
+				'comment_ID'       => $comment_id,
+				'comment_date'     => $made_at,
+				'comment_date_gmt' => $made_at,
+			)
+		);
+
+		return $comment_id;
 	}
 
 	/**
@@ -277,17 +294,18 @@ class Test_Groups_Attendance_Record extends Groups_TestCase {
 	}
 
 	/**
-	 * An event imported from Meetup counts who attended, never no-shows: the
-	 * import leaves out Meetup's own no-shows, so "going" there says nothing.
+	 * An RSVP made after its date ended, as an import of a past Meetup event
+	 * brings in, counts if checked in but is never a no-show: the import
+	 * leaves out Meetup's own no-shows, so "going" there says nothing.
 	 */
-	public function test_imported_meetup_event_counts_attended_only() {
-		$event_id = $this->create_event();
+	public function test_rsvp_made_after_the_date_is_not_a_no_show() {
+		$event_id = $this->create_event( '-3 days' );
 		$came     = $this->member();
 		$going    = $this->member();
 		update_post_meta( $event_id, '_wporg_meetup_event_id', '301234567' );
 
-		$this->check_in( $this->rsvp( $event_id, $came ) );
-		$this->rsvp( $event_id, $going );
+		$this->check_in( $this->rsvp( $event_id, $came, 'attending', 'now' ) );
+		$this->rsvp( $event_id, $going, 'attending', 'now' );
 
 		$counts = get_counts( array( $came, $going ) );
 
@@ -296,8 +314,41 @@ class Test_Groups_Attendance_Record extends Groups_TestCase {
 	}
 
 	/**
+	 * An event imported from Meetup before it happened took its RSVPs, and
+	 * its attendance, on the site, so its no-shows count like any other.
+	 */
+	public function test_meetup_event_imported_ahead_counts_no_shows() {
+		$event_id = $this->create_event( '-3 days' );
+		$came     = $this->member();
+		$stayed   = $this->member();
+		update_post_meta( $event_id, '_wporg_meetup_event_id', '301234567' );
+
+		$this->check_in( $this->rsvp( $event_id, $came, 'attending', '-10 days' ) );
+		$this->rsvp( $event_id, $stayed, 'attending', '-10 days' );
+
+		$this->assertSame( 1, $this->counts_for( $stayed )['noShows'] );
+	}
+
+	/**
+	 * The RSVP made for the organizer on publishing is never a no-show, even
+	 * when the organizer who published isn't the event's author or a host.
+	 */
+	public function test_organizer_rsvp_on_publish_is_not_a_no_show() {
+		$event_id  = $this->create_event();
+		$publisher = $this->member();
+		$came      = $this->member();
+
+		$this->check_in( $this->rsvp( $event_id, $came ) );
+		update_comment_meta( $this->rsvp( $event_id, $publisher ), '_wporg_groups_organizer_rsvp', 1 );
+
+		$this->assertSame( 0, $this->counts_for( $publisher )['noShows'] );
+	}
+
+	/**
 	 * Each date of a series counts on its own: check-ins on one date don't
-	 * make the RSVPs of another date into no-shows.
+	 * make the RSVPs of another date into no-shows. The series came from
+	 * Meetup, whose import brings in no RSVPs for a series, so every RSVP
+	 * here was made on the site and its no-shows count.
 	 */
 	public function test_each_date_of_a_series_counts_on_its_own() {
 		Recurring_Events_Database::maybe_install();
@@ -320,6 +371,7 @@ class Test_Groups_Attendance_Record extends Groups_TestCase {
 			)
 		);
 
+		update_post_meta( $event_id, '_wporg_meetup_event_id', '301234568' );
 		update_post_meta( $event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
 		update_post_meta( $event_id, Rule::META_PREFIX . 'interval', 1 );
 		update_post_meta( $event_id, Rule::META_PREFIX . 'weekdays', array( strtoupper( substr( $start->format( 'D' ), 0, 2 ) ) ) );

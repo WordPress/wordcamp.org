@@ -29,6 +29,13 @@ class MES_Sponsor_Group {
 	public const ENABLED_OPTION = 'mes_sponsor_groups_enabled';
 
 	/**
+	 * The Sponsor Groups screen's counts, worked out on the first cell that needs them.
+	 *
+	 * @var array|null { sponsors: int[], camps: array[] }, see render_count_column().
+	 */
+	protected $counts = null;
+
+	/**
 	 * Constructor
 	 */
 	public function __construct() {
@@ -41,6 +48,9 @@ class MES_Sponsor_Group {
 		add_action( self::TAXONOMY_SLUG . '_edit_form_fields', array( $this, 'markup_camera_wrangler_field' ) );
 		add_action( 'create_' . self::TAXONOMY_SLUG,           array( $this, 'save_camera_wrangler' ) );
 		add_action( 'edited_' . self::TAXONOMY_SLUG,           array( $this, 'save_camera_wrangler' ) );
+
+		add_filter( 'manage_edit-' . self::TAXONOMY_SLUG . '_columns',  array( $this, 'filter_count_columns' ) );
+		add_filter( 'manage_' . self::TAXONOMY_SLUG . '_custom_column', array( $this, 'render_count_column' ), 10, 3 );
 	}
 
 	/**
@@ -317,6 +327,65 @@ class MES_Sponsor_Group {
 		} elseif ( is_email( $address ) ) {
 			update_term_meta( $term_id, self::CAMERA_WRANGLER_META, $address );
 		}
+	}
+
+	/**
+	 * Swap core's Count column on the Sponsor Groups screen for Sponsors and Camps.
+	 *
+	 * Core counts assigned terms, and groups aren't assigned: sponsors and camps point at them
+	 * through post meta, so Count read 0 for every group.
+	 *
+	 * @param array $columns Column ID => header.
+	 *
+	 * @return array
+	 */
+	public function filter_count_columns( $columns ) {
+		unset( $columns['posts'] );
+
+		$columns['sponsors'] = __( 'Sponsors', 'wordcamporg' );
+		$columns['camps']    = __( 'Camps', 'wordcamporg' );
+
+		return $columns;
+	}
+
+	/**
+	 * Fill a Sponsors or Camps cell on the Sponsor Groups screen.
+	 *
+	 * @param string $content     The cell content so far.
+	 * @param string $column_name Column ID.
+	 * @param int    $term_id     Group term ID.
+	 *
+	 * @return string
+	 */
+	public function render_count_column( $content, $column_name, $term_id ) {
+		if ( ! in_array( $column_name, array( 'sponsors', 'camps' ), true ) ) {
+			return $content;
+		}
+
+		if ( null === $this->counts ) {
+			$this->counts = array(
+				'sponsors' => self::count_sponsors_by_group(),
+				'camps'    => self::count_camps_by_group(),
+			);
+		}
+
+		$term_id = absint( $term_id );
+
+		if ( 'sponsors' === $column_name ) {
+			return esc_html( number_format_i18n( $this->counts['sponsors'][ $term_id ] ?? 0 ) );
+		}
+
+		$camps = $this->counts['camps'][ $term_id ] ?? array(
+			'active' => 0,
+			'all'    => 0,
+		);
+
+		return esc_html( sprintf(
+			/* translators: 1: number of active WordCamps in the group, 2: number of WordCamps in the group, in any status. */
+			__( '%1$s active (%2$s in all)', 'wordcamporg' ),
+			number_format_i18n( $camps['active'] ),
+			number_format_i18n( $camps['all'] )
+		) );
 	}
 
 	/**

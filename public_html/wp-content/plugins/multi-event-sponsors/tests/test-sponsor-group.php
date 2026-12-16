@@ -697,4 +697,93 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$this->assertSame( array( 3, 7 ), MES_Sponsor_Group::get_stored_camp_groups( $camp_id ) );
 	}
+
+	/**
+	 * The Sponsor Groups screen's column filters are hooked.
+	 */
+	public function test_count_column_hooks_are_registered() {
+		$this->assertNotFalse( has_filter(
+			'manage_edit-' . MES_Sponsor_Group::TAXONOMY_SLUG . '_columns',
+			array( $GLOBALS['mes_sponsor_group'], 'filter_count_columns' )
+		) );
+		$this->assertNotFalse( has_filter(
+			'manage_' . MES_Sponsor_Group::TAXONOMY_SLUG . '_custom_column',
+			array( $GLOBALS['mes_sponsor_group'], 'render_count_column' )
+		) );
+	}
+
+	/**
+	 * Core's Count column makes way for Sponsors and Camps, at the end.
+	 */
+	public function test_filter_count_columns_swaps_count_for_sponsors_and_camps() {
+		$group = new MES_Sponsor_Group();
+		$out   = $group->filter_count_columns( array(
+			'cb'          => '<input type="checkbox" />',
+			'name'        => 'Name',
+			'description' => 'Description',
+			'slug'        => 'Slug',
+			'posts'       => 'Count',
+		) );
+
+		$this->assertSame( array( 'cb', 'name', 'description', 'slug', 'sponsors', 'camps' ), array_keys( $out ) );
+		$this->assertSame( 'Sponsors', $out['sponsors'] );
+		$this->assertSame( 'Camps', $out['camps'] );
+	}
+
+	/**
+	 * Both cells show the group's real counts.
+	 */
+	public function test_render_count_column_fills_both_cells() {
+		$group_id = $this->make_group();
+		$level    = $this->make_level();
+
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->make_camp( 'wcpt-scheduled', array( $group_id ) );
+		$this->make_camp( 'wcpt-needs-site', array( $group_id ) );
+		$this->make_camp( 'wcpt-closed', array( $group_id ) );
+
+		$group = new MES_Sponsor_Group();
+
+		$this->assertSame( '2', $group->render_count_column( '', 'sponsors', $group_id ) );
+		$this->assertSame( '2 active (3 in all)', $group->render_count_column( '', 'camps', $group_id ) );
+	}
+
+	/**
+	 * A group nothing points at reads as zero, not blank.
+	 */
+	public function test_render_count_column_reads_zero_for_an_empty_group() {
+		$group_id = $this->make_group();
+		$group    = new MES_Sponsor_Group();
+
+		$this->assertSame( '0', $group->render_count_column( '', 'sponsors', $group_id ) );
+		$this->assertSame( '0 active (0 in all)', $group->render_count_column( '', 'camps', $group_id ) );
+	}
+
+	/**
+	 * Other columns' content passes through untouched.
+	 */
+	public function test_render_count_column_leaves_other_columns_alone() {
+		$group = new MES_Sponsor_Group();
+
+		$this->assertSame( 'kept', $group->render_count_column( 'kept', 'slug', $this->make_group() ) );
+	}
+
+	/**
+	 * The counts are worked out once per screen load, not once per cell.
+	 */
+	public function test_render_count_column_counts_once_per_request() {
+		$group_id = $this->make_group();
+		$level    = $this->make_level();
+		$group    = new MES_Sponsor_Group();
+
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->assertSame( '1', $group->render_count_column( '', 'sponsors', $group_id ) );
+
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->assertSame( '1', $group->render_count_column( '', 'sponsors', $group_id ) );
+
+		$fresh = new MES_Sponsor_Group();
+		$this->assertSame( '2', $fresh->render_count_column( '', 'sponsors', $group_id ) );
+	}
 }

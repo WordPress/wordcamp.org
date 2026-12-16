@@ -525,8 +525,11 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 		$html = $this->render_box( $mes_id );
 
 		$this->assertStringContainsString( 'The end date is before the start date.', $html );
-		$this->assertStringContainsString( 'Deleted group (#999999)', $html );
-		$this->assertStringContainsString( 'That sponsor group no longer exists. The amount still counts toward the agreement. Pick another group, or Whole agreement.', $html );
+		$this->assertStringContainsString( "<option value=\"999999\" selected='selected'>", $html );
+		$this->assertStringContainsString( 'That sponsor group no longer exists. Pick another group, or Whole agreement.', $html );
+
+		// The row has an error, so it doesn't count: the note mustn't say it does.
+		$this->assertStringNotContainsString( 'still counts', $html );
 	}
 
 	/**

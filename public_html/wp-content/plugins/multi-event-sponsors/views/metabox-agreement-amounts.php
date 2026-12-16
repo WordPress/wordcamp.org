@@ -135,7 +135,14 @@ $all   = array_merge(
 			<?php if ( $deleted_group ) : ?>
 				<tr>
 					<td colspan="6">
-						<p class="mes-agreement-amounts-notice">That sponsor group no longer exists. The amount still counts toward the agreement. Pick another group, or Whole agreement.</p>
+						<p class="mes-agreement-amounts-notice">
+							<?php if ( '' === $row['error'] ) : ?>
+								That sponsor group no longer exists. The amount still counts toward the agreement. Pick another group, or Whole agreement.
+							<?php else : ?>
+								<?php // The error above already says why the row doesn't count. ?>
+								That sponsor group no longer exists. Pick another group, or Whole agreement.
+							<?php endif; ?>
+						</p>
 					</td>
 				</tr>
 			<?php endif; ?>

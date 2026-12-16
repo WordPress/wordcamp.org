@@ -245,6 +245,9 @@ class WordCamp_Coming_Soon_Page {
 
 		$wp_query->init();
 		status_header( 200 );
+
+		// Super Cache only caches a page whose query has a type, and the reset leaves none.
+		add_filter( 'wpsc_only_cache_known_pages', '__return_zero' );
 	}
 
 	/**

@@ -374,6 +374,16 @@ class Test_Placeholder_Privacy extends WP_UnitTestCase {
 	}
 
 	/**
+	 * While active, Super Cache may still cache the placeholder.
+	 */
+	public function test_placeholder_stays_cacheable_while_active() {
+		$this->fresh_active_plugin();
+
+		$this->go_to( '/' );
+		$this->assertEmpty( apply_filters( 'wpsc_only_cache_known_pages', 1 ) );
+	}
+
+	/**
 	 * `robots.txt` keeps its own handler while active.
 	 */
 	public function test_robots_request_is_kept_while_active() {
@@ -396,6 +406,7 @@ class Test_Placeholder_Privacy extends WP_UnitTestCase {
 		$this->go_to( '/?s=keynote' );
 		$this->assertTrue( is_search() );
 		$this->assertContains( 'search-results', get_body_class() );
+		$this->assertSame( 1, apply_filters( 'wpsc_only_cache_known_pages', 1 ) );
 
 		$this->go_to( '/?p=' . self::$organizer_id );
 		$this->assertTrue( is_singular() );

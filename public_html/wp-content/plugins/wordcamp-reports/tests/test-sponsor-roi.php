@@ -897,4 +897,51 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$this->assertSame( 150.0, $portfolio['totals']['measured_spend_usd'] );
 		$this->assertCount( 2, $portfolio['camps'] );
 	}
+
+	/**
+	 * An agreement's portfolio is named after the agreement, not after whichever of its
+	 * sponsor posts comes first, such as a flagship's own post linked case by case.
+	 */
+	public function test_compile_names_a_portfolio_after_its_agreement() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'   => '7',
+					'mes_id'       => 7,
+					'wordcamp_id'  => 1,
+					'sponsor_name' => 'Acme at WordCamp Flagship',
+				)
+			),
+			$this->row(
+				array(
+					'rollup_key'   => '7',
+					'mes_id'       => 7,
+					'wordcamp_id'  => 2,
+					'sponsor_name' => 'Acme Inc.',
+				)
+			),
+		);
+
+		$compiled = $this->report()->compile_report_data( $rows, $this->agreement_totals() );
+
+		$this->assertSame( 'Acme', $compiled['7']['sponsor_name'] );
+	}
+
+	/**
+	 * Without the agreement's totals, a portfolio keeps the name of its first sponsor post.
+	 */
+	public function test_compile_names_a_portfolio_after_its_first_post_without_agreement_totals() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'   => '7',
+					'mes_id'       => 7,
+					'wordcamp_id'  => 1,
+					'sponsor_name' => 'Acme Inc.',
+				)
+			),
+		);
+
+		$this->assertSame( 'Acme Inc.', $this->report()->compile_report_data( $rows )['7']['sponsor_name'] );
+	}
 }

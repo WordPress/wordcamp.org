@@ -86,7 +86,7 @@ defined( 'WPINC' ) || die();
 				<td>Cost per checked-in attendee</td>
 				<td>
 					<?php echo null !== $portfolio['ratios']['cost_per_attended'] ? esc_html( number_format_i18n( $portfolio['ratios']['cost_per_attended'], 2 ) ) : '—'; ?>
-					<?php if ( $portfolio['totals']['unmeasured_camps'] > 0 ) : ?>
+					<?php if ( $portfolio['totals']['unmeasured_camps'] > 0 && null !== $portfolio['ratios']['cost_per_attended'] ) : ?>
 						<em>
 							— from the
 							<?php echo esc_html( number_format_i18n( $portfolio['totals']['measured_spend_usd'], 2 ) ); ?>
@@ -98,51 +98,53 @@ defined( 'WPINC' ) || die();
 			</tbody>
 		</table>
 
-		<table class="widefat striped" style="max-width: 900px; margin-top: 8px;">
-			<thead>
-			<tr>
-				<th>WordCamp</th>
-				<th>Event Date</th>
-				<th>Tier</th>
-				<th>Spend (USD)</th>
-				<th>Registered</th>
-				<th>Checked In</th>
-			</tr>
-			</thead>
-			<tbody>
-			<?php foreach ( $portfolio['camps'] as $camp ) : ?>
+		<?php if ( ! empty( $portfolio['camps'] ) ) : ?>
+			<table class="widefat striped" style="max-width: 900px; margin-top: 8px;">
+				<thead>
 				<tr>
-					<td><?php echo esc_html( $camp['wordcamp_name'] ); ?></td>
-					<td><?php echo esc_html( $camp['event_date'] ); ?></td>
-					<td><?php echo esc_html( $camp['tier'] ); ?></td>
-					<td>
-						<?php echo esc_html( number_format_i18n( $camp['spend_usd'] ?? 0, 2 ) ); ?>
-						<?php if ( empty( $camp['has_invoice'] ) ) : ?>
-							<em>(no invoice)</em>
-						<?php endif; ?>
-					</td>
-					<td><?php echo esc_html( number_format_i18n( $camp['registered'] ) ); ?></td>
-					<td>
-						<?php if ( ! empty( $camp['attendance_measured'] ) ) : ?>
-							<?php echo esc_html( number_format_i18n( $camp['attended'] ) ); ?>
-						<?php elseif ( ! empty( $camp['attended'] ) ) : ?>
-							not measured (only <?php echo esc_html( number_format_i18n( $camp['attended'] ) ); ?> checked in)
-						<?php else : ?>
-							not measured
-						<?php endif; ?>
-					</td>
+					<th>WordCamp</th>
+					<th>Event Date</th>
+					<th>Tier</th>
+					<th>Spend (USD)</th>
+					<th>Registered</th>
+					<th>Checked In</th>
 				</tr>
-			<?php endforeach; ?>
-			</tbody>
-		</table>
+				</thead>
+				<tbody>
+				<?php foreach ( $portfolio['camps'] as $camp ) : ?>
+					<tr>
+						<td><?php echo esc_html( $camp['wordcamp_name'] ); ?></td>
+						<td><?php echo esc_html( $camp['event_date'] ); ?></td>
+						<td><?php echo esc_html( $camp['tier'] ); ?></td>
+						<td>
+							<?php echo esc_html( number_format_i18n( $camp['spend_usd'] ?? 0, 2 ) ); ?>
+							<?php if ( empty( $camp['has_invoice'] ) ) : ?>
+								<em>(no invoice)</em>
+							<?php endif; ?>
+						</td>
+						<td><?php echo esc_html( number_format_i18n( $camp['registered'] ) ); ?></td>
+						<td>
+							<?php if ( ! empty( $camp['attendance_measured'] ) ) : ?>
+								<?php echo esc_html( number_format_i18n( $camp['attended'] ) ); ?>
+							<?php elseif ( ! empty( $camp['attended'] ) ) : ?>
+								not measured (only <?php echo esc_html( number_format_i18n( $camp['attended'] ) ); ?> checked in)
+							<?php else : ?>
+								not measured
+							<?php endif; ?>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
 	<?php endforeach; ?>
 
 	<p class="description" style="margin-top: 16px;">
-		Spend counts paid invoices only (optionally paid + sent), normalized to USD at the event-date exchange rate.
+		Camp invoices count paid invoices only (optionally paid + sent), normalized to USD at the event-date exchange rate.
 		Registered = published attendee records; Checked In = attendees marked as attended via CampTix check-in.
 		"Not measured" means in-platform check-in wasn't used at that event, or too few attendees were checked in (under 25% by default) to count — the attendance there is unknown, not zero.
 		Reach numbers are whole-event audiences reached by the sponsor's placement, not per-sponsor interactions.
-		Agreement amounts are entered on the Multi-Event Sponsor agreement by network admins, as agreed, not as paid.
+		Agreement amounts are entered on the Multi-Event Sponsor agreement by network admins, as agreed, not as paid, and Total spend adds them to the camp invoices.
 		Each is converted to USD at its start date, and when its dates reach outside the date range, only the days inside count.
 		For cost per checked-in attendee, agreement amounts are split across events by registered attendees, and only the measured events' share counts.
 	</p>

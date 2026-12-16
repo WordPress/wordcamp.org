@@ -27,8 +27,8 @@ jQuery(document).ready(function($){
 		/**
 		 * Set the attendance status and save on server.
 		 */
-		toggle: function( attended ) {
-			this.save({ status: attended });
+		toggle: function( attended, options ) {
+			return this.save( { status: attended }, options );
 		},
 
 		/**
@@ -53,7 +53,7 @@ jQuery(document).ready(function($){
 					camptix_id: this.id
 				});
 
-				return wp.ajax.send( options ).done( function() { model.trigger( 'camptix:sync:end' ); } );
+				return wp.ajax.send( options ).always( function() { model.trigger( 'camptix:sync:end' ); } );
 
 			} else if ( method == 'update' ) {
 				options.data = _.extend( options.data || {}, {
@@ -62,7 +62,7 @@ jQuery(document).ready(function($){
 					camptix_id: this.id
 				});
 
-				return wp.ajax.send( options ).done( function() { model.trigger( 'camptix:sync:end' ) } );
+				return wp.ajax.send( options ).always( function() { model.trigger( 'camptix:sync:end' ); } );
 			}
 		}
 	});
@@ -168,6 +168,9 @@ jQuery(document).ready(function($){
 		render: function() {
 			var attendeeData = _.extend( this.model.toJSON(), { sort: this.controller.filterSettings.sort } );
 			this.$el.html( this.template( attendeeData ) );
+
+			// The list's swipe handler finds the attendee through the row.
+			this.$el.data( 'model', this.model );
 			return this;
 		},
 
@@ -191,6 +194,10 @@ jQuery(document).ready(function($){
 		toggle: function() {
 			// This touch was to stop a scroll.
 			if ( +new Date() - this.controller.lastScroll < 200 )
+				return;
+
+			// This click ended a swipe, which already did its job.
+			if ( +new Date() < this.controller.suppressClickUntil )
 				return;
 
 			var toggleView = new camptix.views.AttendeeToggleView({ model: this.model, controller: this.controller });
@@ -470,6 +477,70 @@ jQuery(document).ready(function($){
 	});
 
 	/**
+	 * Undo Bar View
+	 *
+	 * Says what a swipe just did, with a button to undo it, for 4 seconds.
+	 */
+	camptix.views.UndoBarView = Backbone.View.extend({
+		className: 'attendee-undo-bar',
+
+		attributes: {
+			role: 'status'
+		},
+
+		template: wp.template( 'attendee-undo' ),
+
+		events: {
+			'click .attendee-undo-button': 'undo'
+		},
+
+		initialize: function( options ) {
+			this.controller = options.controller;
+			this.attended = options.attended;
+			this.name = options.name;
+			this.kind = options.kind;
+			this.canUndo = false !== options.canUndo;
+			this.closed = false;
+		},
+
+		render: function() {
+			this.$el.html( this.template( { name: this.name, kind: this.kind, canUndo: this.canUndo } ) );
+			this.timer = setTimeout( _.bind( this.close, this ), 4000 );
+			return this;
+		},
+
+		/**
+		 * Reverse the swipe, once.
+		 */
+		undo: function() {
+			if ( this.closed ) {
+				return false;
+			}
+
+			var current = this.controller.collection && this.controller.collection.get( this.model.id ),
+				target = current || this.model;
+
+			this.close();
+
+			// After a search or Refresh the row on screen has a new model. Undo through
+			// it, starting from the swiped status, and keep the old one in step.
+			if ( target !== this.model ) {
+				target.set( 'status', this.attended );
+				this.model.set( 'status', ! this.attended );
+			}
+
+			this.controller.swipeAttendee( target, ! this.attended, { silent: true } );
+			return false;
+		},
+
+		close: function() {
+			clearTimeout( this.timer );
+			this.closed = true;
+			this.remove();
+		}
+	});
+
+	/**
 	 * Main Application View and controller.
 	 */
 	camptix.views.Application = Backbone.View.extend({
@@ -512,6 +583,7 @@ jQuery(document).ready(function($){
 			this.scroll = _.chain( this.scroll ).bind( this ).value();
 			this.$list = this.$el.find( '.attendees-list' );
 			this.$list.on( 'scroll', this.scroll );
+			this.setupSwipe();
 			this.$loading = this.$list.find( '.loading' );
 
 			this.on( 'search', _.debounce( this.search, 350 ), this );
@@ -650,6 +722,234 @@ jQuery(document).ready(function($){
 			this.filterView = new camptix.views.AttendeeFilterView({ controller: this, filterSettings: this.filterSettings });
 			this.$el.append( this.filterView.render().el );
 			return false;
+		},
+
+		/**
+		 * Let volunteers swipe a row: right to check someone in, left to undo it.
+		 *
+		 * One set of handlers on the list covers every row, including rows added
+		 * while scrolling or re-rendered after a change. Rows only allow vertical
+		 * panning (touch-action), so a mostly vertical drag stays a scroll.
+		 */
+		setupSwipe: function() {
+			var app = this;
+
+			this.swipe = null;
+			this.suppressClickUntil = 0;
+
+			this.$list.on( 'pointerdown', 'li.item', function( event ) {
+				var e = event.originalEvent;
+
+				if ( 'mouse' === e.pointerType && 0 !== e.button ) {
+					return;
+				}
+
+				// One drag at a time. A new first finger means the last drag's end got lost.
+				if ( app.swipe ) {
+					if ( ! e.isPrimary ) {
+						return;
+					}
+
+					app.cancelSwipe();
+				}
+
+				app.swipe = {
+					$row: $( this ),
+					model: $( this ).data( 'model' ),
+					startX: e.clientX,
+					startY: e.clientY,
+					dx: 0,
+					decided: null,
+					pointerId: e.pointerId
+				};
+			} );
+
+			// On the document, so a drag that ends outside the list (or after its row
+			// was re-rendered) still ends.
+			$( document ).on( 'pointermove', function( event ) {
+				app.swipeMove( event.originalEvent );
+			} );
+
+			$( document ).on( 'pointerup', function( event ) {
+				app.swipeEnd( event.originalEvent, false );
+			} );
+
+			$( document ).on( 'pointercancel', function( event ) {
+				app.swipeEnd( event.originalEvent, true );
+			} );
+		},
+
+		/**
+		 * Drop the current drag without acting on it.
+		 */
+		cancelSwipe: function() {
+			if ( this.swipe ) {
+				this.swipe.$row.removeClass( 'swiping swipe-right swipe-left' ).css( 'transform', '' );
+				this.swipe = null;
+			}
+		},
+
+		/**
+		 * Move the row with the finger, once the drag is clearly sideways.
+		 */
+		swipeMove: function( e ) {
+			var swipe = this.swipe, dx, dy;
+
+			if ( ! swipe || e.pointerId !== swipe.pointerId ) {
+				return;
+			}
+
+			// The mouse button was let go somewhere we didn't hear about.
+			if ( 'mouse' === e.pointerType && 0 === e.buttons ) {
+				this.cancelSwipe();
+				return;
+			}
+
+			dx = e.clientX - swipe.startX;
+			dy = e.clientY - swipe.startY;
+
+			if ( ! swipe.decided ) {
+				if ( Math.abs( dx ) < 10 && Math.abs( dy ) < 10 ) {
+					return;
+				}
+
+				// Anything that isn't clearly sideways is a scroll.
+				if ( Math.abs( dx ) <= 2 * Math.abs( dy ) ) {
+					this.swipe = null;
+					return;
+				}
+
+				swipe.decided = 'swipe';
+				swipe.$row.addClass( 'swiping' );
+
+				// Close the keyboard (after a search), so it doesn't cover the undo bar.
+				if ( document.activeElement && $( document.activeElement ).is( 'input, textarea' ) ) {
+					document.activeElement.blur();
+				}
+
+				try {
+					swipe.$row[0].setPointerCapture( e.pointerId );
+				} catch ( error ) {
+					// Not all browsers allow capture here; the list still gets the events.
+				}
+			}
+
+			swipe.dx = dx;
+			swipe.$row
+				.css( 'transform', 'translateX(' + dx + 'px)' )
+				.toggleClass( 'swipe-right', dx > 0 )
+				.toggleClass( 'swipe-left', dx < 0 );
+		},
+
+		/**
+		 * Finish a drag: act on a long enough swipe, then put the row back.
+		 */
+		swipeEnd: function( e, cancelled ) {
+			var swipe = this.swipe;
+
+			if ( ! swipe || e.pointerId !== swipe.pointerId ) {
+				return;
+			}
+
+			this.swipe = null;
+
+			if ( 'swipe' === swipe.decided ) {
+				this.suppressClickUntil = +new Date() + 400;
+
+				if ( ! cancelled && swipe.model && Math.abs( swipe.dx ) >= 0.4 * swipe.$row.outerWidth() ) {
+					this.swipeAttendee( swipe.model, swipe.dx > 0 );
+				}
+			}
+
+			swipe.$row.removeClass( 'swiping swipe-right swipe-left' ).css( 'transform', '' );
+		},
+
+		/**
+		 * Check an attendee in, or undo it, after a swipe.
+		 */
+		swipeAttendee: function( model, attended, options ) {
+			var app = this,
+				name = model.get( 'firstName' ) + ' ' + model.get( 'lastName' ),
+				previous = model.pendingSave,
+				done = $.Deferred(),
+				save;
+
+			if ( !! model.get( 'status' ) === attended ) {
+				return;
+			}
+
+			this.trigger( 'flush' );
+			this.adjustCount( attended ? 1 : -1 );
+
+			// Show the new status now, but send it only after any earlier save for this
+			// attendee has finished, so a quick Undo can't reach the server first.
+			model.set( 'status', attended );
+			model.pendingSave = done.promise();
+
+			save = function() {
+				var request = model.toggle( attended, {
+					error: function() {
+						// Put it back, unless a newer swipe has changed it since.
+						if ( !! model.get( 'status' ) === attended ) {
+							model.set( 'status', ! attended );
+							app.adjustCount( attended ? -1 : 1 );
+						}
+
+						app.showUndoBar( { model: model, attended: attended, name: name, kind: 'error', canUndo: false } );
+					}
+				} );
+
+				$.when( request ).always( function() {
+					done.resolve();
+				} );
+			};
+
+			if ( previous ) {
+				previous.always( save );
+			} else {
+				save();
+			}
+
+			if ( navigator.vibrate ) {
+				try {
+					navigator.vibrate( 30 );
+				} catch ( error ) {
+					// Some browsers block vibration until the page has been tapped.
+				}
+			}
+
+			window._camptixAttendanceSounds.beep();
+
+			// The undo itself doesn't get its own undo bar.
+			if ( ! ( options && options.silent ) ) {
+				this.showUndoBar( {
+					model: model,
+					attended: attended,
+					name: name,
+					kind: attended ? 'in' : 'out'
+				} );
+			}
+		},
+
+		/**
+		 * Update the header count, when this version of the page has one.
+		 */
+		adjustCount: function( delta ) {
+			if ( _.isFunction( this.adjustStats ) ) {
+				this.adjustStats( delta );
+			}
+		},
+
+		/**
+		 * Show the bar along the bottom, replacing any that is still showing.
+		 */
+		showUndoBar: function( options ) {
+			if ( this.undoBar ) {
+				this.undoBar.close();
+			}
+
+			this.undoBar = new camptix.views.UndoBarView( _.extend( { controller: this }, options ) );
+			$( document.body ).append( this.undoBar.render().el );
 		},
 
 		/**

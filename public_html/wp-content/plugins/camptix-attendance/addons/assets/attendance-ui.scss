@@ -313,6 +313,22 @@ li.item {
 
 		&.item {
 			cursor: pointer;
+			position: relative;
+			touch-action: pan-y;
+			transition: transform 0.2s, background-color 0.2s;
+		}
+
+		&.swiping {
+			transition: none;
+			user-select: none;
+		}
+
+		&.swipe-right {
+			background: #dff5e1;
+		}
+
+		&.swipe-left {
+			background: #eee;
 		}
 	}
 
@@ -480,6 +496,38 @@ li.item {
 
 .qr-scanner-active .qr-scanner-wrap {
 	display: block;
+}
+
+.attendee-undo-bar {
+	position: fixed;
+	left: 1em;
+	right: 1em;
+	bottom: 1em;
+	z-index: 400; // Above the header (300) and the QR scanner (299).
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px 10px 16px;
+	background: #333;
+	color: white;
+	font-size: 16px;
+	border-radius: 4px;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+
+	.attendee-undo-message {
+		flex: 1;
+	}
+
+	.attendee-undo-button {
+		padding: 8px 14px;
+		border: 0;
+		border-radius: 3px;
+		background: white;
+		color: #333;
+		font-size: 15px;
+		font-weight: 700;
+		cursor: pointer;
+	}
 }
 
 /** Animations, courtesy of https://github.com/lukehaas/css-loaders **/

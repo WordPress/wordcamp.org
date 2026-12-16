@@ -246,7 +246,17 @@ li.item .spinner:after {
     border-bottom: solid 1px #ddd;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0); }
     .attendees-list li.item {
-      cursor: pointer; }
+      cursor: pointer;
+      position: relative;
+      touch-action: pan-y;
+      transition: transform 0.2s, background-color 0.2s; }
+    .attendees-list li.swiping {
+      transition: none;
+      user-select: none; }
+    .attendees-list li.swipe-right {
+      background: #dff5e1; }
+    .attendees-list li.swipe-left {
+      background: #eee; }
   .attendees-list .toggle {
     display: block;
     float: left;
@@ -370,6 +380,33 @@ li.item .spinner:after {
     background: #ccc;
     width: 150px;
     height: 150px; }
+
+.attendee-undo-bar {
+  position: fixed;
+  left: 1em;
+  right: 1em;
+  bottom: 1em;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  background: #333;
+  color: white;
+  font-size: 16px;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+  .attendee-undo-bar .attendee-undo-message {
+    flex: 1; }
+  .attendee-undo-bar .attendee-undo-button {
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 3px;
+    background: white;
+    color: #333;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer; }
 
 /** Animations, courtesy of https://github.com/lukehaas/css-loaders **/
 @-webkit-keyframes load1 {

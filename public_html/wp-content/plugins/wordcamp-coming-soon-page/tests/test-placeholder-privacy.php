@@ -374,10 +374,13 @@ class Test_Placeholder_Privacy extends WP_UnitTestCase {
 	}
 
 	/**
-	 * While active, Super Cache may still cache the placeholder.
+	 * While active, Super Cache may cache the placeholder for the home page only.
 	 */
-	public function test_placeholder_stays_cacheable_while_active() {
+	public function test_only_the_home_placeholder_is_cacheable_while_active() {
 		$this->fresh_active_plugin();
+
+		$this->go_to( '/?p=' . self::$organizer_id );
+		$this->assertSame( 1, apply_filters( 'wpsc_only_cache_known_pages', 1 ) );
 
 		$this->go_to( '/' );
 		$this->assertEmpty( apply_filters( 'wpsc_only_cache_known_pages', 1 ) );

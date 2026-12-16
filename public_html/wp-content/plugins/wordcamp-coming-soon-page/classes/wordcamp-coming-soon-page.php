@@ -227,7 +227,7 @@ class WordCamp_Coming_Soon_Page {
 	 * favicon keep their own handlers.
 	 */
 	public function reset_main_query() {
-		global $wp_query;
+		global $wp, $wp_query;
 
 		if ( ! $this->override_theme_template || is_robots() || is_favicon() ) {
 			return;
@@ -247,7 +247,10 @@ class WordCamp_Coming_Soon_Page {
 		status_header( 200 );
 
 		// Super Cache only caches a page whose query has a type, and the reset leaves none.
-		add_filter( 'wpsc_only_cache_known_pages', '__return_zero' );
+		// Only the home page is let through, so what is cached can't show which other URLs exist.
+		if ( empty( $wp->query_vars ) ) {
+			add_filter( 'wpsc_only_cache_known_pages', '__return_zero' );
+		}
 	}
 
 	/**

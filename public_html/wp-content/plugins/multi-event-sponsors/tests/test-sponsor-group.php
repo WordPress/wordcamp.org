@@ -586,6 +586,21 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The camp counts a group is expected to have.
+	 *
+	 * @param int $active
+	 * @param int $all
+	 *
+	 * @return array
+	 */
+	protected function expected_camps( $active, $all ) {
+		return array(
+			'active' => $active,
+			'all'    => $all,
+		);
+	}
+
+	/**
 	 * Sponsors count where they're published and have a level; drafts don't.
 	 */
 	public function test_count_sponsors_counts_published_sponsors_with_a_level() {
@@ -594,7 +609,13 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		$level   = $this->make_level();
 
 		$this->make_sponsor( 'publish', array( $group_a => $level ) );
-		$this->make_sponsor( 'publish', array( $group_a => $level, $group_b => $level ) );
+		$this->make_sponsor(
+			'publish',
+			array(
+				$group_a => $level,
+				$group_b => $level,
+			)
+		);
 		$this->make_sponsor( 'draft', array( $group_a => $level ) );
 
 		$counts = MES_Sponsor_Group::count_sponsors_by_group();
@@ -610,7 +631,13 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		$group_a = $this->make_group();
 		$group_b = $this->make_group();
 
-		$this->make_sponsor( 'publish', array( $group_a => 0, $group_b => '' ) );
+		$this->make_sponsor(
+			'publish',
+			array(
+				$group_a => 0,
+				$group_b => '',
+			)
+		);
 
 		$counts = MES_Sponsor_Group::count_sponsors_by_group();
 
@@ -631,7 +658,7 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$counts = MES_Sponsor_Group::count_camps_by_group();
 
-		$this->assertSame( array( 'active' => 2, 'all' => 3 ), $counts[ $group ] );
+		$this->assertSame( $this->expected_camps( 2, 3 ), $counts[ $group ] );
 	}
 
 	/**
@@ -645,8 +672,8 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$counts = MES_Sponsor_Group::count_camps_by_group();
 
-		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group_a ] );
-		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group_b ] );
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group_a ] );
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group_b ] );
 	}
 
 	/**
@@ -659,7 +686,7 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$counts = MES_Sponsor_Group::count_camps_by_group();
 
-		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group ] );
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group ] );
 	}
 
 	/**
@@ -686,7 +713,7 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$counts = MES_Sponsor_Group::count_camps_by_group();
 
-		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group ] );
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group ] );
 	}
 
 	/**

@@ -359,6 +359,50 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed rate lookup reaches the report screen as an error, with no results under it.
+	 */
+	public function test_render_html_shows_a_failed_rate_lookup() {
+		$this->agreement( array( $this->row( array( 'currency' => 'EUR' ) ) ) );
+
+		$options = array(
+			'cache_data' => false,
+			'public'     => false,
+		);
+
+		$report = new class( '2025-01-01', '2025-12-31', 0, $options ) extends Sponsor_ROI {
+			/**
+			 * No camp rows, so only the agreement's amount needs a rate.
+			 *
+			 * @return array
+			 */
+			public function get_data() {
+				return array();
+			}
+		};
+
+		$report->xrt = new class() {
+			/**
+			 * Stubbed rates lookup that fails.
+			 *
+			 * @param string $date
+			 *
+			 * @return \WP_Error
+			 */
+			public function get_rates( $date ) {
+				return new \WP_Error( 'request_error', 'API down' );
+			}
+		};
+
+		ob_start();
+		$report->render_html();
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'notice-error', $html );
+		$this->assertStringContainsString( 'API down', $html );
+		$this->assertStringNotContainsString( 'MES agreement #', $html );
+	}
+
+	/**
 	 * The report's agreement filter limits the agreements too.
 	 */
 	public function test_mes_filter_limits_the_agreements() {

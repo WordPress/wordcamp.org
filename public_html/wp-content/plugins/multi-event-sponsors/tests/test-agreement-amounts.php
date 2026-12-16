@@ -528,4 +528,29 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Deleted group (#999999)', $html );
 		$this->assertStringContainsString( 'That sponsor group no longer exists. The amount still counts toward the agreement. Pick another group, or Whole agreement.', $html );
 	}
+
+	/**
+	 * The box and its save are hooked to the mes post type's own actions.
+	 */
+	public function test_hooks_are_registered() {
+		$amounts = $GLOBALS['mes_agreement_amounts'];
+
+		$this->assertSame( 10, has_action( 'add_meta_boxes_' . MES_Sponsor::POST_TYPE_SLUG, array( $amounts, 'add_meta_box' ) ) );
+		$this->assertSame( 10, has_action( 'save_post_' . MES_Sponsor::POST_TYPE_SLUG, array( $amounts, 'save' ) ) );
+	}
+
+	/**
+	 * Saving an agreement through WordPress's own hook stores the rows.
+	 */
+	public function test_save_runs_through_its_hook() {
+		$mes_id = $this->create_agreement();
+
+		$this->submit( array( $this->valid_row() ) );
+		do_action( 'save_post_' . MES_Sponsor::POST_TYPE_SLUG, $mes_id, get_post( $mes_id ), true );
+
+		$rows = MES_Agreement_Amounts::get_rows( $mes_id );
+
+		$this->assertCount( 1, $rows );
+		$this->assertSame( '', $rows[0]['error'] );
+	}
 }

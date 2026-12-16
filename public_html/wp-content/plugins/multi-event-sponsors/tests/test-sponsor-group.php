@@ -527,4 +527,174 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		unset( $_POST['camera-wrangler-email'], $_POST['mes_group_camera_wrangler_nonce'] );
 	}
+
+	/**
+	 * Create a sponsor group.
+	 *
+	 * @return int Term ID.
+	 */
+	protected function make_group() {
+		return self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+	}
+
+	/**
+	 * Create a sponsorship level.
+	 *
+	 * @return int Level post ID.
+	 */
+	protected function make_level() {
+		return self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
+	}
+
+	/**
+	 * Create a sponsor with a saved group → level map.
+	 *
+	 * @param string $status Post status.
+	 * @param array  $map    Group term ID => level post ID, stored as given.
+	 *
+	 * @return int Sponsor post ID.
+	 */
+	protected function make_sponsor( $status, array $map ) {
+		$sponsor_id = self::factory()->post->create( array(
+			'post_type'   => MES_Sponsor::POST_TYPE_SLUG,
+			'post_status' => $status,
+		) );
+
+		update_post_meta( $sponsor_id, 'mes_group_sponsorships', $map );
+
+		return $sponsor_id;
+	}
+
+	/**
+	 * Create a WordCamp post with saved groups.
+	 *
+	 * @param string $status    Post status.
+	 * @param mixed  $groups    Stored as the camp's group meta, as given.
+	 * @param string $post_type Post type, `wordcamp` unless a test needs another.
+	 *
+	 * @return int Post ID.
+	 */
+	protected function make_camp( $status, $groups, $post_type = 'wordcamp' ) {
+		$camp_id = self::factory()->post->create( array(
+			'post_type'   => $post_type,
+			'post_status' => $status,
+		) );
+
+		update_post_meta( $camp_id, MES_Sponsor_Group::CAMP_META_KEY, $groups );
+
+		return $camp_id;
+	}
+
+	/**
+	 * Sponsors count where they're published and have a level; drafts don't.
+	 */
+	public function test_count_sponsors_counts_published_sponsors_with_a_level() {
+		$group_a = $this->make_group();
+		$group_b = $this->make_group();
+		$level   = $this->make_level();
+
+		$this->make_sponsor( 'publish', array( $group_a => $level ) );
+		$this->make_sponsor( 'publish', array( $group_a => $level, $group_b => $level ) );
+		$this->make_sponsor( 'draft', array( $group_a => $level ) );
+
+		$counts = MES_Sponsor_Group::count_sponsors_by_group();
+
+		$this->assertSame( 2, $counts[ $group_a ] );
+		$this->assertSame( 1, $counts[ $group_b ] );
+	}
+
+	/**
+	 * A group with an empty level isn't one the sponsor is in.
+	 */
+	public function test_count_sponsors_skips_empty_levels() {
+		$group_a = $this->make_group();
+		$group_b = $this->make_group();
+
+		$this->make_sponsor( 'publish', array( $group_a => 0, $group_b => '' ) );
+
+		$counts = MES_Sponsor_Group::count_sponsors_by_group();
+
+		$this->assertArrayNotHasKey( $group_a, $counts );
+		$this->assertArrayNotHasKey( $group_b, $counts );
+	}
+
+	/**
+	 * Active statuses count in both numbers, other statuses only in "all", trash in neither.
+	 */
+	public function test_count_camps_splits_active_and_all() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group ) );
+		$this->make_camp( 'wcpt-needs-site', array( $group ) );
+		$this->make_camp( 'wcpt-closed', array( $group ) );
+		$this->make_camp( 'trash', array( $group ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( array( 'active' => 2, 'all' => 3 ), $counts[ $group ] );
+	}
+
+	/**
+	 * A camp in two groups counts in each.
+	 */
+	public function test_count_camps_counts_a_camp_in_each_of_its_groups() {
+		$group_a = $this->make_group();
+		$group_b = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group_a, $group_b ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group_a ] );
+		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group_b ] );
+	}
+
+	/**
+	 * A group listed more than once on a camp counts the camp once.
+	 */
+	public function test_count_camps_counts_a_repeated_group_once() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group, $group, (string) $group ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group ] );
+	}
+
+	/**
+	 * Meta that isn't a list, and posts that aren't WordCamps, don't count.
+	 */
+	public function test_count_camps_ignores_non_array_meta_and_other_post_types() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', 'oops' );
+		$this->make_camp( 'publish', array( $group ), 'post' );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertArrayNotHasKey( $group, $counts );
+	}
+
+	/**
+	 * An ID that's no longer a group doesn't get in the way of the real ones.
+	 */
+	public function test_count_camps_ignores_missing_terms() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group, 999999 ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( array( 'active' => 1, 'all' => 1 ), $counts[ $group ] );
+	}
+
+	/**
+	 * The stored groups read the same after the shared clean-up of the IDs.
+	 */
+	public function test_get_stored_camp_groups_unchanged() {
+		$camp_id = $this->make_camp( 'wcpt-scheduled', array( '3', 3, 0, '7' ) );
+
+		$this->assertSame( array( 3, 7 ), MES_Sponsor_Group::get_stored_camp_groups( $camp_id ) );
+	}
 }

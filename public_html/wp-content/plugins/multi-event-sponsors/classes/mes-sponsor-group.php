@@ -158,13 +158,102 @@ class MES_Sponsor_Group {
 	 * @return int[] Unique, non-zero group term IDs.
 	 */
 	public static function get_stored_camp_groups( $wordcamp_id ) {
-		$raw = get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true );
+		return self::normalize_group_ids( get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true ) );
+	}
 
+	/**
+	 * Clean up a camp's saved group list.
+	 *
+	 * @param mixed $raw The stored meta value.
+	 *
+	 * @return int[] Unique, non-zero group term IDs; empty if the value isn't a list.
+	 */
+	private static function normalize_group_ids( $raw ) {
 		if ( ! is_array( $raw ) ) {
 			return array();
 		}
 
 		return array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
+	}
+
+	/**
+	 * Count the published sponsors that have a level in each group.
+	 *
+	 * The same sponsors a camp's list is built from: drafts don't count. Reads the saved map, so
+	 * the counts don't depend on is_enabled().
+	 *
+	 * @return int[] Group term ID => number of sponsors. Groups without any are left out.
+	 */
+	public static function count_sponsors_by_group() {
+		$counts   = array();
+		$sponsors = get_posts( array(
+			'post_type'   => MES_Sponsor::POST_TYPE_SLUG,
+			'post_status' => 'publish',
+			'numberposts' => -1,
+		) );
+
+		foreach ( $sponsors as $sponsor ) {
+			foreach ( MES_Sponsor::get_stored_group_sponsorships( $sponsor->ID ) as $group_id => $level_id ) {
+				$group_id = absint( $group_id );
+
+				if ( $group_id && absint( $level_id ) ) {
+					$counts[ $group_id ] = ( $counts[ $group_id ] ?? 0 ) + 1;
+				}
+			}
+		}
+
+		return $counts;
+	}
+
+	/**
+	 * Count the WordCamps in each group: the active ones, and all of them.
+	 *
+	 * Active means one of WordCamp_Loader::get_active_wordcamp_statuses(). All means any status
+	 * but trash, so past and closed camps the migration gave groups to are included. Reads the
+	 * saved groups, so the counts don't depend on is_enabled().
+	 *
+	 * @return array Group term ID => array{ active: int, all: int }. Groups without camps are left out.
+	 */
+	public static function count_camps_by_group() {
+		global $wpdb;
+
+		/*
+		 * One query for the one meta key, instead of loading every camp's meta (wordcamp posts
+		 * carry dozens of fields each). No core API reads a meta value across posts without that.
+		 */
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read once per screen load, see above.
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT p.post_status, pm.meta_value
+			FROM {$wpdb->postmeta} pm
+			INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+			WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status <> 'trash'",
+			self::CAMP_META_KEY,
+			WCPT_POST_TYPE_ID
+		) );
+
+		$active_statuses = WordCamp_Loader::get_active_wordcamp_statuses();
+		$counts          = array();
+
+		foreach ( $rows as $row ) {
+			$is_active = in_array( $row->post_status, $active_statuses, true );
+
+			foreach ( self::normalize_group_ids( maybe_unserialize( $row->meta_value ) ) as $group_id ) {
+				if ( ! isset( $counts[ $group_id ] ) ) {
+					$counts[ $group_id ] = array(
+						'active' => 0,
+						'all'    => 0,
+					);
+				}
+
+				++$counts[ $group_id ]['all'];
+
+				if ( $is_active ) {
+					++$counts[ $group_id ]['active'];
+				}
+			}
+		}
+
+		return $counts;
 	}
 
 	/**

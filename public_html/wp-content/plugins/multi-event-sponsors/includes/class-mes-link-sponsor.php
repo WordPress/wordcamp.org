@@ -19,6 +19,12 @@ class MES_Link_Sponsor {
 	public const META_KEY = '_mes_roi_agreement_id';
 
 	/**
+	 * Network option counting real links and unlinks. The Sponsor ROI report puts it in its cache
+	 * key, so a change shows the next time the report runs instead of when the cache expires.
+	 */
+	public const LINKS_CHANGED_OPTION = 'mes_roi_links_changed';
+
+	/**
 	 * Link a camp's sponsor post to an agreement.
 	 *
 	 * @param int  $site_id    The camp's site.
@@ -72,6 +78,8 @@ class MES_Link_Sponsor {
 			switch_to_blog( $site_id );
 			update_post_meta( $sponsor_id, self::META_KEY, $mes_id );
 			restore_current_blog();
+
+			self::bump_links_changed();
 		}
 
 		return array(
@@ -107,12 +115,23 @@ class MES_Link_Sponsor {
 			switch_to_blog( $site_id );
 			delete_post_meta( $sponsor_id, self::META_KEY );
 			restore_current_blog();
+
+			self::bump_links_changed();
 		}
 
 		return array(
 			'unlinked' => true,
 			'error'    => '',
 		);
+	}
+
+	/**
+	 * Count a link or unlink, so the Sponsor ROI report's cached results go stale.
+	 *
+	 * A counter rather than a timestamp: two changes in the same second must still move it.
+	 */
+	protected static function bump_links_changed(): void {
+		update_site_option( self::LINKS_CHANGED_OPTION, (int) get_site_option( self::LINKS_CHANGED_OPTION, 0 ) + 1 );
 	}
 
 	/**

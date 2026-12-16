@@ -318,4 +318,47 @@ class Test_MES_Link_Sponsor extends WP_UnitTestCase {
 		$this->assertTrue( $result['unlinked'] );
 		$this->assertSame( '', $this->camp_meta( $sponsor_id, MES_Link_Sponsor::META_KEY ) );
 	}
+
+	/**
+	 * The links-changed counter.
+	 *
+	 * @return int
+	 */
+	protected function links_changed() {
+		return (int) get_site_option( MES_Link_Sponsor::LINKS_CHANGED_OPTION, 0 );
+	}
+
+	/**
+	 * Each real link and unlink moves the counter the report keys its cache on.
+	 */
+	public function test_link_and_unlink_bump_the_links_changed_counter() {
+		$sponsor_id = $this->camp_post();
+		$before     = $this->links_changed();
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+		$this->assertSame( $before + 1, $this->links_changed() );
+
+		MES_Link_Sponsor::unlink( $this->site_id, $sponsor_id );
+		$this->assertSame( $before + 2, $this->links_changed() );
+	}
+
+	/**
+	 * Nothing that leaves the link as it was moves the counter.
+	 */
+	public function test_dry_runs_refusals_and_relinks_leave_the_counter_alone() {
+		$sponsor_id = $this->camp_post();
+		$not_one    = $this->camp_post( 'post' );
+		$before     = $this->links_changed();
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id, true );
+		MES_Link_Sponsor::link( $this->site_id, $not_one, $this->mes_id );
+		$this->assertSame( $before, $this->links_changed() );
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+		$linked = $this->links_changed();
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+		MES_Link_Sponsor::unlink( $this->site_id, $sponsor_id, true );
+		$this->assertSame( $linked, $this->links_changed() );
+	}
 }

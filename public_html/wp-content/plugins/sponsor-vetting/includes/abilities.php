@@ -468,7 +468,7 @@ function get_abilities(): array {
 							'type' => 'string',
 							'enum' => INVOICE_STATUSES,
 						),
-						'description' => 'The invoice statuses to list.',
+						'description' => 'The invoice statuses to list: submitted, approved or both.',
 					),
 					'page'     => $page,
 					'per_page' => $per_page,

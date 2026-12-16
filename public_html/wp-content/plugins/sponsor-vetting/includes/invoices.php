@@ -15,9 +15,11 @@ namespace WordCamp\Sponsor_Vetting;
 defined( 'WPINC' ) || die();
 
 /**
- * The sponsor invoice statuses the network index holds, as the wordcamp-payments plugin registers them.
+ * The sponsor invoice statuses vetters can list: the ones intake works from.
+ *
+ * Paid, written-off and refunded invoices stay with network admins, on the sponsor invoices dashboard.
  */
-const INVOICE_STATUSES = array( 'wcbsi_submitted', 'wcbsi_approved', 'wcbsi_paid', 'wcbsi_uncollectible', 'wcbsi_refunded' );
+const INVOICE_STATUSES = array( 'wcbsi_submitted', 'wcbsi_approved' );
 
 /**
  * Gets the website a sponsorship's camp sponsor has now, as a normalized domain. Runs on Central.

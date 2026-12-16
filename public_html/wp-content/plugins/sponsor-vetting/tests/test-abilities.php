@@ -453,12 +453,9 @@ class Test_Abilities extends Database_TestCase {
 			array( $page['total'], $page['total_pages'], wp_list_pluck( $page['invoices'], 'invoice_id' ) )
 		);
 
-		$none = $this->run_ability( 'list-invoices', array( 'status' => array( 'wcbsi_paid' ) ) );
+		$refunded = wp_get_ability( 'sponsor-vetting/list-invoices' )->execute( array( 'status' => array( 'wcbsi_refunded' ) ) );
 
-		$this->assertSame(
-			array( array(), 0, 0 ),
-			array( $none['invoices'], $none['total'], $none['total_pages'] )
-		);
+		$this->assertWPError( $refunded );
 	}
 
 	/**

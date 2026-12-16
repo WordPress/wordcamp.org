@@ -130,7 +130,8 @@ class MES_Agreement_Amounts {
 	 *     @type string       $currency ISO 4217 code, uppercase.
 	 *     @type string       $start    'Y-m-d', the first day the amount covers.
 	 *     @type string       $end      'Y-m-d', the last day the amount covers.
-	 *     @type int          $group_id A `mes_sponsor_group` term ID, or 0 for the whole agreement.
+	 *     @type int          $group_id A `mes_sponsor_group` term ID, or 0 for the whole agreement. It can
+	 *                                   name a group that's since been deleted; that isn't an error.
 	 *     @type string       $note
 	 *     @type string       $error    Why the row doesn't count, or ''.
 	 * }
@@ -210,9 +211,10 @@ class MES_Agreement_Amounts {
 			return __( 'The end date is before the start date.', 'wordcamporg' );
 		}
 
-		if ( $row['group_id'] && ! term_exists( $row['group_id'], MES_Sponsor_Group::TAXONOMY_SLUG ) ) {
-			return __( 'That sponsor group no longer exists.', 'wordcamporg' );
-		}
+		/*
+		 * A group that's since been deleted isn't an error: a group only labels an amount, which
+		 * counts toward the whole agreement either way. The box keeps it selected and flags it.
+		 */
 
 		return '';
 	}

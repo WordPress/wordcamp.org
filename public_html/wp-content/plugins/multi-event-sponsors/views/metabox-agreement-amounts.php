@@ -8,7 +8,8 @@
  * @var WP_Term[] $groups     Available mes_sponsor_group terms.
  */
 
-$field = MES_Agreement_Amounts::FIELD;
+$field     = MES_Agreement_Amounts::FIELD;
+$group_ids = array_map( 'intval', wp_list_pluck( $groups, 'term_id' ) );
 $all   = array_merge(
 	$rows,
 	array_fill(
@@ -49,8 +50,9 @@ $all   = array_merge(
 	<tbody>
 		<?php foreach ( $all as $index => $row ) : ?>
 			<?php
-			$name   = "{$field}[{$index}]";
-			$amount = is_float( $row['amount'] ) ? number_format( $row['amount'], 2, '.', '' ) : $row['amount'];
+			$name          = "{$field}[{$index}]";
+			$amount        = is_float( $row['amount'] ) ? number_format( $row['amount'], 2, '.', '' ) : $row['amount'];
+			$deleted_group = $row['group_id'] && ! in_array( (int) $row['group_id'], $group_ids, true );
 			?>
 
 			<tr>
@@ -102,6 +104,13 @@ $all   = array_merge(
 					<select name="<?php echo esc_attr( $name ); ?>[group_id]" aria-label="Sponsor group">
 						<option value="0">Whole agreement</option>
 
+						<?php if ( $deleted_group ) : ?>
+							<?php // Keep the deleted group selected, so saving doesn't quietly re-scope the row. ?>
+							<option value="<?php echo esc_attr( $row['group_id'] ); ?>" selected='selected'>
+								<?php echo esc_html( sprintf( 'Deleted group (#%d)', $row['group_id'] ) ); ?>
+							</option>
+						<?php endif; ?>
+
 						<?php foreach ( $groups as $group ) : ?>
 							<option value="<?php echo esc_attr( $group->term_id ); ?>" <?php selected( $row['group_id'], $group->term_id ); ?>>
 								<?php echo esc_html( $group->name ); ?>
@@ -119,6 +128,14 @@ $all   = array_merge(
 				<tr>
 					<td colspan="6">
 						<p class="mes-agreement-amounts-error"><?php echo esc_html( $row['error'] ); ?></p>
+					</td>
+				</tr>
+			<?php endif; ?>
+
+			<?php if ( $deleted_group ) : ?>
+				<tr>
+					<td colspan="6">
+						<p class="mes-agreement-amounts-notice">That sponsor group no longer exists. The amount still counts toward the agreement. Pick another group, or Whole agreement.</p>
 					</td>
 				</tr>
 			<?php endif; ?>

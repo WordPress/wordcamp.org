@@ -166,6 +166,17 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row scoped to a group that's been deleted still counts toward the agreement.
+	 */
+	public function test_row_scoped_to_a_deleted_group_still_counts() {
+		$mes_id = $this->agreement( array( $this->row( array( 'group_id' => 999999 ) ) ) );
+		$totals = $this->report()->get_agreement_totals();
+
+		$this->assertSame( 1200.0, $totals[ $mes_id ]['amount_usd'] );
+		$this->assertSame( 0, $totals[ $mes_id ]['skipped'] );
+	}
+
+	/**
 	 * A row reaching past the range counts only the days inside it.
 	 */
 	public function test_agreement_row_is_prorated_by_overlapping_days() {

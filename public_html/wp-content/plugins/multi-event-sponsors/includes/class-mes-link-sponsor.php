@@ -35,11 +35,21 @@ class MES_Link_Sponsor {
 			$error = sprintf( 'There is no Multi-Event Sponsor %d.', $mes_id );
 		}
 
+		if ( ! $error && 'trash' === self::get_central_post_status( $mes_id ) ) {
+			$error = sprintf( 'Agreement %d is in the Trash.', $mes_id );
+		}
+
+		$linked_mes_id = 0;
+
 		if ( ! $error ) {
 			$pushed_mes_id = absint( self::get_sponsor_meta( $site_id, $sponsor_id, '_mes_id' ) );
+			$linked_mes_id = absint( self::get_sponsor_meta( $site_id, $sponsor_id, self::META_KEY ) );
 
 			if ( $pushed_mes_id ) {
 				$error = sprintf( 'That sponsor post is already linked to agreement %d by a push.', $pushed_mes_id );
+			} elseif ( $linked_mes_id && $linked_mes_id !== $mes_id ) {
+				// Moving a link is a decision about two portfolios, so it takes an unlink first.
+				$error = sprintf( 'That sponsor post is already linked to agreement %d. Unlink it first with --unlink.', $linked_mes_id );
 			}
 		}
 
@@ -47,6 +57,14 @@ class MES_Link_Sponsor {
 			return array(
 				'linked' => false,
 				'error'  => $error,
+			);
+		}
+
+		if ( $linked_mes_id === $mes_id ) {
+			// Already linked to this agreement: nothing to write.
+			return array(
+				'linked' => true,
+				'error'  => '',
 			);
 		}
 
@@ -158,6 +176,21 @@ class MES_Link_Sponsor {
 		restore_current_blog();
 
 		return $value;
+	}
+
+	/**
+	 * The status of a post on central.
+	 *
+	 * @param int $post_id
+	 *
+	 * @return string|false
+	 */
+	protected static function get_central_post_status( int $post_id ) {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		$status = get_post_status( $post_id );
+		restore_current_blog();
+
+		return $status;
 	}
 
 	/**

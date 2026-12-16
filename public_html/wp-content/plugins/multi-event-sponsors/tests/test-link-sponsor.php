@@ -222,4 +222,100 @@ class Test_MES_Link_Sponsor extends WP_UnitTestCase {
 		$this->assertSame( $this->site_id, MES_Link_Sponsor::resolve_site( 'https://' . $site->domain . rtrim( $site->path, '/' ) ) );
 		$this->assertSame( 0, MES_Link_Sponsor::resolve_site( 'https://nowhere.example' ) );
 	}
+
+	/**
+	 * A second agreement on the root blog.
+	 *
+	 * @return int
+	 */
+	protected function other_agreement() {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		$mes_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+		restore_current_blog();
+
+		return $mes_id;
+	}
+
+	/**
+	 * Trash an agreement on the root blog.
+	 *
+	 * @param int $mes_id
+	 */
+	protected function trash_agreement( $mes_id ) {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		wp_trash_post( $mes_id );
+		restore_current_blog();
+	}
+
+	/**
+	 * A post linked to one agreement isn't moved to another without an unlink first.
+	 */
+	public function test_link_refuses_a_post_linked_to_another_agreement() {
+		$sponsor_id = $this->camp_post();
+		$other      = $this->other_agreement();
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+		$result = MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $other );
+
+		$this->assertFalse( $result['linked'] );
+		$this->assertSame( sprintf( 'That sponsor post is already linked to agreement %d. Unlink it first with --unlink.', $this->mes_id ), $result['error'] );
+		$this->assertSame( (string) $this->mes_id, $this->camp_meta( $sponsor_id, MES_Link_Sponsor::META_KEY ) );
+	}
+
+	/**
+	 * A dry run refuses the same move.
+	 */
+	public function test_link_dry_run_reports_the_same_refusal() {
+		$sponsor_id = $this->camp_post();
+		$other      = $this->other_agreement();
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+		$result = MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $other, true );
+
+		$this->assertFalse( $result['linked'] );
+		$this->assertSame( sprintf( 'That sponsor post is already linked to agreement %d. Unlink it first with --unlink.', $this->mes_id ), $result['error'] );
+	}
+
+	/**
+	 * Linking again to the same agreement is fine.
+	 */
+	public function test_link_again_to_the_same_agreement_succeeds() {
+		$sponsor_id = $this->camp_post();
+		$expected   = array(
+			'linked' => true,
+			'error'  => '',
+		);
+
+		$this->assertSame( $expected, MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id ) );
+		$this->assertSame( $expected, MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id ) );
+		$this->assertSame( (string) $this->mes_id, $this->camp_meta( $sponsor_id, MES_Link_Sponsor::META_KEY ) );
+	}
+
+	/**
+	 * An agreement in the Trash can't be linked to.
+	 */
+	public function test_link_refuses_a_trashed_agreement() {
+		$sponsor_id = $this->camp_post();
+
+		$this->trash_agreement( $this->mes_id );
+		$result = MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+
+		$this->assertFalse( $result['linked'] );
+		$this->assertSame( sprintf( 'Agreement %d is in the Trash.', $this->mes_id ), $result['error'] );
+		$this->assertSame( '', $this->camp_meta( $sponsor_id, MES_Link_Sponsor::META_KEY ) );
+	}
+
+	/**
+	 * A link to an agreement that's since been trashed can still be removed.
+	 */
+	public function test_unlink_works_when_the_agreement_is_trashed() {
+		$sponsor_id = $this->camp_post();
+
+		MES_Link_Sponsor::link( $this->site_id, $sponsor_id, $this->mes_id );
+		$this->trash_agreement( $this->mes_id );
+		$result = MES_Link_Sponsor::unlink( $this->site_id, $sponsor_id );
+
+		$this->assertTrue( $result['unlinked'] );
+		$this->assertSame( '', $this->camp_meta( $sponsor_id, MES_Link_Sponsor::META_KEY ) );
+	}
 }

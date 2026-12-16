@@ -34,8 +34,9 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 	 * Modal containing the create/edit form. Mode is `'create'`, `'edit'` or
 	 * `'copy'`; `eventId` is the integer post id being edited or copied. A
 	 * copy is a new event prefilled from the copied one (#2398).
+	 * `recurrenceId` is the date of a series the form was opened from, or `''`.
 	 */
-	function EventModal( { mode, eventId, onClose } ) {
+	function EventModal( { mode, eventId, recurrenceId, onClose } ) {
 		const isEdit = mode === 'edit' && eventId > 0;
 		const isCopy = mode === 'copy' && eventId > 0;
 		// A new event from scratch, which can start from a draft or template.
@@ -45,7 +46,13 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 		// Drafts: list of available drafts (create mode only) and the id
 		// of the draft we're currently autosaving to (0 = none yet).
 		const [ drafts, setDrafts ] = useState( [] );
-		const [ draftId, setDraftId ] = useState( 0 );
+		const [ draftId, setDraftIdState ] = useState( 0 );
+		// Read by in-flight requests, which would otherwise see the draft id of the render that started them.
+		const draftIdRef = useRef( 0 );
+		const setDraftId = ( id ) => {
+			draftIdRef.current = id;
+			setDraftIdState( id );
+		};
 
 		// Templates: the group's published events a new one can start from
 		// (create mode only), and the one the form was last filled from.
@@ -67,7 +74,11 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 		const [ changeCount, setChangeCount ] = useState( 0 );
 		const restartAutosave = () => setChangeCount( ( c ) => c + 1 );
 
+		// Counts edits, so a draft save only marks the form clean when nothing changed while it ran.
+		const editCountRef = useRef( 0 );
+
 		const markDirty = () => {
+			editCountRef.current += 1;
 			if ( ! dirtyRef.current ) {
 				setDirty( true );
 			}
@@ -86,39 +97,61 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				.catch( () => {} );
 		}, [ isFresh ] );
 
-		// Autosave: every AUTOSAVE_INTERVAL_MS, if the form is dirty and we
-		// aren't already saving, push a draft. Only runs in create mode —
-		// for edit mode, autosaving over a published event would be too
-		// surprising. The user's safety net there is the close-confirm
-		// prompt instead.
+		// The draft save in flight, if any, which publishing waits for.
+		const draftRequestRef = useRef( null );
+		const [ savingDraft, setSavingDraft ] = useState( false );
+
+		const saveDraft = () => {
+			const form = formRef.current;
+			if ( draftRequestRef.current || ! form || form.isSaving() || form.isLoading() ) {
+				return;
+			}
+			const requestDraftId = draftIdRef.current;
+			const requestEditCount = editCountRef.current;
+			setSavingDraft( true );
+			setAutosaveStatus( 'saving' );
+			const path = requestDraftId
+				? `/${ NS }/draft/${ requestDraftId }`
+				: `/${ NS }/draft`;
+			draftRequestRef.current = apiFetch( { path, method: 'POST', data: form.getPayload() } )
+				.then( ( res ) => {
+					// Another draft, a template or a fresh start may have been picked while this ran.
+					if ( draftIdRef.current !== requestDraftId ) {
+						return;
+					}
+					if ( res && res.id && ! requestDraftId ) {
+						setDraftId( res.id );
+					}
+					setAutosaveStatus( 'saved' );
+					setAutosaveTime( new Date() );
+					if ( editCountRef.current === requestEditCount ) {
+						setDirty( false );
+					}
+				} )
+				.catch( () => {
+					setAutosaveStatus( 'error' );
+				} )
+				.finally( () => {
+					draftRequestRef.current = null;
+					setSavingDraft( false );
+				} );
+		};
+
+		// Autosave: every AUTOSAVE_INTERVAL_MS, if the form is dirty, push a
+		// draft. Only runs in create mode — for edit mode, autosaving over a
+		// published event would be too surprising. The user's safety net
+		// there is the close-confirm prompt instead.
 		useEffect( () => {
 			if ( isEdit ) {
 				return undefined;
 			}
 			const interval = setInterval( () => {
-				const form = formRef.current;
-				if ( ! dirtyRef.current || ! form || form.isSaving() || form.isLoading() ) {
-					return;
+				if ( dirtyRef.current ) {
+					saveDraft();
 				}
-				setAutosaveStatus( 'saving' );
-				const payload = form.getPayload();
-				const path = draftId
-					? `/${ NS }/draft/${ draftId }`
-					: `/${ NS }/draft`;
-				apiFetch( { path, method: 'POST', data: payload } )
-					.then( ( res ) => {
-						if ( res && res.id && ! draftId ) {
-							setDraftId( res.id );
-						}
-						setAutosaveStatus( 'saved' );
-						setAutosaveTime( new Date() );
-						setDirty( false );
-					} )
-					.catch( () => {
-						setAutosaveStatus( 'error' );
-					} );
 			}, AUTOSAVE_INTERVAL_MS );
 			return () => clearInterval( interval );
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 		}, [ isEdit, draftId, changeCount ] );
 
 		const handleSelectDraft = ( id ) => {
@@ -152,18 +185,20 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 			formRef.current.loadTemplate( parseInt( id, 10 ) );
 		};
 
-		const submitPayload = ( payload ) => {
+		const submitPayload = ( payload ) => Promise.resolve( draftRequestRef.current ).then( () => {
 			let path;
 			if ( isEdit ) {
 				path = `/${ NS }/event/${ eventId }`;
-			} else if ( draftId ) {
+			} else if ( draftIdRef.current ) {
 				// Promoting a draft to a published event.
-				path = `/${ NS }/draft/${ draftId }/publish`;
+				path = `/${ NS }/draft/${ draftIdRef.current }/publish`;
 			} else {
 				path = `/${ NS }/event`;
 			}
 
-			return apiFetch( { path, method: 'POST', data: payload } )
+			const data = isEdit && recurrenceId ? { ...payload, recurrence_id: recurrenceId } : payload;
+
+			return apiFetch( { path, method: 'POST', data } )
 				.then( ( res ) => {
 					setDirty( false );
 					if ( res && res.permalink ) {
@@ -172,7 +207,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 						window.location.reload();
 					}
 				} );
-		};
+		} );
 
 		// `handleClose` prompts before closing only when the user has
 		// actually interacted with the form. We *don't* poke at form values
@@ -255,11 +290,14 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				ref: formRef,
 				mode: isEdit ? 'edit' : 'create',
 				eventId: isEdit ? eventId : 0,
+				recurrenceId: isEdit ? recurrenceId : '',
 				copyId: isCopy ? eventId : 0,
 				classPrefix: 'wporg-groups-event-modal',
 				className: 'wporg-groups-event-modal__form',
 				onSubmitPayload: submitPayload,
 				onCancel: handleClose,
+				onSaveDraft: isEdit ? undefined : saveDraft,
+				isSavingDraft: savingDraft,
 				onOpenVenueEditor: ( id ) => {
 					setVenueEditorId( id );
 					setVenueEditorOpen( true );
@@ -417,6 +455,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 		return h( EventModal, {
 			mode: state.mode,
 			eventId: state.eventId,
+			recurrenceId: state.recurrenceId,
 			onClose: () => setState( { open: false, mode: 'create', eventId: 0 } ),
 		} );
 	}

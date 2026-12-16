@@ -37,7 +37,11 @@ import DescriptionEditor, { ensureCoreBlocksRegistered } from './description-edi
 import buildEventPayload from './build-payload';
 import FeaturedImagePicker from './featured-image-picker';
 import DurationField from './duration-field';
+import { getDuration, followStartTime } from './event-time';
 import VenueField from './venue-field';
+import DirectionsField from './directions-field';
+import ResourcesField from './resources-field';
+import { EMPTY_RESOURCES } from './resources';
 import TimezoneField from './timezone-field';
 import LanguageField from './language-field';
 import TopicsField from './topics-field';
@@ -56,6 +60,8 @@ const EMPTY_FORM = {
 	time_start: '',
 	time_end: '',
 	venue_select: '',
+	directions: '',
+	resources: EMPTY_RESOURCES,
 	is_online: false,
 	online_event_link: '',
 	timezone: '',
@@ -74,11 +80,14 @@ const EMPTY_FORM = {
  * @param {Object}   props
  * @param {string}   props.mode              `'create'` or `'edit'`.
  * @param {number}   props.eventId           Post id to load; 0 loads the create defaults.
+ * @param {string}   props.recurrenceId      Optional; the date of a series the form was opened from.
  * @param {number}   props.copyId            Optional; the post id to prefill a new event from as a copy.
  * @param {string}   props.classPrefix       BEM block prefix of the host surface.
  * @param {string}   props.className         Class of the `<form>` element.
  * @param {Function} props.onSubmitPayload   Receives the payload, returns a promise; a rejection's message is shown as the save error.
  * @param {Function} props.onCancel
+ * @param {Function} props.onSaveDraft       Optional; shows a Save draft button that calls it.
+ * @param {boolean}  props.isSavingDraft     Optional; whether that draft save is in flight.
  * @param {Function} props.onOpenVenueEditor Receives the venue id (0 = new venue).
  * @param {Function} props.onChange          Optional; called when a field value changes.
  * @param {Function} props.onDirty           Optional; called on any edit, including the description.
@@ -91,11 +100,14 @@ function EventForm(
 	{
 		mode,
 		eventId,
+		recurrenceId = '',
 		copyId = 0,
 		classPrefix,
 		className,
 		onSubmitPayload,
 		onCancel,
+		onSaveDraft,
+		isSavingDraft = false,
 		onOpenVenueEditor,
 		onChange,
 		onDirty,
@@ -132,6 +144,9 @@ function EventForm(
 	const [ topicSuggestions, setTopicSuggestions ] = useState( [] );
 	const descriptionRef = useRef( () => '' );
 	const cancelLoadRef = useRef( () => {} );
+	// Minutes from start to end, kept outside the form state so it survives
+	// the start field being briefly empty while the organizer types.
+	const durationRef = useRef( null );
 
 	// Bumped whenever we load fresh data into the form.
 	const [ editorKey, setEditorKey ] = useState( 0 );
@@ -152,6 +167,24 @@ function EventForm(
 	const updateField = ( field, value ) => {
 		setForm( ( prev ) => ( { ...prev, [ field ]: value } ) );
 		markChanged();
+	};
+
+	// A new start time moves the end time too, so the duration stays put.
+	const updateTimeStart = ( value ) => {
+		const timeEnd = followStartTime( value, durationRef.current, form.time_end );
+		if ( value && timeEnd ) {
+			// Picks up an end time that was set before there was a start.
+			durationRef.current = getDuration( value, timeEnd );
+		}
+		setForm( ( prev ) => ( { ...prev, time_start: value, time_end: timeEnd } ) );
+		markChanged();
+	};
+
+	// Picking a duration or an end time is what sets how long the event is.
+	const updateTimeEnd = ( value ) => {
+		// With no start yet, the duration is taken once a start is typed.
+		durationRef.current = value && form.time_start ? getDuration( form.time_start, value ) : null;
+		updateField( 'time_end', value );
 	};
 
 	// `query` names what to load, e.g. `event_id=12`; empty loads the create defaults.
@@ -183,12 +216,16 @@ function EventForm(
 					url: res.fields.featured_image_url || '',
 				} );
 				setRecurrence( normalizeRecurrence( res.fields.recurrence ) );
+				durationRef.current = getDuration( res.fields.time_start || '', res.fields.time_end || '' );
 				setForm( {
 					title: res.fields.title || '',
 					date: res.fields.date || '',
 					time_start: res.fields.time_start || '',
 					time_end: res.fields.time_end || '',
 					venue_select: res.fields.venue_id ? String( res.fields.venue_id ) : '',
+					directions: res.fields.directions || '',
+					// Null for a series, unless opened from a date that has ended.
+					resources: res.fields.resources || null,
 					is_online: !! res.fields.is_online,
 					online_event_link: res.fields.online_event_link || '',
 					timezone: res.fields.timezone || '',
@@ -222,10 +259,11 @@ function EventForm(
 	// Initial mount: register core blocks + fetch the form data.
 	useEffect( () => {
 		ensureCoreBlocksRegistered();
-		loadFormData( copyId ? `template_id=${ copyId }&copy=1` : eventId && `event_id=${ eventId }` );
+		const date = recurrenceId ? `&recurrence_id=${ encodeURIComponent( recurrenceId ) }` : '';
+		loadFormData( copyId ? `template_id=${ copyId }&copy=1` : eventId && `event_id=${ eventId }${ date }` );
 		return () => cancelLoadRef.current();
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [ eventId, copyId ] );
+	}, [ eventId, recurrenceId, copyId ] );
 
 	const buildPayload = () => buildEventPayload( {
 		form,
@@ -335,14 +373,14 @@ function EventForm(
 					label={ __( 'Start time', 'wordcamporg' ) }
 					type="time"
 					value={ form.time_start }
-					onChange={ ( v ) => updateField( 'time_start', v ) }
+					onChange={ updateTimeStart }
 					required
 					__nextHasNoMarginBottom
 				/>
 				<DurationField
 					timeStart={ form.time_start }
 					timeEnd={ form.time_end }
-					onChange={ ( v ) => updateField( 'time_end', v ) }
+					onChange={ updateTimeEnd }
 					classPrefix={ classPrefix }
 				/>
 			</div>
@@ -370,6 +408,17 @@ function EventForm(
 				onOpenVenueEditor={ onOpenVenueEditor }
 				classPrefix={ classPrefix }
 			/>
+
+			{ /* Only with a venue to find: the note is shown under it, and
+			   nowhere for an online-only event. Kept in the form state
+			   either way, so picking "No venue" and back doesn't lose it. */ }
+			{ form.venue_select && form.venue_select !== '__new__' && (
+				<DirectionsField
+					value={ form.directions }
+					onChange={ ( v ) => updateField( 'directions', v ) }
+					classPrefix={ classPrefix }
+				/>
+			) }
 
 			<div className={ `${ classPrefix }__online-event` }>
 				<ToggleControl
@@ -449,12 +498,35 @@ function EventForm(
 				onChange={ ( value ) => updateField( 'rsvp_questions', value ) }
 			/>
 
+			{ /* Photos, recording, slides and a recap (#2502): only once the
+			   event exists, since they're added after it has taken place, and
+			   on a series only for a date that has ended. Opened from another
+			   date, it says where to add them instead. */ }
+			{ isExistingPost && ( form.resources || recurrenceId ) && (
+				<ResourcesField
+					value={ form.resources }
+					isSeriesDate={ !! recurrenceId }
+					onChange={ ( v ) => updateField( 'resources', v ) }
+					classPrefix={ classPrefix }
+				/>
+			) }
+
 
 			<div className={ `${ classPrefix }__actions` }>
 				{ footerStart }
 				<Button variant="tertiary" onClick={ onCancel } disabled={ saving }>
 					{ _x( 'Cancel', 'abort current action', 'wordcamporg' ) }
 				</Button>
+				{ onSaveDraft && (
+					<Button
+						variant="secondary"
+						onClick={ onSaveDraft }
+						isBusy={ isSavingDraft }
+						disabled={ saving || isSavingDraft }
+					>
+						{ __( 'Save draft', 'wordcamporg' ) }
+					</Button>
+				) }
 				<Button variant="primary" type="submit" isBusy={ saving } disabled={ saving }>
 					{ isEdit
 						? __( 'Save changes', 'wordcamporg' )

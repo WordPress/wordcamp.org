@@ -4,6 +4,9 @@ namespace WordCamp\Groups\Tests;
 
 use function WordCamp\Groups\Archive\get_group_sites;
 use function WordCamp\Groups\Archive\get_group_site_count;
+use function WordCamp\Groups\Archive\get_unlisted_group_site_ids;
+use function WordCamp\Groups\Archive\is_group_unlisted;
+use function WordCamp\Groups\Archive\update_group_listing;
 use function WordCamp\Groups\Archive\update_group_archive_status;
 use function WordCamp\Groups\Meetup_Import\screen_url;
 
@@ -162,6 +165,83 @@ class Test_Group_Archive extends Groups_TestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'invalid_group_site', $result->get_error_code() );
+	}
+
+	/**
+	 * A group can be unlisted and listed again (#2566). It stays active, and
+	 * so do its records; only the flag changes.
+	 */
+	public function test_unlist_and_list_again() {
+		$this->assertFalse( is_group_unlisted( $this->group_site_id ) );
+
+		$this->assertTrue( update_group_listing( $this->group_site_id, true ) );
+		$this->assertTrue( is_group_unlisted( $this->group_site_id ) );
+		$this->assertContains( $this->group_site_id, get_unlisted_group_site_ids() );
+		$this->assertContains( $this->group_site_id, array_map( 'intval', wp_list_pluck( get_group_sites(), 'blog_id' ) ) );
+		$this->assertSame( '0', get_site( $this->group_site_id )->archived );
+
+		$this->assertTrue( update_group_listing( $this->group_site_id, false ) );
+		$this->assertFalse( is_group_unlisted( $this->group_site_id ) );
+		$this->assertNotContains( $this->group_site_id, get_unlisted_group_site_ids() );
+	}
+
+	/**
+	 * Only groups can be unlisted: not the network root or another network's site.
+	 */
+	public function test_unlist_rejects_sites_that_are_not_groups() {
+		$other_site_id = self::factory()->blog->create();
+
+		try {
+			foreach ( array( GROUPS_ROOT_BLOG_ID, $other_site_id ) as $site_id ) {
+				$result = update_group_listing( $site_id, true );
+
+				$this->assertWPError( $result );
+				$this->assertSame( 'invalid_group_site', $result->get_error_code() );
+				$this->assertFalse( is_group_unlisted( $site_id ) );
+			}
+		} finally {
+			wp_delete_site( $other_site_id );
+		}
+	}
+
+	/**
+	 * Search engines are asked not to index an unlisted group's pages.
+	 */
+	public function test_unlisted_group_is_not_indexed() {
+		$this->assertArrayNotHasKey( 'noindex', apply_filters( 'wp_robots', array() ) );
+
+		update_group_listing( $this->group_site_id, true );
+
+		$this->assertTrue( apply_filters( 'wp_robots', array() )['noindex'] ?? false );
+	}
+
+	/**
+	 * The screen shows which groups are unlisted and offers the switch.
+	 */
+	public function test_groups_screen_offers_unlist_and_list_again() {
+		$user_id  = self::factory()->user->create();
+		$original = get_site_option( 'site_admins' );
+		update_site_option( 'site_admins', array( get_userdata( $user_id )->user_login ) );
+		wp_set_current_user( $user_id );
+
+		try {
+			ob_start();
+			\WordCamp\Groups\Archive\render_page();
+			$before = ob_get_clean();
+
+			update_group_listing( $this->group_site_id, true );
+
+			ob_start();
+			\WordCamp\Groups\Archive\render_page();
+			$after = ob_get_clean();
+		} finally {
+			update_site_option( 'site_admins', $original );
+		}
+
+		$this->assertStringContainsString( 'Unlist', $before );
+		$this->assertStringNotContainsString( 'List again', $before );
+		$this->assertStringContainsString( 'List again', $after );
+		$this->assertStringContainsString( 'Unlisted', $after );
 	}
 
 	/**

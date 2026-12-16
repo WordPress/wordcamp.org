@@ -55,7 +55,7 @@
 		<?php echo $use_heading_tag ? '</h1>' : '</div>'; ?>
 
 		<div id="access" role="navigation">
-			<?php /* Our navigation menu.  If one isn't filled out, wp_nav_menu falls back to wp_page_menu.  The menu assiged to the primary position is the one used.  If none is assigned, the menu with the lowest ID is used.  */ ?>
+			<?php /* Our navigation menu.  If one isn't filled out, wp_nav_menu falls back to wp_page_menu.  The menu assigned to the primary position is the one used.  If none is assigned, the menu with the lowest ID is used.  */ ?>
 			<button class="wc-primary-button menu-toggle">
 				<?php esc_html_e( 'Primary Menu', 'twentyten' ); ?>
 			</button>

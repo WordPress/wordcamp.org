@@ -234,6 +234,27 @@ class Test_Sunrise extends Database_TestCase {
 				'https://india.wordcamp.test/2021/schedule/',
 			),
 
+			'domain redirect from city/year site keeps a later year in the request uri' => array(
+				'philly.wordcamp.test',
+				'/2019/',
+				'/2019/2019-recap/',
+				'https://philadelphia.wordcamp.test/2019-recap/',
+			),
+
+			'domain redirect from city/year site keeps a later year in an upload path' => array(
+				'india.wordcamp.test',
+				'/2020/',
+				'/2020/files/2020/01/logo.png',
+				'https://india.wordcamp.test/2021/files/2020/01/logo.png',
+			),
+
+			'domain redirect from city/year site without a trailing slash' => array(
+				'india.wordcamp.test',
+				'/2020/',
+				'/2020',
+				'https://india.wordcamp.test/2021/',
+			),
+
 			'external domain redirects to central' => array(
 				'wordcampsf.org',
 				'/',

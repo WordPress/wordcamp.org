@@ -45,6 +45,11 @@ class WordCamp_REST_WordCamps_Controller extends WP_REST_Posts_Controller {
 
 		$public_statuses = WordCamp_Loader::get_public_post_statuses();
 
+		// Left empty, `WP_Query` would pick the statuses itself, and in wp-admin it picks all of them.
+		if ( ! $statuses ) {
+			return $public_statuses;
+		}
+
 		/*
 		 * Cancelled camps stay queryable for Official WordPress Events. Which of them come
 		 * back is decided per post, in `WordCamp_Loader::hide_unscheduled_cancellations()`.
@@ -68,7 +73,8 @@ class WordCamp_REST_WordCamps_Controller extends WP_REST_Posts_Controller {
 
 			$post_type_obj = get_post_type_object( $this->post_type );
 
-			if ( current_user_can( $post_type_obj->cap->edit_posts ) ) {
+			// The people who see every application in wp-admin, see `WordCamp_Admin::limit_list_to_editable_wordcamps()`.
+			if ( current_user_can( $post_type_obj->cap->read_private_posts ) || current_user_can( 'manage_options' ) ) {
 				$result = rest_validate_request_arg( $status, $request, $parameter );
 				if ( is_wp_error( $result ) ) {
 					return $result;

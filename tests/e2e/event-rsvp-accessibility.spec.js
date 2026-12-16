@@ -1,10 +1,27 @@
 const { test, expect } = require( '@playwright/test' );
+const { STORAGE_STATE } = require( './utils/accounts' );
 
 test.describe( 'event RSVP accessibility', () => {
+	test.use( { storageState: STORAGE_STATE.organiser1 } );
+
 	test( 'attendee dialog traps focus and restores it to its native trigger', async ( { page } ) => {
-		await page.goto( 'event/block-themes-deep-dive/', {
-			waitUntil: 'domcontentloaded',
-		} );
+		test.slow(); // A cold boot of the inline block editor behind the modal.
+
+		// The seeded events are all in the past with no RSVPs, and a past event
+		// with nobody attended shows no attendee count to open (#2501). So
+		// publish an upcoming event, which RSVPs the organizer.
+		await page.goto( '' );
+		await page.getByRole( 'button', { name: '+ Create event', exact: true } ).click();
+
+		const modal = page.locator( '.wporg-groups-event-modal' );
+		await modal.getByLabel( 'Event title' ).fill( `RSVP accessibility E2E ${ Date.now() }` );
+		// Far enough out to stay clear of the front page's capped "Upcoming events"
+		// ranking that other specs' events compete for (see utils/pin-event-far-future.js).
+		await modal.getByLabel( 'Date', { exact: true } ).fill( '2099-03-05' );
+		await modal.getByLabel( 'Start time' ).fill( '12:00' );
+		await modal.getByLabel( 'Duration' ).selectOption( { label: '1 hour' } );
+		await modal.getByRole( 'button', { name: 'Create event' } ).click();
+		await page.waitForURL( /\/event\//, { timeout: 30000 } );
 
 		const trigger = page.getByRole( 'button', { name: 'View attendees' } );
 		await expect( trigger ).toHaveCount( 1 );

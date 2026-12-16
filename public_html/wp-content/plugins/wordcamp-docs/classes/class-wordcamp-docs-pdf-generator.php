@@ -74,7 +74,13 @@ class WordCamp_Docs_PDF_Generator {
 	public function generate_pdf_from_file( $source_file, $filename, $args = array() ) {
 		if ( ! empty( $args['assets'] ) && is_array( $args['assets'] ) ) {
 			foreach ( $args['assets'] as $asset ) {
-				copy( $asset, $this->get_tmp_folder( basename( $asset ) ) );
+				$data = file_get_contents( $asset );
+
+				if ( false === $data ) {
+					continue;
+				}
+
+				$this->write_file( basename( $asset ), self::strip_png_color_profile( $data ) );
 			}
 		}
 
@@ -256,7 +262,7 @@ class WordCamp_Docs_PDF_Generator {
 
 	/**
 	 * Returns the path to this instance's temporary folder.
-	 * Optionally you can include a filename that will be relative to that path.
+	 * Optionally you can include a filename, which is kept inside that folder.
 	 *
 	 * @param string $filename Optional. Filename to be appended onto the end of the path.
 	 *
@@ -266,10 +272,59 @@ class WordCamp_Docs_PDF_Generator {
 		$path = trailingslashit( $this->tmp_folder_base ) . $this->working_folder_name . '/';
 
 		if ( ! is_dir( $path ) ) {
-			mkdir( $path, 0777, true );
+			mkdir( $path, 0700, true );
 		}
 
-		return $path . $filename;
+		return $path . basename( $filename );
+	}
+
+	/**
+	 * Drops the embedded color profile (iCCP chunk) from PNG data, leaving any other data untouched.
+	 *
+	 * Uploaded logos and signatures often carry a profile that libpng finds malformed ("iCCP: extra
+	 * compressed data"), and DomPDF's PNG loader turns that into a PHP warning on every render. Neither
+	 * GD nor DomPDF applies the profile, so removing it changes nothing in the PDF.
+	 *
+	 * @param string $data File contents.
+	 * @return string The contents without an iCCP chunk, or as they were if they aren't a well-formed PNG.
+	 */
+	public static function strip_png_color_profile( $data ) {
+		$signature = "\x89PNG\r\n\x1a\n";
+
+		if ( ! str_starts_with( $data, $signature ) ) {
+			return $data;
+		}
+
+		$output = $signature;
+		$offset = strlen( $signature );
+		$size   = strlen( $data );
+
+		while ( $offset < $size ) {
+			// Each chunk: 4-byte length, 4-byte type, the data, then a 4-byte CRC.
+			if ( $offset + 8 > $size ) {
+				return $data;
+			}
+
+			$length = unpack( 'N', substr( $data, $offset, 4 ) )[1];
+			$type   = substr( $data, $offset + 4, 4 );
+			$total  = 12 + $length;
+
+			if ( $offset + $total > $size ) {
+				return $data;
+			}
+
+			if ( 'iCCP' !== $type ) {
+				$output .= substr( $data, $offset, $total );
+			}
+
+			$offset += $total;
+
+			if ( 'IEND' === $type ) {
+				break;
+			}
+		}
+
+		return $output;
 	}
 
 	/**
@@ -279,11 +334,20 @@ class WordCamp_Docs_PDF_Generator {
 	 * @return bool True on success or false on failure.
 	 */
 	public function delete_tmp_folder() {
-		$tmp_folder = $this->get_tmp_folder();
+		$tmp_folder = trailingslashit( $this->tmp_folder_base ) . $this->working_folder_name . '/';
 
-		$files = array_diff( scandir( $tmp_folder ), array( '.', '..' ) );
+		// Nothing was written, or the folder couldn't be created.
+		if ( ! is_dir( $tmp_folder ) ) {
+			return true;
+		}
 
-		foreach ( $files as $file ) {
+		$files = scandir( $tmp_folder );
+
+		if ( false === $files ) {
+			return false;
+		}
+
+		foreach ( array_diff( $files, array( '.', '..' ) ) as $file ) {
 			unlink( $tmp_folder . $file );
 		}
 

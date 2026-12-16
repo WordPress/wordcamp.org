@@ -172,7 +172,7 @@ class Test_Groups_Event_Speakers extends Groups_TestCase {
 				)
 			)
 		);
-		$this->assertSame( '', get_post_meta( $event_id, META_KEY, true ) );
+		$this->assertFalse( metadata_exists( 'post', $event_id, META_KEY ) );
 	}
 
 	/**

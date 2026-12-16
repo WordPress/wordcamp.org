@@ -573,6 +573,8 @@ class Test_Privacy extends WP_UnitTestCase {
 			array( Reimbursement_Requests\POST_TYPE, WCP_Payment_Request::POST_TYPE ),
 			\WordCamp\Budgets\Privacy\get_budget_request_post_types()
 		);
+
+		$this->assertSame( \WordCamp\Budgets\Sponsor_Invoices\POST_TYPE, \WordCamp\Budgets\Privacy\SPONSOR_INVOICE_POST_TYPE );
 	}
 
 	/**
@@ -1011,6 +1013,26 @@ class Test_Privacy extends WP_UnitTestCase {
 			'post_status' => $post_status,
 			'post_date'   => $post_date,
 		) ) );
+	}
+
+	/**
+	 * A person's export lists the reimbursements they filed, and nobody else's.
+	 */
+	public function test_reimbursements_export_lists_only_the_requesters_own() {
+		$other_id = self::create_request( self::$organizer_c );
+
+		wp_set_current_user( 0 );
+
+		$exported = static function ( $user_id ) {
+			$export = \WordCamp\Budgets\Privacy\reimbursements_exporter( get_userdata( $user_id )->user_email, 1 );
+
+			return wp_list_pluck( $export['data'], 'item_id' );
+		};
+
+		$this->assertSame( array(), $exported( self::$organizer_b ) );
+		$this->assertSame( array( Reimbursement_Requests\POST_TYPE . "-$other_id" ), $exported( self::$organizer_c ) );
+		$this->assertNotEmpty( $exported( self::$organizer_a ) );
+		$this->assertNotContains( Reimbursement_Requests\POST_TYPE . "-$other_id", $exported( self::$organizer_a ) );
 	}
 
 	/**

@@ -86,6 +86,9 @@ class Test_CampTix_Visa_Letters_Post_Purchase extends WP_UnitTestCase {
 		$html = $this->render_form_for( $attendee_id );
 
 		$this->assertStringContainsString( 'AB1234567', $html );
+		$this->assertStringContainsString( 'value="Ministry of the Interior, Zagreb"', $html );
+		$this->assertStringContainsString( 'value="2021-03-05"', $html );
+		$this->assertStringContainsString( 'value="2031-03-05"', $html );
 		$this->assertMatchesRegularExpression( '/camptix-need-visa-letter[^>]*checked/', $html );
 	}
 
@@ -148,6 +151,66 @@ class Test_CampTix_Visa_Letters_Post_Purchase extends WP_UnitTestCase {
 		$this->assertSame( 'publish', $letters[0]->post_status );
 		$this->assertStringStartsWith( 'ctxvl1:', $stored['passport_number'] );
 		$this->assertSame( $letters[0]->ID, (int) get_post_meta( $attendee_id, 'tix_visa_letter_id', true ) );
+	}
+
+	/**
+	 * The request stores the passport's issuing authority and dates, the dates sealed.
+	 */
+	public function test_request_stores_the_passport_details() {
+		$attendee_id = $this->make_attendee( 'editpassport', 'pending' );
+
+		$_POST = $this->posted_fields();
+		CampTix_Addon_Visa_Letters::edit_attendee_save( array(), get_post( $attendee_id ) );
+
+		$raw    = get_post_meta( $attendee_id, 'visa_letter_metas', true );
+		$stored = ctx_vl_open_metas( $raw );
+
+		$this->assertSame( 'Ministry of the Interior, Zagreb', $stored['passport_authority'] );
+		$this->assertSame( '2021-03-05', $stored['passport_issue_date'] );
+		$this->assertSame( '2031-03-05', $stored['passport_expiry_date'] );
+		$this->assertStringStartsWith( 'ctxvl1:', $raw['passport_issue_date'] );
+		$this->assertStringStartsWith( 'ctxvl1:', $raw['passport_expiry_date'] );
+	}
+
+	/**
+	 * A request that leaves out a passport detail stores nothing and tells the attendee why.
+	 *
+	 * @testWith ["visa-letter-passport-authority"]
+	 *           ["visa-letter-passport-issue-date"]
+	 *           ["visa-letter-passport-expiry-date"]
+	 *
+	 * @param string $field The field left out of the request.
+	 */
+	public function test_request_missing_a_passport_detail_stores_nothing( $field ) {
+		$attendee_id = $this->make_attendee( 'editnopassport' );
+		$before      = $this->camptix_error_count();
+
+		$_POST = $this->posted_fields( array( $field => null ) );
+		CampTix_Addon_Visa_Letters::edit_attendee_save( array(), get_post( $attendee_id ) );
+
+		$this->assertSame( '', get_post_meta( $attendee_id, 'visa_letter_metas', true ) );
+		$this->assertCount( 0, $this->letters_for( $attendee_id ) );
+		$this->assertGreaterThan( $before, $this->camptix_error_count() );
+	}
+
+	/**
+	 * A passport that expires before it was issued is refused, and nothing is stored.
+	 */
+	public function test_reversed_passport_dates_are_refused_and_nothing_is_stored() {
+		$attendee_id = $this->make_attendee( 'editpassportdates' );
+		$before      = $this->camptix_error_count();
+
+		$_POST = $this->posted_fields(
+			array(
+				'visa-letter-passport-issue-date'  => '2031-03-05',
+				'visa-letter-passport-expiry-date' => '2021-03-05',
+			)
+		);
+		CampTix_Addon_Visa_Letters::edit_attendee_save( array(), get_post( $attendee_id ) );
+
+		$this->assertSame( '', get_post_meta( $attendee_id, 'visa_letter_metas', true ) );
+		$this->assertCount( 0, $this->letters_for( $attendee_id ) );
+		$this->assertGreaterThan( $before, $this->camptix_error_count() );
 	}
 
 	/**

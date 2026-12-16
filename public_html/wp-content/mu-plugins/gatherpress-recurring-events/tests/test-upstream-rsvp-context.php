@@ -470,8 +470,74 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 		$this->assertSame( 1, $sent_for[ $one_off ], 'The one-off reminder did not go out.' );
 	}
 
+	/** The waiting-list promotion email shows the date the attendee got a spot on, not the series' first date. */
+	public function test_a_promotion_email_shows_the_date_of_the_rsvp(): void {
+		$series   = $this->create_series_with_rsvps();
+		$post_id  = $series['post_id'];
+		$comments = get_comments(
+			array(
+				'post_id' => $post_id,
+				'user_id' => $series['second_user'],
+				'type'    => Rsvp::COMMENT_TYPE,
+				'fields'  => 'ids',
+			)
+		);
+
+		Context::set( $series['dates'][1] );
+		$promoted_date = ( new Event( $post_id ) )->get_display_datetime();
+		Context::set( $series['dates'][0] );
+		$first_date = ( new Event( $post_id ) )->get_display_datetime();
+		Context::set( null );
+
+		$this->assertNotSame( $first_date, $promoted_date );
+
+		$sent = array();
+		$grab = static function ( $short_circuit, $atts ) use ( &$sent ) {
+			$sent[] = $atts;
+			return true;
+		};
+
+		add_filter( 'pre_wp_mail', $grab, 10, 2 );
+
+		// As WP-Cron runs the queued job.
+		do_action(
+			Mailer::JOB_HOOK,
+			Email::PROMOTION_TYPE,
+			array(
+				'post_id'    => $post_id,
+				'comment_id' => (int) $comments[0],
+			)
+		);
+
+		$this->assertCount( 1, $sent, 'The promotion email did not go out.' );
+		$this->assertStringContainsString( esc_html( $promoted_date ), $sent[0]['message'] );
+		$this->assertStringNotContainsString( esc_html( $first_date ), $sent[0]['message'] );
+		$this->assertStringContainsString( esc_url( Context::occurrence_url( $post_id, $series['dates'][1]->recurrence_id ) ), $sent[0]['message'] );
+		$this->assertNull( Context::get(), 'The date stayed active after the email.' );
+
+		// A date that was active before the job is put back.
+		Context::set( $series['dates'][2] );
+		do_action(
+			Mailer::JOB_HOOK,
+			Email::PROMOTION_TYPE,
+			array(
+				'post_id'    => $post_id,
+				'comment_id' => (int) $comments[0],
+			)
+		);
+		remove_filter( 'pre_wp_mail', $grab, 10 );
+
+		$this->assertSame( $series['dates'][2], Context::get(), 'The date active before the job was not restored.' );
+	}
+
 	/**
 	 * Dispatches GatherPress's own roster route.
+	 *
+	 * Reads as someone who can edit the event: since GatherPress 0.37.2 the
+	 * route leaves user IDs out for anyone else, and these tests identify
+	 * attendees by user ID. Not an administrator, because GatherPress skips
+	 * the roster cache for anyone who can moderate comments, and some of
+	 * these tests are about that cache. The current user is put back after.
 	 *
 	 * @param int    $post_id       Series post ID.
 	 * @param string $recurrence_id Recurrence identifier, or none.
@@ -485,7 +551,21 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 			$request->set_param( 'gpre_occurrence', $recurrence_id );
 		}
 
+		$current_user = get_current_user_id();
+		$editor_id    = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$can_edit     = static function ( $caps, $cap, $user_id, $args ) use ( $editor_id, $post_id ) {
+			if ( 'edit_post' === $cap && $user_id === $editor_id && (int) ( $args[0] ?? 0 ) === $post_id ) {
+				return array( 'exist' );
+			}
+
+			return $caps;
+		};
+
+		add_filter( 'map_meta_cap', $can_edit, 10, 4 );
+		wp_set_current_user( $editor_id );
 		$response = rest_do_request( $request );
+		wp_set_current_user( $current_user );
+		remove_filter( 'map_meta_cap', $can_edit, 10 );
 
 		$this->assertSame( 200, $response->get_status(), 'Upstream roster route did not answer: ' . wp_json_encode( $response->get_data() ) );
 

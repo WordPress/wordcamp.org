@@ -7,6 +7,7 @@ const form = {
 	time_start: '12:00',
 	time_end: '13:00',
 	venue_select: '42',
+	directions: 'Gate 3, then the lift to floor 2.\nPark behind building B.',
 	is_online: false,
 	online_event_link: 'https://example.test/join',
 	timezone: 'Australia/Brisbane',
@@ -113,6 +114,32 @@ describe( 'buildEventPayload', () => {
 		expect( build().language ).toBe( 'es' );
 		expect( build( { form: { ...form, language: '' } } ).language ).toBe( '' );
 		expect( build( { form: { ...form, language: undefined } } ).language ).toBe( '' );
+	} );
+
+	test( 'sends the "After the event" resources with every field, and empty ones when they are unset', () => {
+		const resources = {
+			album: 'https://photos.example.org/1',
+			recording: '',
+			slides: 'https://slides.example.org/deck',
+			recap: 'Thirty came.\nNext: blocks.',
+		};
+
+		expect( build( { form: { ...form, resources } } ).resources ).toEqual( resources );
+		expect( build( { form: { ...form, resources: undefined } } ).resources ).toEqual( {
+			album: '',
+			recording: '',
+			slides: '',
+			recap: '',
+		} );
+	} );
+
+	test( 'leaves the "After the event" resources out when the form does not show them', () => {
+		expect( build( { form: { ...form, resources: null } } ) ).not.toHaveProperty( 'resources' );
+	} );
+
+	test( 'sends the "How to find us" note with its line breaks, and an empty string when it is unset', () => {
+		expect( build().directions ).toBe( 'Gate 3, then the lift to floor 2.\nPark behind building B.' );
+		expect( build( { form: { ...form, directions: undefined } } ).directions ).toBe( '' );
 	} );
 
 	test( 'sends venue_id 0 when no venue is selected', () => {

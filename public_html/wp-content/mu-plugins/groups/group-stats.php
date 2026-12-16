@@ -114,6 +114,9 @@ function build_summary( int $site_id ) {
 		return $rows;
 	}
 
+	// Before switching: switching sites also switches to that site's language.
+	$location = get_location_label( $site_id );
+
 	try {
 		switch_to_blog( $site_id );
 
@@ -133,7 +136,7 @@ function build_summary( int $site_id ) {
 			array(
 				'version'       => VERSION,
 				'synced_at'     => time(),
-				'location'      => get_location_label(),
+				'location'      => $location,
 				'members_count' => (int) $users['total_users'],
 				'organizers'    => get_users(
 					array(

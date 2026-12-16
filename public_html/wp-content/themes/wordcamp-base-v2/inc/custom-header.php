@@ -65,7 +65,7 @@ add_action( 'after_setup_theme', 'wcbs_custom_header_setup' );
  * with previous versions, we will define our own version
  * of this function.
  *
- * @return stdClass All properties represent attributes of the curent header image.
+ * @return stdClass All properties represent attributes of the current header image.
  *
  * @package WCBS
  * @since WCBS 1.1

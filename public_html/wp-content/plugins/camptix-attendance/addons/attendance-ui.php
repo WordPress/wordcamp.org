@@ -24,6 +24,9 @@ $camptix_options = $camptix->get_options();
 	<script>
 		_camptixAttendanceSecret = '<?php echo esc_js( $_GET['camptix-attendance'] ); ?>';
 		_camptixAttendanceTickets = [ <?php echo esc_js( implode( ', ', array_map( 'absint', wp_list_pluck( $camptix_tickets, 'ID' ) ) ) ); ?> ];
+		// Decoded because the templates escape them on display.
+		_camptixAttendanceEventName = <?php echo wp_json_encode( html_entity_decode( $camptix_options['event_name'] ), JSON_HEX_TAG ); ?>;
+		_camptixAttendanceTicketTitles = <?php echo wp_json_encode( array_map( 'html_entity_decode', wp_list_pluck( $camptix_tickets, 'post_title', 'ID' ) ), JSON_HEX_TAG ); ?>;
 		// Session-bound CSRF token for bulk actions; only useful when the viewer
 		// is a logged-in organizer (the bulk endpoint requires that anyway).
 		_camptixAttendanceBulkNonce = '<?php echo esc_js( wp_create_nonce( 'camptix-attendance-bulk' ) ); ?>';
@@ -49,7 +52,7 @@ $camptix_options = $camptix->get_options();
 
 	<script id="tmpl-attendee-toggle" type="text/template">
 		<img src="{{ data.avatar }}" />
-		<p>Did <strong>{{ data.firstName }} {{ data.lastName }}</strong> attend <?php echo esc_html( $camptix_options['event_name'] ); ?>?</p>
+		<p>Did <strong>{{ data.firstName }} {{ data.lastName }}</strong> attend {{ data.eventName }}?</p>
 
 		<div class="yes-no-container">
 			<a href="#" class="yes">Yes</a>
@@ -85,7 +88,7 @@ $camptix_options = $camptix->get_options();
 					<?php endif; ?>
 				</div>
 			</div>
-			<h1><?php echo esc_html( $camptix_options['event_name'] ); ?></h1>
+			<h1>{{ data.eventName }}</h1>
 		</header>
 
 		<div id="attendees-list-wrapper">
@@ -128,7 +131,7 @@ $camptix_options = $camptix->get_options();
 			<h1 class="section-title">Tickets</h1>
 			<ul class="filter-tickets section-controls">
 				<?php foreach ( $camptix_tickets as $ticket ) : ?>
-				<li data-ticket-id="<?php echo absint( $ticket->ID ); ?>" <# if ( _.contains( data.tickets, <?php echo absint( $ticket->ID ); ?> ) ) { #> class="selected" <# } #> ><?php echo esc_html( $ticket->post_title ); ?></li>
+				<li data-ticket-id="<?php echo absint( $ticket->ID ); ?>" <# if ( _.contains( data.tickets, <?php echo absint( $ticket->ID ); ?> ) ) { #> class="selected" <# } #> >{{ data.ticketTitles[ <?php echo absint( $ticket->ID ); ?> ] }}</li>
 				<?php endforeach; ?>
 			</ul>
 

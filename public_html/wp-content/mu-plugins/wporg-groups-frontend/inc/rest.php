@@ -71,6 +71,12 @@ use function WordCamp\Groups\Frontend\Event_Hosts\get_form_value as get_event_ho
 use function WordCamp\Groups\Frontend\Event_Hosts\set_event_hosts;
 use function WordCamp\Groups\Frontend\Event_Speakers\get_form_value as get_event_speakers_form_value;
 use function WordCamp\Groups\Frontend\Event_Speakers\set_event_speakers;
+use function WordCamp\Groups\Frontend\Event_Directions\get_event_directions;
+use function WordCamp\Groups\Frontend\Event_Directions\maybe_save as maybe_save_directions;
+use function WordCamp\Groups\Frontend\Event_Resources\empty_resources;
+use function WordCamp\Groups\Frontend\Event_Resources\get_form_value as get_event_resources_form_value;
+use function WordCamp\Groups\Frontend\Event_Resources\maybe_save as maybe_save_resources;
+use function WordCamp\Groups\Frontend\Event_Resources\resolve_date as resolve_event_date;
 use function WordCamp\Groups\Frontend\Event_Language\get_event_language;
 use function WordCamp\Groups\Frontend\Event_Language\get_options as get_language_options;
 use function WordCamp\Groups\Frontend\Event_Language\set_event_language;
@@ -96,8 +102,26 @@ use function WordCamp\Groups\Frontend\RSVP_Questions\merge_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\sanitize_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\save_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\save_questions;
+use function WordCamp\Groups\Frontend\My_Events\get_entry_url;
 
 const NAMESPACE_V1 = 'wporg-groups/v1';
+
+/**
+ * The group's cover image, as an attachment ID.
+ *
+ * Its own option rather than the Home page's featured image, because group
+ * sites are provisioned without a static Home page. The `groups-site` theme
+ * draws the hero image from it.
+ */
+const COVER_IMAGE_OPTION = 'wporg_groups_cover_image';
+
+/**
+ * Set once organizers set or remove the site icon from the settings screen.
+ *
+ * The Meetup import only fills in an icon while this is unset, so a removed
+ * icon stays removed.
+ */
+const SITE_ICON_CHOSEN_OPTION = 'wporg_groups_site_icon_chosen';
 
 /**
  * Post meta holding a draft's times and timezone while it has no date.
@@ -142,6 +166,12 @@ function register_routes(): void {
 				'copy'        => array(
 					'type'     => 'boolean',
 					'required' => false,
+				),
+				// With `event_id`, the date of a series the form was opened from.
+				'recurrence_id' => array(
+					'type'              => 'string',
+					'required'          => false,
+					'sanitize_callback' => 'sanitize_text_field',
 				),
 			),
 		)
@@ -345,6 +375,24 @@ function register_routes(): void {
 						'required'          => false,
 						'sanitize_callback' => static fn( $format ): string => sanitize_group_time_format( $format ),
 					),
+					// The logo's attachment ID. 0 removes the logo.
+					'site_logo'   => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
+					// The cover image the hero shows beside the group's name. 0 removes it.
+					'cover_image' => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
+					// Core's site icon: the browser tab and home screen icon. 0 removes it.
+					'site_icon'   => array(
+						'type'     => 'integer',
+						'required' => false,
+						'minimum'  => 0,
+					),
 					'site_language' => array(
 						'type'              => 'string',
 						'required'          => false,
@@ -380,8 +428,9 @@ function manage_group_settings_permissions_check(): bool {
 function get_group_info(): WP_REST_Response {
 	return new WP_REST_Response(
 		array(
-			'title'         => get_option( 'blogname', '' ),
-			'description'   => get_option( 'blogdescription', '' ),
+			// Stored HTML-escaped; the form shows and sends them as typed.
+			'title'         => html_entity_decode( get_option( 'blogname', '' ), ENT_QUOTES, 'UTF-8' ),
+			'description'   => html_entity_decode( get_option( 'blogdescription', '' ), ENT_QUOTES, 'UTF-8' ),
 			'location'      => get_location(),
 			'countries'     => get_country_options(),
 			'siteLanguage'  => get_site_language(),
@@ -393,8 +442,90 @@ function get_group_info(): WP_REST_Response {
 			// whole point of the setting (#2033).
 			'dateChoices'   => build_choices( get_date_formats() ),
 			'timeChoices'   => build_choices( get_time_formats() ),
+			'logo'          => get_group_logo(),
+			'cover'         => image_choice( get_cover_image_id() ),
+			'icon'          => image_choice( (int) get_option( 'site_icon' ) ),
 		)
 	);
+}
+
+/**
+ * An image, in the shape the settings form's image picker uses.
+ *
+ * An image that was deleted from the media library counts as none, so the
+ * form offers to choose another.
+ *
+ * @param int $attachment_id Attachment ID, or 0.
+ * @return array{id: int, url: string}
+ */
+function image_choice( int $attachment_id ): array {
+	$url = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'medium' ) : false;
+
+	return array(
+		'id'  => $url ? $attachment_id : 0,
+		'url' => (string) $url,
+	);
+}
+
+/**
+ * The image the front page hero shows as the group's cover, or 0 for none.
+ *
+ * Until organizers choose a cover or remove it, a site that was given a
+ * static front page in wp-admin keeps that page's featured image, which is
+ * what the hero showed before covers. Once they've chosen, the option holds
+ * their choice, 0 included. The settings tab and the `groups-site` theme
+ * both read this, so the field always shows what the hero shows.
+ */
+function get_cover_image_id(): int {
+	$cover = get_option( COVER_IMAGE_OPTION );
+
+	if ( false !== $cover ) {
+		return (int) $cover;
+	}
+
+	if ( 'page' !== get_option( 'show_on_front' ) ) {
+		return 0;
+	}
+
+	return (int) get_post_thumbnail_id( (int) get_option( 'page_on_front' ) );
+}
+
+/**
+ * The group's logo, in the shape the settings form's image picker uses.
+ *
+ * Read the way core's Site Logo block reads it, so a logo set in the Site
+ * Editor shows up here too.
+ *
+ * @return array{id: int, url: string}
+ */
+function get_group_logo(): array {
+	return image_choice( (int) get_theme_mod( 'custom_logo' ) );
+}
+
+/**
+ * Check a submitted site icon.
+ *
+ * Browsers and phones show the icon square, and core asks for at least
+ * 512 × 512 pixels so it stays sharp on a home screen. The media library
+ * picker can't crop, so anything else is refused rather than squashed.
+ *
+ * @param int $attachment_id Attachment ID.
+ * @return true|WP_Error
+ */
+function validate_site_icon( int $attachment_id ) {
+	$meta   = wp_get_attachment_metadata( $attachment_id );
+	$width  = (int) ( $meta['width'] ?? 0 );
+	$height = (int) ( $meta['height'] ?? 0 );
+
+	if ( ! wp_attachment_is_image( $attachment_id ) || $width !== $height || $width < 512 ) {
+		return new WP_Error(
+			'wporg_groups_invalid_site_icon',
+			__( 'The site icon must be a square image, at least 512 × 512 pixels.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	return true;
 }
 
 /**
@@ -466,6 +597,39 @@ function update_group_info( WP_REST_Request $request ) {
 		}
 	}
 
+	$has_site_logo = $request->has_param( 'site_logo' );
+	$site_logo     = (int) $request->get_param( 'site_logo' );
+
+	if ( $has_site_logo && $site_logo && ! wp_attachment_is_image( $site_logo ) ) {
+		return new WP_Error(
+			'wporg_groups_invalid_site_logo',
+			__( 'Choose an image from the media library for the logo.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$has_cover_image = $request->has_param( 'cover_image' );
+	$cover_image     = (int) $request->get_param( 'cover_image' );
+
+	if ( $has_cover_image && $cover_image && ! wp_attachment_is_image( $cover_image ) ) {
+		return new WP_Error(
+			'wporg_groups_invalid_cover_image',
+			__( 'Choose an image from the media library for the cover image.', 'wordcamporg' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$has_site_icon = $request->has_param( 'site_icon' );
+	$site_icon     = (int) $request->get_param( 'site_icon' );
+
+	if ( $has_site_icon && $site_icon ) {
+		$valid_icon = validate_site_icon( $site_icon );
+
+		if ( is_wp_error( $valid_icon ) ) {
+			return $valid_icon;
+		}
+	}
+
 	if ( null !== $title ) {
 		update_option( 'blogname', $title );
 	}
@@ -476,6 +640,36 @@ function update_group_info( WP_REST_Request $request ) {
 
 	if ( $has_site_language ) {
 		save_site_language( $site_language );
+	}
+
+	if ( $has_site_logo ) {
+		// Core's own option, which its Site Logo block and the Site Editor use.
+		if ( $site_logo ) {
+			update_option( 'site_logo', $site_logo );
+		} else {
+			delete_option( 'site_logo' );
+		}
+	}
+
+	if ( $has_cover_image ) {
+		if ( $cover_image ) {
+			update_option( COVER_IMAGE_OPTION, $cover_image );
+		} else {
+			// Kept as 0 rather than deleted, so a static front page's
+			// featured image doesn't come back. See `get_cover_image_id()`.
+			update_option( COVER_IMAGE_OPTION, 0 );
+		}
+	}
+
+	if ( $has_site_icon ) {
+		if ( $site_icon ) {
+			update_option( 'site_icon', $site_icon );
+		} else {
+			delete_option( 'site_icon' );
+		}
+
+		// Set or removed here, the icon is the organizers' choice from now on.
+		update_option( SITE_ICON_CHOSEN_OPTION, true );
 	}
 
 	if ( $request->has_param( 'date_format' ) ) {
@@ -914,6 +1108,30 @@ function event_args_schema(): array {
 			'default'           => '',
 			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Language\\sanitize_code',
 		),
+		// The "How to find us" note under the venue (#2505). No `default`,
+		// like the topics: an absent parameter leaves the note alone.
+		// `sanitize()` keeps it plain text and caps its length.
+		'directions'        => array(
+			'type'              => 'string',
+			'required'          => false,
+			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Directions\\sanitize',
+		),
+		// Photos, recording and slides links and a recap for after the event
+		// (#2502). No `default`, like the note above: an absent parameter
+		// leaves them alone. `sanitize()` keeps only http(s) links and plain text.
+		'resources'         => array(
+			'type'              => 'object',
+			'required'          => false,
+			'sanitize_callback' => 'WordCamp\\Groups\\Frontend\\Event_Resources\\sanitize',
+		),
+		// The date of a series the form was opened from. The resources above
+		// are saved for that date, and the response links back to it; every
+		// other field is the whole series'.
+		'recurrence_id'     => array(
+			'type'              => 'string',
+			'required'          => false,
+			'sanitize_callback' => 'sanitize_text_field',
+		),
 		// Topic names, free-form. No `default`, for the same reason the
 		// questions below have none: an absent parameter leaves the event's
 		// topics alone. `set_event_topics()` trims, dedupes and caps them.
@@ -1146,6 +1364,10 @@ function get_existing_event_fields( int $event_id ): array {
 	// chose on the next save.
 	$fields['language'] = get_event_language( $event_id );
 
+	// Carried into a new event started from this one too, with the venue
+	// it describes the way into.
+	$fields['directions'] = get_event_directions( $event_id );
+
 	// Carried into a new event started from this one too, like the venue:
 	// a group's recurring talk night is usually about the same things.
 	$fields['topics'] = get_event_topics( $event_id );
@@ -1320,8 +1542,15 @@ function get_event_form_data( WP_REST_Request $request ): WP_REST_Response {
 	$fields['featured_image_url'] = $fields['featured_image_url'] ?? '';
 	$fields['rsvp_questions']     = $fields['rsvp_questions'] ?? array();
 	$fields['topics']             = $fields['topics'] ?? array();
+	$fields['directions']         = $fields['directions'] ?? '';
 	$fields['hosts']              = $fields['hosts'] ?? get_default_hosts();
 	$fields['speakers']           = $fields['speakers'] ?? array();
+
+	// Only when editing: the photos, recording and recap belong to the event
+	// that happened, so a copy or a template starts without them.
+	$fields['resources'] = $is_editing
+		? get_event_resources_form_value( $event_id, (string) $request->get_param( 'recurrence_id' ) )
+		: empty_resources();
 
 	/**
 	 * Filters the fields returned to the frontend event form.
@@ -1521,6 +1750,8 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 
 	set_event_language( $saved_id, (string) $request->get_param( 'language' ) );
 	maybe_save_topics( $saved_id, $request );
+	maybe_save_directions( $saved_id, $request );
+	maybe_save_resources( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
@@ -1789,6 +2020,8 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 
 	set_event_language( $saved_id, $fields['language'] );
 	maybe_save_topics( $saved_id, $request );
+	maybe_save_directions( $saved_id, $request );
+	maybe_save_resources( $saved_id, $request );
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
@@ -1814,10 +2047,14 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 
 	maybe_save_rsvp_questions( $saved_id, $request );
 
+	// Back to the date the form was opened from: a series' own URL shows its
+	// next date, where what was just added to a past one isn't.
+	$date = (string) resolve_event_date( $saved_id, (string) $request->get_param( 'recurrence_id' ) );
+
 	return new WP_REST_Response(
 		array(
 			'id'        => $saved_id,
-			'permalink' => get_permalink( $saved_id ),
+			'permalink' => get_entry_url( $saved_id, $date ),
 			'title'     => get_the_title( $saved_id ),
 		)
 	);

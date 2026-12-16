@@ -243,4 +243,22 @@ class Test_Group_Stats extends Groups_TestCase {
 		$this->assertWPError( Group_Stats\refresh_site( $this->site_id ) );
 		$this->assertSame( array( 'members_count' => 9 ), get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
 	}
+
+	/**
+	 * The location reads in the network's language, not in the group's.
+	 *
+	 * @covers \WordCamp\Groups\Group_Stats\build_summary
+	 */
+	public function test_location_uses_the_network_language() {
+		update_blog_option( $this->site_id, 'WPLANG', 'es_ES' );
+
+		// Stub for `wcorg_switch_to_blog_locale()` and its translation files: text follows the current site's language.
+		$translate = static function ( $translation, $text ) {
+			return 'Online' === $text && 'es_ES' === get_option( 'WPLANG' ) ? 'En línea' : $translation;
+		};
+
+		add_filter( 'gettext_wordcamporg', $translate, 10, 2 );
+
+		$this->assertSame( 'Online', Group_Stats\build_summary( $this->site_id )['location'] );
+	}
 }

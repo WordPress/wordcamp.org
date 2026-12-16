@@ -318,7 +318,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 					data-wp-bind--checked="context.notificationOptIn"
 					data-wp-bind--disabled="context.preferenceSaving"
 				/>
-				<span><?php esc_html_e( 'Email me updates and information about events from organizers.', 'wordcamporg' ); ?></span>
+				<span><?php esc_html_e( 'Email me event reminders, and updates and information about events from organizers.', 'wordcamporg' ); ?></span>
 			</label>
 			<span class="wporg-group-membership__preference-help">
 				<?php esc_html_e( 'This preference applies to this group only. Set it separately for each group you belong to.', 'wordcamporg' ); ?>

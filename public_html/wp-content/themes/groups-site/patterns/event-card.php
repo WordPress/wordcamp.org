@@ -18,6 +18,21 @@
 namespace WordCamp\Groups\Site\Patterns\EventCard;
 
 defined( 'ABSPATH' ) || exit;
+
+// GatherPress's label defaults live in `block.json`, which WordPress doesn't translate.
+$rsvp_count_attributes = array(
+	'fontSize'      => 'small',
+	'textColor'     => 'charcoal-4',
+	'style'         => array(
+		'typography' => array(
+			'fontWeight' => '600',
+		),
+	),
+	/* translators: %d: Number of people attending the event, always 1. Keep the %d placeholder. */
+	'singularLabel' => __( '%d attendee', 'wordcamporg' ),
+	/* translators: %d: Number of people attending the event, 0 or 2 and up. Keep the %d placeholder. */
+	'pluralLabel'   => __( '%d attendees', 'wordcamporg' ),
+);
 ?>
 <!-- wp:group {"style":{"spacing":{"blockGap":"0"},"border":{"width":"1px","color":"var:preset|color|light-grey-1","radius":"4px"}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group has-border-color" style="border-color:var(--wp--preset--color--light-grey-1);border-width:1px;border-radius:4px">
@@ -30,7 +45,7 @@ defined( 'ABSPATH' ) || exit;
 		<!-- wp:group {"className":"groups-site-card-meta","style":{"spacing":{"blockGap":"4px"}},"layout":{"type":"constrained"}} -->
 		<div class="wp-block-group groups-site-card-meta">
 			<!-- wp:groups-site/event-cancelled /-->
-			<!-- wp:gatherpress/rsvp-count {"fontSize":"small","textColor":"charcoal-4","style":{"typography":{"fontWeight":"600"}}} /-->
+			<!-- wp:gatherpress/rsvp-count <?php echo serialize_block_attributes( $rsvp_count_attributes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- serialize_block_attributes() escapes what could end the block comment. ?> /-->
 			<!-- wp:groups-site/event-format /-->
 			<!-- wp:gatherpress/venue -->
 				<!-- wp:post-title {"level":0,"fontSize":"small","fontFamily":"inter","textColor":"charcoal-4","style":{"spacing":{"margin":{"top":"0","bottom":"0"}},"typography":{"fontWeight":"400","lineHeight":"1.55"}}} /-->

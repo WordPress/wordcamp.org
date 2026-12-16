@@ -89,6 +89,16 @@ final class Test_Ical extends WP_UnitTestCase {
 		$this->assertStringContainsString( "BEGIN:VTIMEZONE\r\nTZID:GMT-1000\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:-1000\r\nTZOFFSETTO:-1000\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n", $feed );
 	}
 
+	/** A manual offset can have seconds, which the timezone keeps. */
+	public function test_series_on_a_manual_offset_with_seconds_keeps_its_local_start(): void {
+		$this->create_series( '+05:30:15' );
+		$start = $this->start( '-7 days', '+05:30:15' );
+		$feed  = $this->feed();
+
+		$this->assertStringContainsString( 'DTSTART;TZID=GMT+053015:' . $start->format( 'Ymd\T190000' ) . "\r\n", $feed );
+		$this->assertStringContainsString( "BEGIN:VTIMEZONE\r\nTZID:GMT+053015\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+053015\r\nTZOFFSETTO:+053015\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n", $feed );
+	}
+
 	/**
 	 * A cancelled date is an exception written the way the start is, or calendars ignore it.
 	 *
@@ -117,9 +127,10 @@ final class Test_Ical extends WP_UnitTestCase {
 	/** A series' timezone, and what an exception's date is written between. */
 	public function provide_exception_formats(): array {
 		return array(
-			'UTC'    => array( 'UTC', 'EXDATE:', 'Z' ),
-			'region' => array( 'America/New_York', 'EXDATE;TZID=America/New_York:', '' ),
-			'offset' => array( '-10:00', 'EXDATE;TZID=GMT-1000:', '' ),
+			'UTC'                 => array( 'UTC', 'EXDATE:', 'Z' ),
+			'region'              => array( 'America/New_York', 'EXDATE;TZID=America/New_York:', '' ),
+			'offset'              => array( '-10:00', 'EXDATE;TZID=GMT-1000:', '' ),
+			'offset with seconds' => array( '+05:30:15', 'EXDATE;TZID=GMT+053015:', '' ),
 		);
 	}
 

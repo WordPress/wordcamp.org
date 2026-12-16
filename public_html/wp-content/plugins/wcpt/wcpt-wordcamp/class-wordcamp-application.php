@@ -94,6 +94,11 @@ class WordCamp_Application extends Event_Application {
 			}
 		}
 
+		// The form posts slashed data, which `create_post()` unslashes.
+		if ( ! is_string( $safe_data['q_1079059_email'] ) || ! is_email( wp_unslash( $safe_data['q_1079059_email'] ) ) ) {
+			return new \WP_Error( 'invalid_email', "Please click on your browser's Back button, and enter a valid email address." );
+		}
+
 		return $safe_data;
 	}
 
@@ -224,7 +229,7 @@ class WordCamp_Application extends Event_Application {
 		);
 
 		add_post_meta( $post_id, 'Email Address', $data['q_1079059_email'] ); // Lead organizer.
-		add_post_meta( $post_id, 'Location', $data['q_1079103_wordcamp_location'] );
+		add_post_meta( $post_id, 'Location', wcorg_sanitize_plain_text( $data['q_1079103_wordcamp_location'] ) );
 		add_post_meta( $post_id, 'Number of Anticipated Attendees', $data['q_1046007_how_many_attendees'] );
 		add_post_meta( $post_id, 'WordPress.org Username', $data['q_4236565_wporg_username'] );
 

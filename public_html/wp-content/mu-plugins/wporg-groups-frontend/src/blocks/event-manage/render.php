@@ -55,15 +55,15 @@ $can_copy = $is_single_event && current_user_can_copy_event( $event_post_id );
  * up afterwards. On a recurring series it's for the date being viewed, which
  * the recurring-events integration supplies through the filter.
  */
-$show_check_in       = false;
-$check_in_recurrence = '';
+$show_check_in      = false;
+$current_recurrence = '';
 
 if ( $show_edit && $is_single_event && $event_post_id ) {
 	$check_in_event = new Event( $event_post_id );
 	$show_check_in  = ( new Rsvp( $event_post_id ) )->is_enabled()
 		&& check_in_is_open( $check_in_event );
 
-	$check_in_recurrence = (string) apply_filters( 'wporg_groups_frontend_current_recurrence_id', '', $event_post_id );
+	$current_recurrence = (string) apply_filters( 'wporg_groups_frontend_current_recurrence_id', '', $event_post_id );
 }
 
 if ( $show_create ) :
@@ -121,7 +121,7 @@ if ( $show_check_in ) {
 		'attrs' => array(
 			'data-wporg-groups-modal'          => 'check-in',
 			'data-wporg-groups-event-id'       => $event_post_id,
-			'data-wporg-groups-recurrence-id'  => $check_in_recurrence,
+			'data-wporg-groups-recurrence-id'  => $current_recurrence,
 		),
 	);
 }
@@ -131,8 +131,9 @@ if ( $show_edit ) {
 		'icon'  => 'pencil',
 		'label' => __( 'Edit this event', 'wordcamporg' ),
 		'attrs' => array(
-			'data-wporg-groups-modal'    => 'edit',
-			'data-wporg-groups-event-id' => $event_post_id,
+			'data-wporg-groups-modal'         => 'edit',
+			'data-wporg-groups-event-id'      => $event_post_id,
+			'data-wporg-groups-recurrence-id' => $current_recurrence,
 		),
 	);
 }

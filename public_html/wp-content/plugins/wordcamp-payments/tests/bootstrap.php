@@ -18,6 +18,7 @@ function manually_load_plugin() {
 	require_once WP_PLUGIN_DIR . '/wordcamp-payments/includes/privacy.php';
 	require_once WP_PLUGIN_DIR . '/wordcamp-payments/includes/wordcamp-budgets.php';
 	require_once WP_PLUGIN_DIR . '/wordcamp-payments/includes/budget-tool.php';
+	require_once dirname( __DIR__, 3 ) . '/mu-plugins/utilities/class-currency-xrt-client.php'; // The mu-plugins autoloader isn't loaded in tests.
 }
 
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugin', 20 );

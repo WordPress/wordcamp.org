@@ -6,12 +6,11 @@ use DateTimeImmutable;
 use DateTimeZone;
 use WordPressdotorg\GatherPress_Recurring_Events\Database;
 use WordPressdotorg\GatherPress_Recurring_Events\Rule;
+use WP_Query;
 use WP_UnitTestCase;
 
 use function WordCamp\Groups\Frontend\My_Events\get_past_events;
 use function WordCamp\Groups\Frontend\My_Events\get_upcoming_events;
-
-use const WordCamp\Groups\Frontend\My_Events\PAST_EVENTS_LIMIT;
 
 defined( 'WPINC' ) || die();
 
@@ -677,7 +676,7 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Most recent first, the opposite of the upcoming list.
+	 * Most recent first, the opposite of the upcoming list, and uncapped (#2489).
 	 */
 	public function test_past_events_are_ordered_most_recent_first() {
 		$organiser = self::factory()->user->create();
@@ -693,49 +692,9 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array( $newer, $middle, $older ),
-			$this->event_ids( get_past_events( $member, 3 ) ),
+			$this->event_ids( get_past_events( $member ) ),
 			'The most recently attended event should come first.'
 		);
-	}
-
-	/**
-	 * The list stops at its cap, keeping the most recent dates.
-	 */
-	public function test_past_events_are_capped() {
-		$organiser = self::factory()->user->create();
-		$member    = self::factory()->user->create();
-
-		$expected = array();
-		for ( $days = 1; $days <= PAST_EVENTS_LIMIT + 2; $days++ ) {
-			$event_id = $this->make_event( $organiser, sprintf( '-%d days', $days ) );
-			$this->rsvp( $member, $event_id );
-
-			if ( $days <= PAST_EVENTS_LIMIT ) {
-				$expected[] = $event_id;
-			}
-		}
-
-		$this->assertSame(
-			$expected,
-			$this->event_ids( get_past_events( $member ) ),
-			'The cap should drop the oldest dates, not the newest.'
-		);
-	}
-
-	/**
-	 * A smaller cap is honored, and an impossible one returns nothing rather
-	 * than falling through to the default.
-	 */
-	public function test_past_events_honors_an_explicit_limit() {
-		$organiser = self::factory()->user->create();
-		$member    = self::factory()->user->create();
-
-		$newer = $this->make_event( $organiser, '-1 day' );
-		$this->rsvp( $member, $newer );
-		$this->rsvp( $member, $this->make_event( $organiser, '-3 days' ) );
-
-		$this->assertSame( array( $newer ), $this->event_ids( get_past_events( $member, 1 ) ) );
-		$this->assertSame( array(), get_past_events( $member, 0 ) );
 	}
 
 	/**
@@ -786,5 +745,78 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	 */
 	public function test_past_events_is_empty_without_a_user() {
 		$this->assertSame( array(), get_past_events( 0 ) );
+	}
+
+	/**
+	 * The attended-events page lists only the member's attended events, newest first (#2489).
+	 */
+	public function test_attended_events_page_lists_attended_events_newest_first() {
+		$organiser = self::factory()->user->create();
+		$member    = self::factory()->user->create();
+
+		$older   = $this->make_event( $organiser, '-10 days' );
+		$newer   = $this->make_event( $organiser, '-2 days' );
+		$skipped = $this->make_event( $organiser, '-5 days' );
+
+		$this->rsvp( $member, $older );
+		$this->rsvp( $member, $newer );
+		$this->rsvp( self::factory()->user->create(), $skipped );
+
+		wp_set_current_user( $member );
+
+		$this->assertSame( array( $newer, $older ), $this->attended_events_page_dates() );
+	}
+
+	/**
+	 * A series the member went to once is listed once, on that date, not on every past date.
+	 */
+	public function test_attended_events_page_lists_only_the_attended_date_of_a_series() {
+		$organiser = self::factory()->user->create();
+		$member    = self::factory()->user->create();
+
+		$series_id = $this->make_series( $organiser, '-6 weeks' );
+		$attended  = $this->add_occurrence( $series_id, '-3 weeks' );
+		$this->add_occurrence( $series_id, '-2 weeks' );
+		$this->add_occurrence( $series_id, '-1 week' );
+
+		$this->rsvp_to_occurrence( $member, $series_id, $attended['recurrence_id'] );
+
+		wp_set_current_user( $member );
+
+		$this->assertSame(
+			array( $series_id . ':' . $attended['recurrence_id'] ),
+			$this->attended_events_page_dates()
+		);
+	}
+
+	/**
+	 * Nothing attended, or nobody logged in, lists nothing rather than every event.
+	 */
+	public function test_attended_events_page_is_empty_without_attended_events() {
+		$this->make_event( self::factory()->user->create(), '-2 days' );
+
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertSame( array(), $this->attended_events_page_dates() );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( array(), $this->attended_events_page_dates() );
+	}
+
+	/**
+	 * What the attended-events page's query returns: event IDs, plus the
+	 * recurrence ID for a series date.
+	 *
+	 * @return array<int|string>
+	 */
+	protected function attended_events_page_dates(): array {
+		// `WP_ADMIN` is defined for the whole run, and the recurring extension only lists dates on the front end.
+		set_current_screen( 'front' );
+		$query = new WP_Query( array( 'wporg_attended_events' => 1 ) );
+		unset( $GLOBALS['current_screen'] );
+
+		return array_map(
+			static fn( $post ) => isset( $post->gpre_occurrence ) ? $post->ID . ':' . $post->gpre_occurrence : $post->ID,
+			$query->posts
+		);
 	}
 }

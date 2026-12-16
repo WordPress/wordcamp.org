@@ -7,7 +7,7 @@ use WordPress_Community\Applications\WordCamp_Application;
 use WordCamp\Logger;
 
 /**
- * This mu-plugin operates on the Events.wordpress.org network, targetting the Jetpack Forms on
+ * This mu-plugin operates on the Events.wordpress.org network, targeting the Jetpack Forms on
  * that main site, and turning them into WCPT applications as needed.
  */
 if ( ! defined( 'EVENTS_ROOT_BLOG_ID' ) || EVENTS_ROOT_BLOG_ID !== get_current_blog_id() ) {
@@ -143,7 +143,7 @@ function create_campus_connect_tracker( $post_id, $fields, $is_spam, $entry_valu
 	add_post_meta( $post_id, 'Running money through WPCS PBC', true );
 	add_post_meta( $post_id, 'Organizer Name', $name );
 	add_post_meta( $post_id, 'Email Address', $email ); // Lead organizer.
-	add_post_meta( $post_id, 'Location', trim( "$city, $country", ', ' ) );
+	add_post_meta( $post_id, 'Location', wcorg_sanitize_plain_text( trim( "$city, $country", ', ' ) ) );
 	add_post_meta( $post_id, 'Start Date (YYYY-mm-dd)', strtotime( $date ) );
 	add_post_meta( $post_id, 'Number of Anticipated Attendees', $attendees );
 	add_post_meta( $post_id, 'WordPress.org Username', $wporg ?: '' );

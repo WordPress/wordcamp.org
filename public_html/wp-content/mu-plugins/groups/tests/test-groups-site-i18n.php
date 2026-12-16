@@ -53,6 +53,9 @@ class Test_Groups_Site_I18n extends Groups_TestCase {
 	 */
 	private function get_text_nodes( string $markup ): array {
 		$markup = preg_replace( '/<!--.*?-->/s', '', $markup );
+		// A field's value is data, not copy, whether it's an input's `value`
+		// or a textarea's contents (the calendar address).
+		$markup = preg_replace( '#(<textarea\b[^>]*>).*?(</textarea>)#is', '$1$2', $markup );
 		$nodes  = array();
 
 		foreach ( preg_split( '/<[^>]*>/', $markup ) as $node ) {
@@ -196,5 +199,39 @@ class Test_Groups_Site_I18n extends Groups_TestCase {
 		);
 
 		$this->assertSame( array(), array_values( $untranslated ) );
+	}
+
+	/**
+	 * The event card's RSVP count passes translated labels, since GatherPress's
+	 * defaults are untranslatable `block.json` attribute defaults (#2491).
+	 */
+	public function test_event_card_rsvp_count_labels_are_translated() {
+		add_filter(
+			'gettext',
+			static function ( $translation, $text, $domain ) {
+				return 'wordcamporg' === $domain ? "[{$translation}]" : $translation;
+			},
+			10,
+			3
+		);
+
+		ob_start();
+		include self::THEME_DIR . 'patterns/event-card.php';
+		$blocks = parse_blocks( ob_get_clean() );
+		$attrs  = null;
+
+		while ( $blocks ) {
+			$block  = array_shift( $blocks );
+			$blocks = array_merge( $blocks, $block['innerBlocks'] );
+
+			if ( 'gatherpress/rsvp-count' === $block['blockName'] ) {
+				$attrs = $block['attrs'];
+			}
+		}
+
+		$this->assertNotNull( $attrs, 'The event card has no RSVP count block.' );
+		$this->assertSame( '[%d attendee]', $attrs['singularLabel'] ?? null );
+		$this->assertSame( '[%d attendees]', $attrs['pluralLabel'] ?? null );
+		$this->assertSame( 'small', $attrs['fontSize'] ?? null );
 	}
 }

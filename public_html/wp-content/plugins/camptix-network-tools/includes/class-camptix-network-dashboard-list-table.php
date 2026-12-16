@@ -119,7 +119,7 @@ class CampTix_Network_Dashboard_List_Table extends WP_List_Table {
 
 	function column_tix_event( $item ) {
 		$home_url  = esc_url( get_post_meta( $item->ID, 'tix_home_url', true ) );
-		$admin_url = esc_url( get_post_meta( $item->ID, 'tix_admin_url', true ) );
+		$admin_url = get_post_meta( $item->ID, 'tix_admin_url', true );
 		$options   = get_post_meta( $item->ID, 'tix_options', true );
 
 		$revenue_url = add_query_arg( array(
@@ -127,7 +127,7 @@ class CampTix_Network_Dashboard_List_Table extends WP_List_Table {
 			'page' => 'camptix_tools',
 			'tix_section' => 'revenue',
 		), $admin_url . 'edit.php' );
-		$return      = '<strong><a href="' . $home_url . '" class="row-title">' . $item->post_title . '</a></strong>';
+		$return      = '<strong><a href="' . $home_url . '" class="row-title">' . esc_html( $item->post_title ) . '</a></strong>';
 
 		$extra = array();
 		if ( isset( $options['paypal_sandbox'] ) && $options['paypal_sandbox'] ) {
@@ -143,8 +143,8 @@ class CampTix_Network_Dashboard_List_Table extends WP_List_Table {
 		}
 
 		$actions = array(
-			'dashboard' => '<span><a href="' . $admin_url . '">Dashboard</a></span>',
-			'revenue' => '<span><a href="' . $revenue_url . '">Revenue Report</a></span>',
+			'dashboard' => '<span><a href="' . esc_url( $admin_url ) . '">Dashboard</a></span>',
+			'revenue' => '<span><a href="' . esc_url( $revenue_url ) . '">Revenue Report</a></span>',
 			'visit' => '<span><a href="' . $home_url . '">Visit</a></span>',
 		);
 		$return .= $this->row_actions( $actions );
@@ -203,8 +203,8 @@ class CampTix_Network_Dashboard_List_Table extends WP_List_Table {
 
 	function column_tix_version( $item ) {
 		$options = get_post_meta( $item->ID, 'tix_options', true );
-		if ( isset( $options['version'] ) ) {
-			return $options['version'];
+		if ( isset( $options['version'] ) && is_scalar( $options['version'] ) ) {
+			return esc_html( $options['version'] );
 		}
 	}
 
@@ -223,6 +223,6 @@ class CampTix_Network_Dashboard_List_Table extends WP_List_Table {
 	}
 
 	function append_currency( $price ) {
-		return sprintf( '%s %s', number_format( (float) $price, 2 ), $this->currency );
+		return sprintf( '%s %s', number_format( (float) $price, 2 ), esc_html( $this->currency ) );
 	}
 }

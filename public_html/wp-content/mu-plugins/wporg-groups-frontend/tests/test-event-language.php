@@ -151,7 +151,7 @@ class Test_Groups_Event_Language extends Groups_TestCase {
 
 		set_event_language( $event_id, '' );
 		$this->assertSame( '', get_event_language( $event_id ) );
-		$this->assertSame( array(), get_post_meta( $event_id, META_KEY, false ) );
+		$this->assertFalse( metadata_exists( 'post', $event_id, META_KEY ) );
 	}
 
 	/**

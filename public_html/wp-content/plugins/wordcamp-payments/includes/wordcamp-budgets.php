@@ -128,6 +128,9 @@ class WordCamp_Budgets {
 
 		// The caller cannot access the Budget screens, so this query must not return any budget records.
 		$query->set( 'post__in', array( 0 ) );
+		$query->set( 'p', 0 );
+		$query->set( 'page_id', 0 );
+		$query->set( 'attachment_id', 0 );
 	}
 
 	/**

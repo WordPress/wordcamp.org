@@ -94,11 +94,27 @@ class WordCamp_API_ICS {
 			$ical .= "DTSTAMP:$start" . 'T000000Z' . self::CLRF;
 			$ical .= "DTSTART;VALUE=DATE:$start" . self::CLRF;
 			$ical .= "DTEND;VALUE=DATE:$end" . self::CLRF;
-			$ical .= "SUMMARY:$title" . self::CLRF;
+			$ical .= 'SUMMARY:' . self::escape_text( $title ) . self::CLRF;
 			$ical .= "END:VEVENT" . self::CLRF;
 		}
 
 		$ical .= 'END:VCALENDAR';
 		return $ical;
+	}
+
+	/**
+	 * Format a value as an iCalendar TEXT value (RFC 5545, section 3.3.11).
+	 *
+	 * @param string $text
+	 *
+	 * @return string
+	 */
+	public static function escape_text( $text ) {
+		$text = str_replace( array( '\\', ';', ',' ), array( '\\\\', '\;', '\,' ), $text );
+
+		$text = str_replace( array( "\r\n", "\r", "\n" ), '\n', $text );
+
+		// TEXT allows no other control characters than the horizontal tab.
+		return preg_replace( '/[\x00-\x08\x0A-\x1F\x7F]/', '', $text );
 	}
 }

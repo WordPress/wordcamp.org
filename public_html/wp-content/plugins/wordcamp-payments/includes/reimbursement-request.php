@@ -493,37 +493,47 @@ function render_columns( $column, $post_id ) {
  * @return array
  */
 function set_request_status( $post_data, $post_data_raw ) {
-	if ( ! \WordCamp_Budgets::post_edit_is_actionable( $post_data, POST_TYPE ) ) {
+	if ( POST_TYPE !== $post_data['post_type'] ) {
 		return $post_data;
 	}
 
-	// The row still holds the status this save is about to overwrite. See `remember_status_before_save()`.
-	\WordCamp_Budgets::remember_status_before_save( $post_data_raw['ID'] ?? null );
+	$editable_statuses = array( 'auto-draft', 'draft', 'wcb-incomplete' );
 
-	// Requesting to save draft
-	if ( isset( $post_data_raw['wcb-save-draft'] ) ) {
-		if ( current_user_can( 'draft_post', $post_data_raw['ID'] ) ) {
-			$post_data['post_status'] = 'draft';
+	if ( \WordCamp_Budgets::post_edit_is_actionable( $post_data, POST_TYPE ) ) {
+		// The row still holds the status this save is about to overwrite. See `remember_status_before_save()`.
+		\WordCamp_Budgets::remember_status_before_save( $post_data_raw['ID'] ?? null );
+
+		// Requesting to save draft.
+		if ( isset( $post_data_raw['wcb-save-draft'] ) ) {
+			if ( current_user_can( 'draft_post', $post_data_raw['ID'] ) ) {
+				$post_data['post_status'] = 'draft';
+			}
+		}
+
+		// Requesting to submit/update the post.
+		if ( ! current_user_can( 'manage_network' ) ) {
+			if ( ! empty( $post_data_raw['wcb-update'] ) && in_array( $post_data['post_status'], $editable_statuses, true ) ) {
+				$post_data['post_status'] = 'wcb-pending-approval';
+			}
 		}
 	}
 
-	// Requesting to submit/update the post
+	/*
+	 * Statuses past pending approval (approval, payment, etc.) are reserved for network admins. For everyone
+	 * else, keep the status within the set a requester can set, defaulting to pending approval.
+	 *
+	 * Keyed on the stored status (a new request counts as a draft), so this only applies while the request is
+	 * still requester-editable (draft/incomplete). Status changes made once it's further along are left as-is.
+	 */
 	if ( ! current_user_can( 'manage_network' ) ) {
-		$editable_statuses = array( 'auto-draft', 'draft', 'wcb-incomplete' );
-		if ( ! empty( $post_data_raw['wcb-update'] ) && in_array( $post_data['post_status'], $editable_statuses, true ) ) {
-			$post_data['post_status'] = 'wcb-pending-approval';
+		$stored_status      = ! empty( $post_data_raw['ID'] ) ? get_post_status( (int) $post_data_raw['ID'] ) : 'auto-draft';
+		$requester_statuses = array( 'auto-draft', 'draft', 'wcb-incomplete', 'wcb-pending-approval' );
+
+		// Requesters may delete their own drafts, matching `modify_capabilities()`.
+		if ( in_array( $stored_status, array( 'auto-draft', 'draft' ), true ) ) {
+			$requester_statuses[] = 'trash';
 		}
 
-		/*
-		 * Statuses past pending approval (approval, payment, etc.) are reserved for network admins. For
-		 * everyone else, keep the status within the set a requester can set, defaulting to pending approval.
-		 *
-		 * Keyed on the stored status, so this only applies while the request is still requester-editable
-		 * (draft/incomplete). Status changes made once it's further along, and the initial insert of a new
-		 * post, are left as-is.
-		 */
-		$stored_status      = isset( $post_data_raw['ID'] ) ? get_post_status( (int) $post_data_raw['ID'] ) : false;
-		$requester_statuses = array( 'auto-draft', 'draft', 'wcb-incomplete', 'wcb-pending-approval' );
 		if ( in_array( $stored_status, $editable_statuses, true ) && ! in_array( $post_data['post_status'], $requester_statuses, true ) ) {
 			$post_data['post_status'] = 'wcb-pending-approval';
 		}

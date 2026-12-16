@@ -261,6 +261,10 @@ abstract class Event_Application {
 	 * @param int    $application_post id of post created on WC Central.
 	 */
 	public function notify_applicant_application_received( $email_address, $event_city, $application_post = 0 ) {
+		if ( ! is_string( $email_address ) || ! is_email( $email_address ) ) {
+			return;
+		}
+
 		//translators: Name of the event. E.g. WordCamp or meetup.
 		$subject = sprintf( __( "We've received your %s application", 'wordcamporg' ), $this->get_event_label() );
 		$headers = array(

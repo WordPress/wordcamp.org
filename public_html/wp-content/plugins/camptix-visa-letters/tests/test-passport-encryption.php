@@ -4,7 +4,8 @@
  *
  * A plaintext passport number in `postmeta` is readable by anything with database
  * access, including exports and backups, so it is sealed before it is stored and only
- * opened in memory for rendering and for the admin metaboxes.
+ * opened in memory for rendering and for the admin metaboxes. The passport's issue and
+ * expiry dates are sealed with it.
  *
  * @package Camptix_Visa_Letters
  */
@@ -62,13 +63,54 @@ class Test_CampTix_Visa_Letters_Encryption extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only the passport number is sealed; the rest stays readable for admin display.
+	 * The passport's issue and expiry dates are sealed with the number.
+	 *
+	 * Together the three identify a passport, so the dates get the same protection.
 	 */
-	public function test_only_the_passport_number_is_sealed() {
+	public function test_passport_dates_are_sealed_with_the_number() {
+		$sealed = ctx_vl_seal_metas( $this->letter_details() );
+		$dump   = maybe_serialize( $sealed );
+
+		$this->assertStringStartsWith( 'ctxvl1:', $sealed['passport_issue_date'] );
+		$this->assertStringStartsWith( 'ctxvl1:', $sealed['passport_expiry_date'] );
+		$this->assertStringNotContainsString( '2021-03-05', $dump );
+		$this->assertStringNotContainsString( '2031-03-05', $dump );
+
+		$opened = ctx_vl_open_metas( $sealed );
+
+		$this->assertSame( '2021-03-05', $opened['passport_issue_date'] );
+		$this->assertSame( '2031-03-05', $opened['passport_expiry_date'] );
+	}
+
+	/**
+	 * A letter stored before the passport dates existed opens without them, and without a notice.
+	 */
+	public function test_metas_without_passport_dates_seal_and_open_cleanly() {
+		$legacy = array_diff_key(
+			$this->letter_details(),
+			array(
+				'passport_authority'   => '',
+				'passport_issue_date'  => '',
+				'passport_expiry_date' => '',
+			)
+		);
+
+		$opened = ctx_vl_open_metas( ctx_vl_seal_metas( $legacy ) );
+
+		$this->assertSame( 'AB1234567', $opened['passport_number'] );
+		$this->assertArrayNotHasKey( 'passport_issue_date', $opened );
+		$this->assertArrayNotHasKey( 'passport_expiry_date', $opened );
+	}
+
+	/**
+	 * Only the passport number and its dates are sealed; the rest stays readable for admin display.
+	 */
+	public function test_only_the_passport_number_and_dates_are_sealed() {
 		$sealed = ctx_vl_seal_metas( $this->letter_details() );
 
 		$this->assertSame( 'Eva', $sealed['first_name'] );
 		$this->assertSame( '1990-04-17', $sealed['date_of_birth'] );
+		$this->assertSame( 'Ministry of the Interior, Zagreb', $sealed['passport_authority'] );
 	}
 
 	/**

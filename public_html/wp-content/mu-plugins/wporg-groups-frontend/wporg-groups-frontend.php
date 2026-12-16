@@ -22,7 +22,10 @@ require_once __DIR__ . '/inc/groups-directory.php';
 require_once __DIR__ . '/inc/event-date-format.php';
 require_once __DIR__ . '/inc/event-timezone.php';
 require_once __DIR__ . '/inc/event-language.php';
+require_once __DIR__ . '/inc/event-directions.php';
+require_once __DIR__ . '/inc/event-resources.php';
 require_once __DIR__ . '/inc/event-flyer.php';
+require_once __DIR__ . '/inc/event-share.php';
 require_once __DIR__ . '/inc/event-topics.php';
 require_once __DIR__ . '/inc/event-hosts.php';
 require_once __DIR__ . '/inc/event-speakers.php';
@@ -36,8 +39,10 @@ require_once __DIR__ . '/inc/post-titles.php';
 require_once __DIR__ . '/inc/export.php';
 require_once __DIR__ . '/inc/modal.php';
 require_once __DIR__ . '/inc/blocks.php';
+require_once __DIR__ . '/inc/block-directives.php';
 require_once __DIR__ . '/inc/event-email.php';
 require_once __DIR__ . '/inc/my-events.php';
+require_once __DIR__ . '/inc/attended-events.php';
 require_once __DIR__ . '/inc/check-in.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
@@ -77,6 +82,7 @@ function bootstrap(): void {
 	}
 
 	Blocks\bootstrap();
+	Block_Directives\bootstrap();
 	REST\bootstrap();
 	Post_Titles\bootstrap();
 	Export\bootstrap();
@@ -85,7 +91,11 @@ function bootstrap(): void {
 	Check_In\bootstrap();
 	Event_Date_Format\bootstrap();
 	Event_Language\bootstrap();
+	Event_Directions\bootstrap();
+	Event_Resources\bootstrap();
 	Event_Flyer\bootstrap();
+	Event_Share\bootstrap();
+	Attended_Events\bootstrap();
 	RSVP_Confirmation\bootstrap();
 	Organizer_RSVP\bootstrap();
 	Modal\bootstrap();

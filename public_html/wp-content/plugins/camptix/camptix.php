@@ -155,6 +155,8 @@ class CampTix_Plugin {
 
 		// Hack to avoid object caching, see revenue report.
 		add_filter( 'get_post_metadata', array( $this, 'get_post_metadata' ), 10, 4 );
+		add_filter( 'is_protected_meta', array( $this, 'protect_payment_meta' ), 10, 2 );
+		add_filter( 'import_post_meta_key', array( $this, 'skip_imported_payment_meta' ) );
 
 		// Stuff that might need to redirect, thus not in [camptix] shortcode.
 		add_action( 'template_redirect', array( $this, 'template_redirect' ), 9 ); // earlier than the others.
@@ -175,6 +177,7 @@ class CampTix_Plugin {
 
 		// Log attendee status changes.
 		add_action( 'transition_post_status', array( $this, 'log_attendee_status_change' ), 10, 3 );
+		add_filter( 'wp_insert_post_data', array( $this, 'keep_attendee_status_on_edit_screens' ), 10, 2 );
 
 		// Handle query extras for attendees, tickets, etc.
 		add_action( 'pre_get_posts', array( $this, 'pre_get_posts' ) );
@@ -1166,6 +1169,18 @@ class CampTix_Plugin {
 			'show_ui' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ),
 			'show_in_menu' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ) ? 'edit.php?post_type=tix_ticket' : false,
 			'supports' => array( 'title', 'custom-fields' ),
+			'capability_type' => 'tix_question',
+			'capabilities' => array(
+				'publish_posts'       => $this->caps['manage_tickets'],
+				'edit_posts'          => $this->caps['manage_tickets'],
+				'edit_others_posts'   => $this->caps['manage_tickets'],
+				'delete_posts'        => $this->caps['manage_tickets'],
+				'delete_others_posts' => $this->caps['manage_tickets'],
+				'read_private_posts'  => $this->caps['manage_tickets'],
+				'edit_post'           => $this->caps['manage_tickets'],
+				'delete_post'         => $this->caps['manage_tickets'],
+				'read_post'           => $this->caps['manage_tickets'],
+			),
 		) );
 
 		$supports = array( 'title' );
@@ -1271,6 +1286,18 @@ class CampTix_Plugin {
 			'show_ui' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ),
 			'show_in_menu' => ( $this->debug && current_user_can( $this->caps['manage_options'] ) ) ? 'edit.php?post_type=tix_ticket' : false,
 			'supports' => array( 'title', 'editor', 'custom-fields' ),
+			'capability_type' => 'tix_email',
+			'capabilities' => array(
+				'publish_posts'       => $this->caps['manage_tools'],
+				'edit_posts'          => $this->caps['manage_tools'],
+				'edit_others_posts'   => $this->caps['manage_tools'],
+				'delete_posts'        => $this->caps['manage_tools'],
+				'delete_others_posts' => $this->caps['manage_tools'],
+				'read_private_posts'  => $this->caps['manage_tools'],
+				'edit_post'           => $this->caps['manage_tools'],
+				'delete_post'         => $this->caps['manage_tools'],
+				'read_post'           => $this->caps['manage_tools'],
+			),
 		) );
 	}
 
@@ -2185,6 +2212,48 @@ class CampTix_Plugin {
 
 		unset( $meta_list, $id_list, $object_ids, $ids_array );
 		return $metadata;
+	}
+
+	/**
+	 * The meta keys holding an order's payment details.
+	 *
+	 * CampTix and its payment methods record them; they aren't edited by hand.
+	 *
+	 * @return string[]
+	 */
+	function get_payment_meta_keys() {
+		return array(
+			'tix_order_total',
+			'tix_payment_method',
+			'tix_refund_amount',
+			'tix_transaction_details',
+			'tix_transaction_id',
+		);
+	}
+
+	/**
+	 * Keep an order's payment details out of the custom field editors.
+	 *
+	 * @param bool   $protected Whether the key is protected.
+	 * @param string $meta_key  Meta key.
+	 *
+	 * @return bool
+	 */
+	function protect_payment_meta( $protected, $meta_key ) {
+		return $protected || in_array( $meta_key, $this->get_payment_meta_keys(), true );
+	}
+
+	/**
+	 * Leave an order's payment details out of imported content.
+	 *
+	 * They describe a payment made on the site that exported them.
+	 *
+	 * @param string|false $meta_key Meta key, or false to skip it.
+	 *
+	 * @return string|false
+	 */
+	function skip_imported_payment_meta( $meta_key ) {
+		return in_array( $meta_key, $this->get_payment_meta_keys(), true ) ? false : $meta_key;
 	}
 
 	/**
@@ -3285,6 +3354,31 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Clean up a submitted answer to a ticket question.
+	 *
+	 * Checkbox questions hold a list of values. Every other type holds one.
+	 *
+	 * @param WP_Post|object $question The question.
+	 * @param mixed          $answer   The submitted answer, unslashed.
+	 *
+	 * @return string|string[]
+	 */
+	protected function clean_question_answer( $question, $answer ) {
+		if ( is_array( $answer ) ) {
+			if ( 'checkbox' !== $question->tix_type ) {
+				return '';
+			}
+
+			$answer = array_filter( $answer, 'is_scalar' );
+			$answer = array_map( 'strip_tags', $answer );
+
+			return array_map( 'trim', $answer );
+		}
+
+		return is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
+	}
+
+	/**
 	 * Returns all available ticket types, you can
 	 * extend this with filters and actions.
 	 */
@@ -4187,6 +4281,44 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Keep an attendee's status when someone who can't change it saves it from an editor.
+	 *
+	 * The edit screen and Quick/Bulk Edit only offer the status to users with `manage_sites`, and the same
+	 * applies to autosaves and XML-RPC. Payments, refunds and trashing change the status through their own
+	 * paths, which this leaves alone.
+	 *
+	 * @param array $data    The post data about to be saved.
+	 * @param array $postarr The post data passed to `wp_insert_post()`.
+	 *
+	 * @return array
+	 */
+	function keep_attendee_status_on_edit_screens( $data, $postarr ) {
+		if ( 'tix_attendee' !== $data['post_type'] || empty( $postarr['ID'] ) || current_user_can( 'manage_sites' ) ) {
+			return $data;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification -- Only reads which screen is saving; core checks the nonce.
+		$action = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
+
+		$is_edit_screen = is_admin() && (
+			in_array( $action, array( 'editpost', 'inline-save', 'heartbeat' ), true )
+			|| isset( $_REQUEST['bulk_edit'] ) // phpcs:ignore WordPress.Security.NonceVerification -- As above.
+		);
+
+		if ( ! $is_edit_screen && ! ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) ) {
+			return $data;
+		}
+
+		$stored_status = get_post_status( $postarr['ID'] );
+
+		if ( $stored_status && 'auto-draft' !== $stored_status ) {
+			$data['post_status'] = $stored_status;
+		}
+
+		return $data;
+	}
+
+	/**
 	 * Log status changes in Attendees.
 	 */
 	function log_attendee_status_change( $new_status, $old_status, $post ) {
@@ -4215,6 +4347,10 @@ class CampTix_Plugin {
 		global $post;
 
 		if ( ! is_page() || ! $post instanceof WP_Post ) {
+			return;
+		}
+
+		if ( post_password_required( $post ) ) {
 			return;
 		}
 
@@ -4483,7 +4619,7 @@ class CampTix_Plugin {
 			// Don't go past the start form if no payment methods are enabled.
 			$this->shortcode_contents = $this->form_start();
 		} elseif ( $tix_action ) {
-			if ( 'attendee_info' == $tix_action && isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) && ! empty( $_POST['tix_coupon'] ) ) {
+			if ( 'attendee_info' == $tix_action && $this->is_coupon_apply_request() ) {
 				$this->shortcode_contents = $this->form_start();
 			} elseif ( 'attendee_info' == $tix_action && isset( $this->error_flags['no_tickets_selected'] ) ) {
 				$this->shortcode_contents = $this->form_start();
@@ -4677,7 +4813,7 @@ class CampTix_Plugin {
 			$this->info( __( 'You are using a reservation, cool!', 'wordcamporg' ) );
 		}
 
-		if ( ! isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) || empty( $_POST['tix_coupon'] ) ) {
+		if ( ! $this->is_coupon_apply_request() ) {
 			if ( isset( $this->error_flags['no_tickets_selected'] ) && isset( $_GET['tix_action'] ) && 'attendee_info' == $_GET['tix_action'] ) {
 				if ( isset( $_POST['tix_tickets_selected'] ) && array_sum( $_POST['tix_tickets_selected'] ) ) {
 					$this->error( __( "It looks like somebody bought the last ticket(s) before you could complete your purchase. If you'd like to try to buy a different ticket, please try again.", 'wordcamporg' ) );
@@ -5492,16 +5628,7 @@ class CampTix_Plugin {
 			$new_answers = array();
 			foreach ( $questions as $question ) {
 				if ( isset( $_POST['tix_ticket_questions'][ $question->ID ] ) ) {
-					$answer = wp_unslash( $_POST['tix_ticket_questions'][ $question->ID ] );
-					if ( is_array( $answer ) ) {
-						$answer = array_filter( $answer, 'is_scalar' );
-						$answer = array_map( 'strip_tags', $answer );
-						$answer = array_map( 'trim', $answer );
-					} else {
-						$answer = is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
-					}
-
-					$new_answers[ $question->ID ] = $answer;
+					$new_answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_ticket_questions'][ $question->ID ] ) );
 				}
 
 				// @todo maybe check $user_values against $type and $question_values
@@ -5541,7 +5668,7 @@ class CampTix_Plugin {
 		?>
 		<div id="tix">
 			<?php do_action( 'camptix_notices' ); ?>
-			<form action="<?php echo esc_url( add_query_arg( 'tix_action', 'edit_attendee' ) ); ?>#tix" method="POST">
+			<form action="<?php echo esc_url( add_query_arg( array( 'tix_action' => 'edit_attendee', 'tix_edit_token' => get_post_meta( $attendee->ID, 'tix_edit_token', true ) ) ) ); ?>#tix" method="POST">
 				<input type="hidden" name="tix_attendee_save" value="1" />
 
 				<h2><?php _e( 'Attendee Information', 'wordcamporg' ); ?></h2>
@@ -6268,6 +6395,15 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Whether the request is an "Apply Coupon" press with a coupon code filled in.
+	 *
+	 * @return bool
+	 */
+	public function is_coupon_apply_request() {
+		return isset( $_POST['tix_coupon_submit'] ) && ! empty( $_POST['tix_coupon'] );
+	}
+
+	/**
 	 * Return the tickets page URL.
 	 */
 	function get_tickets_url() {
@@ -6959,16 +7095,7 @@ class CampTix_Plugin {
 
 				foreach ( $questions as $question ) {
 					if ( isset( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) ) {
-						$answer = wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] );
-						if ( is_array( $answer ) ) {
-							$answer = array_filter( $answer, 'is_scalar' );
-							$answer = array_map( 'strip_tags', $answer );
-							$answer = array_map( 'trim', $answer );
-						} else {
-							$answer = is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
-						}
-
-						$answers[ $question->ID ] = $answer;
+						$answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) );
 					}
 
 					if ( $question->tix_required && empty( $answers[ $question->ID ] ) ) {
@@ -7043,6 +7170,19 @@ class CampTix_Plugin {
 		$claimed = false;
 		try {
 			$this->verify_order( $this->order );
+
+			if ( ! $this->error_flags ) {
+				/**
+				 * Fires under the checkout lock, after the order is counted again and before its
+				 * drafts are written. For checks that must see other checkouts' seats; set an error
+				 * flag to refuse the order. Read live, and don't render: the lock is held.
+				 *
+				 * Not do_action(): it would pass a one-attendee order as the bare object.
+				 *
+				 * @param object[] $attendees Attendee objects for the order.
+				 */
+				do_action_ref_array( 'camptix_checkout_locked', array( $attendees ) );
+			}
 
 			// This count, under the lock, is the one that decides; the earlier checks may be stale.
 			if ( ! $this->error_flags ) {
@@ -7701,7 +7841,7 @@ class CampTix_Plugin {
 	}
 
 	/**
-	 * Get's a piece of post meta data associated with a payment token
+	 * Gets a piece of post meta data associated with a payment token
 	 *
 	 * @param string $payment_token
 	 * @param string $field The name of the post meta field, e.g., 'tix_transaction_id'

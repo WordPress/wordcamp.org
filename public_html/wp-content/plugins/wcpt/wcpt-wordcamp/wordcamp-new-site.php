@@ -213,6 +213,11 @@ class WordCamp_New_Site {
 				(array) get_post_meta( $wordcamp_id, $key, false )
 			);
 
+			// Unless its site is already another event's.
+			if ( self::url_names_another_events_site( $url, $wordcamp_id ) ) {
+				$stored_urls = array();
+			}
+
 			if ( ! in_array( $url, $stored_urls, true ) && ! current_user_can( 'wordcamp_wrangle_wordcamps' ) ) {
 				// Site creation needs `manage_sites`, so anyone else naming a live site is aiming `_site_id` at another event's.
 				if ( self::url_names_an_existing_site( $url ) ) {
@@ -360,6 +365,45 @@ class WordCamp_New_Site {
 			$url_variants[] = untrailingslashit( $variant );
 		}
 
+		return self::another_event_has_meta( $wordcamp_id, array( 'URL', 'Secondary Site' ), array_values( array_unique( $url_variants ) ) );
+	}
+
+	/**
+	 * Check if a URL names a site that a different event post is mapped to, and this one isn't.
+	 *
+	 * @param string $url         The normalised URL being saved.
+	 * @param int    $wordcamp_id The event post being saved.
+	 *
+	 * @return bool
+	 */
+	protected static function url_names_another_events_site( $url, $wordcamp_id ) {
+		$parsed_url = wp_parse_url( $url );
+		$site_id    = absint( domain_exists( $parsed_url['host'], $parsed_url['path'], get_domain_network_id( $parsed_url['host'], $parsed_url['path'] ) ) );
+		$site_keys  = array( '_site_id', '_secondary_site_id' );
+
+		if ( ! $site_id ) {
+			return false;
+		}
+
+		foreach ( $site_keys as $site_key ) {
+			if ( in_array( $site_id, array_map( 'absint', get_post_meta( $wordcamp_id, $site_key, false ) ), true ) ) {
+				return false;
+			}
+		}
+
+		return self::another_event_has_meta( $wordcamp_id, $site_keys, array( $site_id ) );
+	}
+
+	/**
+	 * Check if an event post other than the given one has one of the given meta values.
+	 *
+	 * @param int      $wordcamp_id The event post to leave out.
+	 * @param string[] $keys        The meta keys.
+	 * @param array    $values      The meta values.
+	 *
+	 * @return bool
+	 */
+	protected static function another_event_has_meta( $wordcamp_id, $keys, $values ) {
 		return (bool) get_posts( array(
 			'post_type'      => WCPT_POST_TYPE_ID,
 
@@ -377,8 +421,8 @@ class WordCamp_New_Site {
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only runs when an event's URL is saved.
 			'meta_query'     => array(
 				array(
-					'key'     => array( 'URL', 'Secondary Site' ),
-					'value'   => array_values( array_unique( $url_variants ) ),
+					'key'     => $keys,
+					'value'   => $values,
 					'compare' => 'IN',
 				),
 			),
@@ -470,6 +514,15 @@ class WordCamp_New_Site {
 		$url_components = wp_parse_url( $url );
 		if ( ! $url_components || empty( $url_components['scheme'] ) || empty( $url_components['host'] ) ) {
 			Logger\log( 'return_invalid_url', compact( 'wordcamp_id', 'url', 'url_components' ) );
+			return;
+		}
+
+		// The lead organizer owns the site, so a username the save rejected, cleaned as the save cleans it, doesn't create it.
+		$username = esc_attr( wp_unslash( $_POST[ wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) ] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- see note at top of file
+
+		if ( $username && is_wp_error( Event_Admin::standardize_usernames( explode( ',', $username ), 'error' ) ) ) {
+			$GLOBALS['wordcamp_admin']->active_admin_notices[] = 6;
+			Logger\log( 'return_unknown_lead_organizer', compact( 'wordcamp_id', 'url' ) );
 			return;
 		}
 
@@ -749,7 +802,7 @@ class WordCamp_New_Site {
 		/*
 		 * Avoids URLs like `narnia.wordcamp.org/2020/2010/06/04/foo`. See `redirect_date_permalinks_to_post_slug()`.
 		 *
-		 * If ths ever changes, the link in `stubs/page/sponsors.php may need to be updated.
+		 * If this ever changes, the link in `stubs/page/sponsors.php may need to be updated.
 		 */
 		$wp_rewrite->set_permalink_structure( '/%postname%/' );
 		delete_option( 'rewrite_rules' ); // Delete because can't be flushed during `switch_to_blog()`.

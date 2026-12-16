@@ -2,6 +2,7 @@
 
 namespace WordCamp\WCPT\Tests;
 use WP_UnitTestCase;
+use WordPress_Community\Applications\Events_Application;
 use WordPress_Community\Applications\WordCamp_Application;
 
 defined( 'WPINC' ) || die();
@@ -43,5 +44,78 @@ class Test_WordCamp_Application extends WP_UnitTestCase {
 		);
 		// In full, so that a value which lost text on the way through fails too.
 		$this->assertSame( 'WordCamp Portland&lt; code &gt;" data-x="&lt; /code &gt;Oregon', $title );
+	}
+
+	/**
+	 * The location is stored as plain text, like the title.
+	 *
+	 * @covers WordPress_Community\Applications\WordCamp_Application::create_post
+	 */
+	public function test_create_post_stores_location_as_text() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$application = new WordCamp_Application();
+		$data        = $application->get_default_application_values();
+
+		$data['q_1079103_wordcamp_location'] = 'Portland < em >Oregon< /em >';
+		$data['q_4236565_wporg_username']    = 'nobody-with-this-name';
+
+		$post_id = $application->create_post( $data );
+
+		$this->assertNotWPError( $post_id );
+		$this->assertSame( 'Portland &lt; em >Oregon&lt; /em >', get_post_meta( $post_id, 'Location', true ) );
+	}
+
+	/**
+	 * The Events form stores its location as plain text too.
+	 *
+	 * @covers WordPress_Community\Applications\Events_Application::create_post
+	 */
+	public function test_events_create_post_stores_location_as_text() {
+		self::factory()->user->create( array( 'user_email' => 'support@wordcamp.org' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$application = new Events_Application();
+		$data        = $application->get_default_application_values();
+
+		$data['q_event_location'] = 'Portland < em >Oregon< /em >';
+		$data['q_wporg_username'] = 'nobody-with-this-name';
+
+		$post_id = $application->create_post( $data );
+
+		$this->assertNotWPError( $post_id );
+		$this->assertSame( 'Portland &lt; em >Oregon&lt; /em >', get_post_meta( $post_id, 'City', true ) );
+		$this->assertSame( 'Portland &lt; em >Oregon&lt; /em >', get_post_meta( $post_id, 'Location', true ) );
+	}
+
+	/**
+	 * The list table prints the location under the title as text.
+	 *
+	 * @covers WordCamp_Admin::post_row_actions
+	 */
+	public function test_row_actions_print_location_as_text() {
+		$post_id = self::factory()->post->create( array(
+			'post_type'   => WCPT_POST_TYPE_ID,
+			'post_status' => WCPT_DEFAULT_STATUS,
+		) );
+		update_post_meta( $post_id, 'Location', 'Portland <em>Oregon</em>' );
+
+		// The template tags read the WordCamp from a loop another test may have left behind.
+		add_filter(
+			'wcpt_get_wordcamp_id',
+			function () use ( $post_id ) {
+				return $post_id;
+			}
+		);
+
+		ob_start();
+		$GLOBALS['wordcamp_admin']->post_row_actions( array(), get_post( $post_id ) );
+		$output = ob_get_clean();
+
+		$this->assertFalse(
+			( new \WP_HTML_Tag_Processor( $output ) )->next_tag(),
+			"Location printed as markup: $output"
+		);
+		$this->assertSame( 'Portland &lt;em&gt;Oregon&lt;/em&gt;', $output );
 	}
 }

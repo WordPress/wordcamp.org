@@ -1,5 +1,6 @@
 <?php
 
+use WordCamp\Utilities\Currency_XRT_Client;
 use WordPressdotorg\MU_Plugins\Utilities\Export_CSV;
 use function WordCamp\Sunrise\get_top_level_domain;
 
@@ -172,6 +173,8 @@ class WordCamp_Budget_Tool {
 				// Clone the approved prelim. budget.
 				$budget['approved'] = $budget['prelim'];
 				$budget['working']  = $budget['prelim'];
+
+				self::update_sponsorship_grant( $budget['approved'] );
 			}
 		} elseif ( 'approved' === $budget['status'] && ! empty( $_POST['wcb-budget-update-working'] ) ) {
 			$budget['working'] = $data;
@@ -185,6 +188,84 @@ class WordCamp_Budget_Tool {
 		self::rotate_backups();
 		update_option( 'wcb_budget', $budget, 'no' );
 		return;
+	}
+
+	/**
+	 * Copy the approved Community Sponsorships income to the camp's Global Sponsorship Grant on its tracker entry.
+	 *
+	 * @param array $lines The approved budget's lines.
+	 */
+	private static function update_sponsorship_grant( array $lines ): void {
+		$grant_lines = wp_list_filter(
+			$lines,
+			array(
+				'type' => 'income',
+				'note' => 'Community Sponsorships',
+			)
+		);
+
+		$meta   = wp_list_filter( $lines, array( 'type' => 'meta' ) );
+		$amount = 0;
+
+		foreach ( $grant_lines as $line ) {
+			$amount += self::_get_real_value( (float) $line['amount'], $line['link'] ?? null, $meta );
+		}
+
+		// Every new budget starts with the line at 0, so an untouched line mustn't wipe a grant entered by hand.
+		if ( round( $amount, 2 ) <= 0 ) {
+			return;
+		}
+
+		$currency = (string) current( wp_list_pluck( wp_list_filter( $meta, array( 'name' => 'currency' ) ), 'value' ) );
+		$wordcamp = get_wordcamp_post();
+
+		// The budget is posted by the organizer, so only a currency the tracker offers is copied.
+		if ( ! $wordcamp || ! array_key_exists( $currency, WordCamp_Budgets::get_currencies() ) ) {
+			return;
+		}
+
+		$amount = number_format( $amount, 2, '.', '' );
+
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+
+		update_post_meta( $wordcamp->ID, 'Global Sponsorship Grant Amount', $amount );
+		update_post_meta( $wordcamp->ID, 'Global Sponsorship Grant Currency', $currency );
+
+		// Shows on the tracker entry's log, like the notes deputies add there.
+		add_post_meta(
+			$wordcamp->ID,
+			'_note',
+			array(
+				'timestamp' => time(),
+				'user_id'   => get_current_user_id(),
+				'message'   => sprintf( 'Global Sponsorship Grant set to %1$s %2$s from the approved budget.', $amount, $currency ),
+			)
+		);
+
+		restore_current_blog();
+	}
+
+	/**
+	 * Get the latest exchange rates, so the budget page can show each amount in US dollars.
+	 *
+	 * Kept network-wide until the next UTC midnight, so the rates service is asked once a day rather than once per camp.
+	 *
+	 * @return float[] Units of each currency per US dollar, keyed by currency code. Empty when the rates can't be fetched.
+	 */
+	private static function get_usd_rates(): array {
+		$rates = get_site_transient( 'wcb_budget_usd_rates' );
+
+		if ( is_array( $rates ) ) {
+			return $rates;
+		}
+
+		$rates = ( new Currency_XRT_Client() )->get_rates( gmdate( 'Y-m-d' ) );
+		$rates = is_wp_error( $rates ) ? array() : $rates;
+
+		// A failed fetch retries for several seconds, so it's remembered too, though not for as long.
+		set_site_transient( 'wcb_budget_usd_rates', $rates, $rates ? strtotime( 'tomorrow' ) - time() : HOUR_IN_SECONDS );
+
+		return $rates;
 	}
 
 	/**
@@ -319,7 +400,7 @@ class WordCamp_Budget_Tool {
 				'wcb-budget-tool',
 				plugins_url( 'javascript/budget-tool.js', __DIR__ ),
 				array( 'backbone', 'jquery', 'jquery-ui-sortable', 'heartbeat', 'underscore', 'select2' ),
-				3,
+				4,
 				true
 			);
 
@@ -525,6 +606,8 @@ class WordCamp_Budget_Tool {
 				unset( $currencies[ $key ] );
 			}
 		}
+
+		$usd_rates = self::get_usd_rates();
 
 		require dirname( __DIR__ ) . '/views/budget-tool/main.php';
 	}

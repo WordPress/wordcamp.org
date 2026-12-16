@@ -22,6 +22,42 @@ abstract class Event_Loader {
 		add_action( 'change_locale', array( $this, 'register_post_statuses' ) );
 		add_filter( 'pre_get_posts', array( $this, 'query_public_statuses_on_archives' ) );
 		add_filter( 'cron_schedules', array( $this, 'add_weekly_cron_interval' ) );
+		add_filter( 'map_meta_cap', array( $this, 'map_event_meta_caps' ), 10, 4 );
+	}
+
+	/**
+	 * The event post type.
+	 *
+	 * @return string
+	 */
+	abstract protected function get_event_post_type();
+
+	/**
+	 * Leave the event's fields to its edit screen.
+	 *
+	 * @param string[] $caps The primitive capabilities.
+	 * @param string   $cap  The capability being checked.
+	 * @param int      $user The user ID.
+	 * @param array    $args The post ID, then the meta key.
+	 *
+	 * @return string[]
+	 */
+	public function map_event_meta_caps( $caps, $cap, $user, $args ) {
+		if ( ! in_array( $cap, array( 'add_post_meta', 'edit_post_meta', 'delete_post_meta' ), true ) || empty( $args[0] ) ) {
+			return $caps;
+		}
+
+		$post = get_post( $args[0] );
+
+		if ( $post && 'revision' === $post->post_type ) {
+			$post = get_post( $post->post_parent );
+		}
+
+		if ( $post && $this->get_event_post_type() === $post->post_type ) {
+			$caps[] = 'do_not_allow';
+		}
+
+		return $caps;
 	}
 
 	/**

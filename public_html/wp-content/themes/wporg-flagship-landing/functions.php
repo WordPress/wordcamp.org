@@ -91,7 +91,7 @@ function set_site_title( string $output, string $show ): string {
 }
 
 /**
- * Get the year that the given WordCamp happenend in.
+ * Get the year that the given WordCamp happened in.
  */
 function get_wordcamp_year( object $wordcamp ): int {
 	$start_date = (int) $wordcamp->meta['Start Date (YYYY-mm-dd)'][0] ?? false;

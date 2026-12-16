@@ -252,10 +252,13 @@ abstract class CampTix_Payment_Method extends CampTix_Addon {
 	 * @return array
 	 */
 	function _camptix_validate_options( $camptix_options ) {
+		/** @var $camptix CampTix_Plugin */
+		global $camptix;
+
 		$post_key   = "camptix_payment_options_{$this->id}";
 		$option_key = "payment_options_{$this->id}";
 
-		if ( ! isset( $_POST[ $post_key ] ) ) {
+		if ( ! isset( $_POST[ $post_key ] ) || ! $camptix->admin_setup->is_setup_save() ) {
 			return $camptix_options;
 		}
 

@@ -13,6 +13,7 @@ namespace WordCamp\Groups\Frontend\Members;
 use WordCamp\Groups\Frontend\Leave_Cleanup;
 use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
+use const WordCamp\Groups\Frontend\Capabilities\EVENT_MANAGER_ROLES;
 use const WordCamp\Groups\Frontend\Capabilities\ORGANIZER_ROLES;
 
 defined( 'WPINC' ) || die();
@@ -39,6 +40,13 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	 * @var int
 	 */
 	const MAX_PER_PAGE = 250;
+
+	/**
+	 * Members per page on the Members page: a multiple of 12, so the 1–4 column grid always ends on a full row.
+	 *
+	 * @var int
+	 */
+	const PAGE_SIZE = 48;
 
 	/**
 	 * Role label mapping.
@@ -311,38 +319,68 @@ class Members_Controller extends \WP_REST_Users_Controller {
 		$page     = max( 1, (int) $request->get_param( 'page' ) );
 		$search   = trim( (string) $request->get_param( 'search' ) );
 
-		$query_args = array(
-			'blog_id'     => get_current_blog_id(),
-			'number'      => $per_page,
-			'paged'       => $page,
-			'orderby'     => 'display_name',
-			'order'       => 'ASC',
-			'count_total' => true,
-		);
-
-		if ( '' !== $search ) {
-			$query_args['search']         = '*' . $search . '*';
-			$query_args['search_columns'] = array( 'display_name', 'user_login', 'user_nicename' );
-		}
-
-		$query = new \WP_User_Query( $query_args );
-		$users = $query->get_results();
-
-		// Sort: organizers first, then event organizers, then members.
-		usort( $users, array( $this, 'sort_by_role' ) );
+		list( $users, $total ) = self::query_members( $per_page, $page, $search );
 
 		$data = array();
 		foreach ( $users as $user ) {
 			$data[] = $this->prepare_member( $user );
 		}
 
-		$total = (int) $query->get_total();
-
 		$response = rest_ensure_response( $data );
 		$response->header( 'X-WP-Total', $total );
 		$response->header( 'X-WP-TotalPages', (int) ceil( $total / $per_page ) );
 
 		return $response;
+	}
+
+	/**
+	 * One page of the group's members, organizers first, and the total.
+	 *
+	 * @param int    $per_page Members per page.
+	 * @param int    $page     1-based page number.
+	 * @param string $search   Optional name search.
+	 * @return array{0: \WP_User[], 1: int}
+	 */
+	public static function query_members( int $per_page, int $page = 1, string $search = '' ): array {
+		global $wpdb;
+
+		$query_args = array( 'blog_id' => get_current_blog_id() );
+
+		if ( '' !== $search ) {
+			$query_args['search']         = '*' . $search . '*';
+			$query_args['search_columns'] = array( 'display_name', 'user_login', 'user_nicename' );
+		}
+
+		// Organizers come first across every page, so page them together with members by hand.
+		$leaders = get_users( $query_args + array( 'role__in' => EVENT_MANAGER_ROLES ) );
+		usort( $leaders, array( self::class, 'sort_by_role' ) );
+
+		$leader_count = count( $leaders );
+		$start        = ( $page - 1 ) * $per_page;
+		$users        = array_slice( $leaders, $start, $per_page );
+		$remaining    = $per_page - count( $users );
+
+		// A page full of organizers still needs the members total, so only count then.
+		$members_query = new \WP_User_Query();
+		$members_query->prepare_query(
+			$query_args + array(
+				'exclude'     => wp_list_pluck( $leaders, 'ID' ),
+				'number'      => max( 1, $remaining ),
+				'offset'      => max( 0, $start - $leader_count ),
+				'count_total' => true,
+				'fields'      => $remaining > 0 ? 'all' : 'ID',
+			)
+		);
+
+		// Page members by the name they're shown with (see member_name()), so nameless accounts don't all land on page 1.
+		$members_query->query_orderby = "ORDER BY COALESCE( NULLIF( TRIM( {$wpdb->users}.display_name ), '' ), {$wpdb->users}.user_login ) ASC, {$wpdb->users}.ID ASC";
+		$members_query->query();
+
+		if ( $remaining > 0 ) {
+			$users = array_merge( $users, $members_query->get_results() );
+		}
+
+		return array( $users, $leader_count + (int) $members_query->get_total() );
 	}
 
 	/**
@@ -832,32 +870,33 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	}
 
 	/**
-	 * Sort users by role weight (organizers first).
+	 * Sort users by role weight (organizers first), then by name.
 	 *
 	 * @param \WP_User $a First user.
 	 * @param \WP_User $b Second user.
 	 * @return int
 	 */
-	private function sort_by_role( \WP_User $a, \WP_User $b ): int {
-		$weights = array(
-			'administrator' => 0,
-			'editor'        => 1,
-			'author'        => 2,
-			'contributor'   => 3,
-			'subscriber'    => 4,
-		);
-
-		$role_a = reset( $a->roles ) ?: 'subscriber';
-		$role_b = reset( $b->roles ) ?: 'subscriber';
-
-		$weight_a = $weights[ $role_a ] ?? 5;
-		$weight_b = $weights[ $role_b ] ?? 5;
+	private static function sort_by_role( \WP_User $a, \WP_User $b ): int {
+		$weight_a = self::role_weight( $a );
+		$weight_b = self::role_weight( $b );
 
 		if ( $weight_a !== $weight_b ) {
 			return $weight_a - $weight_b;
 		}
 
 		return strcasecmp( self::member_name( $a ), self::member_name( $b ) );
+	}
+
+	/**
+	 * A user's position in EVENT_MANAGER_ROLES; everyone else ties after them.
+	 *
+	 * @param \WP_User $user User object.
+	 * @return int
+	 */
+	private static function role_weight( \WP_User $user ): int {
+		$weights = array_intersect( EVENT_MANAGER_ROLES, $user->roles );
+
+		return $weights ? (int) array_key_first( $weights ) : count( EVENT_MANAGER_ROLES );
 	}
 
 	/**

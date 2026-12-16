@@ -119,9 +119,28 @@ class WordCamp_Participation_Notifier {
 		}
 
 		if ( 'Mentor WordPress.org User Name' === $meta_key && $meta_value && $prev_value !== $meta_value ) {
-			// Username has already been validated by `Event_Admin::metabox_save()`.
-			$this->add_activity( $post, $meta_value, 'mentor_assign' );
+			$this->maybe_add_mentor_activity( $post, $meta_value );
 		}
+	}
+
+	/**
+	 * Add the mentor activity when a mentor manager assigns a mentor to a WordCamp.
+	 *
+	 * @param WP_Post $post     The WordCamp post.
+	 * @param string  $username The mentor's WordPress.org username.
+	 */
+	protected function maybe_add_mentor_activity( $post, $username ) {
+		if ( 'wordcamp' !== $post->post_type || ! current_user_can( 'wordcamp_manage_mentors' ) ) {
+			return;
+		}
+
+		$user = is_string( $username ) ? get_user_by( 'login', $username ) : false;
+
+		if ( ! $user ) {
+			return;
+		}
+
+		$this->add_activity( $post, $user->ID, 'mentor_assign' );
 	}
 
 	/**
@@ -282,7 +301,7 @@ class WordCamp_Participation_Notifier {
 	}
 
 	/**
-	 * Meta key name to store user matadata for whether activity is published or not.
+	 * Meta key name to store user metadata for whether activity is published or not.
 	 * Used to prevent publishing duplicate activities.
 	 *
 	 * @param WP_Post $post Post object, will be organizer/sponsor/tix_attendee.

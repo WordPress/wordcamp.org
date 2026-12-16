@@ -18,6 +18,9 @@ use GatherPress\Core\Rsvp\Response\Status;
 use GatherPress\Core\Rsvp\Rsvp;
 use WP_Comment;
 
+use function WordCamp\Groups\Frontend\Defaults\get_event_venue_post_id;
+use function WordCamp\Groups\Frontend\Event_Directions\get_event_directions;
+
 defined( 'WPINC' ) || die();
 
 /**
@@ -267,6 +270,18 @@ function send_email( array $recipient, int $event_id ): void {
 		__( 'Group: %s', 'wordcamporg' ),
 		$group_name
 	);
+
+	// The way in from the street (#2505). Only with a venue post, as on the
+	// event page: an online-only event has nothing to find. A member can
+	// only RSVP past the event's password, so this goes to someone who has
+	// already been shown the venue.
+	$directions = $venue && get_event_venue_post_id( $event_id ) ? get_event_directions( $event_id ) : '';
+
+	if ( '' !== $directions ) {
+		$lines[] = '';
+		$lines[] = __( 'How to find us:', 'wordcamporg' );
+		$lines[] = $directions;
+	}
 
 	if ( $permalink ) {
 		$lines[] = '';

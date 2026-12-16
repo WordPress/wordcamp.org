@@ -161,6 +161,17 @@ class Test_Meetup_Group_Link extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @covers Meetup_Admin::get_protected_fields
+	 */
+	public function test_saving_the_record_keeps_the_last_meetup_sync_date() {
+		update_post_meta( $this->post_id, 'Last meetup.com API sync', 1764547200 );
+
+		$this->save( '' );
+
+		$this->assertSame( '1764547200', get_post_meta( $this->post_id, 'Last meetup.com API sync', true ) );
+	}
+
+	/**
 	 * @covers Meetup_Admin::render_group_data_metabox
 	 */
 	public function test_group_data_box_shows_the_stored_summary() {

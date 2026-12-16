@@ -876,7 +876,7 @@ function render_html_emails( $html_message, $phpmailer ) {
 
 	ob_start();
 	require( __DIR__ . '/views/html-mail-header.php' );
-	// phpcs:ignore -- Output is santized & `Body` is the valid parameter name.
+	// phpcs:ignore -- Output is sanitized & `Body` is the valid parameter name.
 	echo \CampTix_Plugin::sanitize_format_html_message( $phpmailer->Body );
 	require( __DIR__ . '/views/html-mail-footer.php' );
 	$html_message = ob_get_clean();

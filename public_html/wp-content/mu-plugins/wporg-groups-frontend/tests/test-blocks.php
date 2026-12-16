@@ -2,6 +2,8 @@
 
 namespace WordCamp\Groups\Tests;
 
+use WordCamp\Groups\Frontend\Members\Members_Controller;
+
 defined( 'WPINC' ) || die();
 
 require_once __DIR__ . '/class-groups-testcase.php';
@@ -18,6 +20,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		'wporg/event-hosts',
 		'wporg/event-language',
 		'wporg/event-manage',
+		'wporg/event-resources',
 		'wporg/event-rsvp',
 		'wporg/event-short-link',
 		'wporg/event-speakers',
@@ -490,6 +493,36 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
+	 * Groups bigger than one page link to the rest, and the heading counts everyone (#2488).
+	 */
+	public function test_group_members_block_pages_large_groups() {
+		$existing = count( get_users( array( 'blog_id' => get_current_blog_id() ) ) );
+		self::factory()->user->create_many( Members_Controller::PAGE_SIZE - $existing );
+		self::factory()->user->create(
+			array(
+				'role'         => 'subscriber',
+				'display_name' => 'Zz Last Member',
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$total = Members_Controller::PAGE_SIZE + 2;
+
+		$first_page = do_blocks( '<!-- wp:wporg/group-members /-->' );
+
+		$this->assertStringContainsString( "$total Members", $first_page );
+		$this->assertStringContainsString( 'members-page=2', $first_page );
+		$this->assertStringNotContainsString( 'Zz Last Member', $first_page );
+
+		$_GET['members-page'] = '2';
+		$second_page          = do_blocks( '<!-- wp:wporg/group-members /-->' );
+		unset( $_GET['members-page'] );
+
+		$this->assertStringContainsString( "$total Members", $second_page );
+		$this->assertStringContainsString( 'Zz Last Member', $second_page );
+		$this->assertSame( 2, substr_count( $second_page, 'wporg-group-members__card' ) );
+	}
+
+	/**
 	 * The role panel heading sits under the page's h1, so it's an h2.
 	 */
 	public function test_group_members_block_role_switcher_heading_follows_h1() {
@@ -916,13 +949,61 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
-		$this->assertStringContainsString( 'Events I attended', $output );
+		$this->assertStringContainsString( 'Recently attended', $output );
 		$this->assertStringContainsString( 'A meetup already had', $output );
 
 		// The section exists on the strength of the past list alone, so the
 		// header's anchor still has somewhere to land.
 		$this->assertStringContainsString( 'id="my-events"', $output );
 		$this->assertStringNotContainsString( 'My upcoming events', $output );
+	}
+
+	/**
+	 * The front page lists the two most recent attended dates and links to the
+	 * full list rather than showing it all (#2489).
+	 */
+	public function test_my_events_block_links_to_the_full_attended_list() {
+		$this->attend_three_past_events();
+
+		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
+
+		$this->assertStringContainsString( 'Newest meetup', $output );
+		$this->assertStringContainsString( 'Middle meetup', $output );
+		$this->assertStringNotContainsString( 'Oldest meetup', $output );
+		$this->assertStringContainsString( home_url( '/attended-events/' ), $output );
+	}
+
+	/**
+	 * Logs in a member who attended three past events, a week apart.
+	 */
+	private function attend_three_past_events(): void {
+		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$author_id = self::factory()->user->create();
+
+		foreach ( array( 'Newest', 'Middle', 'Oldest' ) as $index => $title ) {
+			$event_id = self::factory()->post->create(
+				array(
+					'post_type'   => 'gatherpress_event',
+					'post_status' => 'publish',
+					'post_title'  => "$title meetup",
+					'post_author' => $author_id,
+				)
+			);
+
+			$days_ago = 7 * ( $index + 1 );
+			( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+				array(
+					'post_id'        => $event_id,
+					'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( "-$days_ago days" ) ),
+					'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( "-$days_ago days +2 hours" ) ),
+					'timezone'       => 'UTC',
+				)
+			);
+
+			( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $member_id, 'attending' );
+		}
+
+		wp_set_current_user( $member_id );
 	}
 
 	/**
@@ -1106,7 +1187,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
 		$this->assertLessThan(
-			strpos( $output, 'Events I attended' ),
+			strpos( $output, 'Recently attended' ),
 			strpos( $output, 'My upcoming events' ),
 			'The upcoming list should render above the attended one.'
 		);
@@ -1710,6 +1791,168 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$this->assertSame( 1, substr_count( $output, 'class="wporg-event-attendees__item"' ) );
 		$this->assertStringContainsString( $came, $output );
 		$this->assertStringNotContainsString( $records[0]['name'], $output );
+	}
+
+	/**
+	 * Move an event a week into the past.
+	 *
+	 * @param int $event_id Event post ID.
+	 */
+	private function move_event_to_the_past( int $event_id ): void {
+		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '-7 days' ) ),
+				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '-7 days +2 hours' ) ),
+				'timezone'       => 'UTC',
+			)
+		);
+	}
+
+	/**
+	 * Check in the second of an event's attending RSVPs, and no one else.
+	 *
+	 * @param int $event_id Event post ID.
+	 */
+	private function check_in_second_attendee( int $event_id ): void {
+		$records = ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->responses()['attending']['records'];
+		\WordCamp\Groups\Frontend\Check_In\set_checked_in( get_comment( (int) $records[1]['commentId'] ), true );
+	}
+
+	/**
+	 * A past event's RSVP card says how many attended, and with check-ins it
+	 * is the same number as the "Attended" list below it (#2501).
+	 */
+	public function test_event_rsvp_says_attended_on_past_events() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+		$this->check_in_second_attendee( $event_id );
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertSame( 1, preg_match( '/<button[^>]*wporg-event-rsvp__summary.*?<\/button>/s', $output, $summary ) );
+		$this->assertSame( '1 attended View attendees', trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $summary[0] ) ) ) );
+		// The context's label table still carries the upcoming-event formats; only what's shown counts.
+		$this->assertStringNotContainsString( 'going', wp_strip_all_tags( $output ) );
+		$this->assertStringContainsString( 'Attended (1)', do_blocks( '<!-- wp:wporg/event-attendees /-->' ) );
+
+		// The view module re-renders the count line from these on hydration.
+		$tags = new \WP_HTML_Tag_Processor( $output );
+		$tags->next_tag();
+		$context = json_decode( (string) $tags->get_attribute( 'data-wp-context' ), true );
+		$this->assertTrue( $context['isPast'] );
+		$this->assertSame( 1, $context['attendingCount'] );
+		$this->assertSame( '%s attended', $context['labels']['countPastSingular'] );
+	}
+
+	/**
+	 * Without check-ins every attending RSVP counts, for an attendee too: a
+	 * past event has no "You and N others" to offer.
+	 */
+	public function test_event_rsvp_counts_rsvps_on_past_events_without_check_ins() {
+		$event_id = $this->create_event_with_attendees( 2 );
+		$this->move_event_to_the_past( $event_id );
+
+		$attendee = ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->responses()['attending']['records'][0]['userId'];
+		wp_set_current_user( (int) $attendee );
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( '2 attended', wp_strip_all_tags( $output ) );
+		$this->assertStringNotContainsString( 'You and', wp_strip_all_tags( $output ) );
+	}
+
+	/**
+	 * A past event nobody came to has no count line, rather than an
+	 * invitation to RSVP.
+	 */
+	public function test_event_rsvp_hides_the_count_on_past_events_nobody_attended() {
+		$event_id = $this->create_event_with_attendees( 0 );
+		$this->move_event_to_the_past( $event_id );
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $output );
+		$this->assertStringNotContainsString( 'RSVP', wp_strip_all_tags( $output ) );
+	}
+
+	/**
+	 * An event card says how many attended a past event, counted like the
+	 * event's own list, and drops GatherPress's script so it stays that way.
+	 */
+	public function test_rsvp_count_says_attended_on_past_events() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+
+		$before = do_blocks( '<!-- wp:gatherpress/rsvp-count {"fontSize":"small"} /-->' );
+		$this->check_in_second_attendee( $event_id );
+		$after = do_blocks( '<!-- wp:gatherpress/rsvp-count {"fontSize":"small"} /-->' );
+
+		wp_reset_postdata();
+
+		$this->assertSame( '3 attended', trim( wp_strip_all_tags( $before ) ) );
+		$this->assertSame( '1 attended', trim( wp_strip_all_tags( $after ) ) );
+		$this->assertStringContainsString( 'has-small-font-size', $after );
+		$this->assertStringNotContainsString( 'data-wp-interactive', $after );
+		$this->assertStringNotContainsString( 'data-counts', $after );
+	}
+
+	/**
+	 * A canceled past event didn't happen, so nothing says anyone attended it.
+	 */
+	public function test_canceled_past_events_say_nobody_attended() {
+		$event_id = $this->create_event_with_attendees( 3 );
+		$this->move_event_to_the_past( $event_id );
+		( new \GatherPress\Core\Event\Status( $event_id ) )->set( 'canceled' );
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+		$card = do_blocks( '<!-- wp:gatherpress/rsvp-count /-->' );
+		wp_reset_postdata();
+
+		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$rsvp = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
+
+		$this->assertSame( '', trim( $card ) );
+		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $rsvp );
+		$this->assertStringNotContainsString( 'attended', wp_strip_all_tags( $rsvp ) );
+	}
+
+	/**
+	 * An upcoming event's card keeps GatherPress's own count.
+	 */
+	public function test_rsvp_count_is_untouched_on_upcoming_events() {
+		$event_id = $this->create_event_with_attendees( 2 );
+
+		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
+			array(
+				'post_id'        => $event_id,
+				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ),
+				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days +2 hours' ) ),
+				'timezone'       => 'UTC',
+			)
+		);
+
+		global $post;
+		$post = get_post( $event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+
+		$output = do_blocks( '<!-- wp:gatherpress/rsvp-count /-->' );
+
+		wp_reset_postdata();
+
+		$this->assertStringContainsString( 'data-wp-interactive="gatherpress"', $output );
+		$this->assertStringNotContainsString( 'attended', $output );
 	}
 
 	/**

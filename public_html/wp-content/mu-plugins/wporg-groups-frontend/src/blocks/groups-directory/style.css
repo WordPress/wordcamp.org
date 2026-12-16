@@ -82,6 +82,21 @@
 	fill: currentcolor;
 }
 
+/*
+ * The parent theme styles the borrowed query pagination classes. The
+ * block's layout and theme.json font size print only with a real block.
+ */
+.wporg-groups-directory__pagination {
+	display: flex;
+	justify-content: center;
+	font-size: var(--wp--preset--font-size--small);
+}
+
+.wporg-groups-directory__pagination .wp-block-query-pagination-numbers {
+	flex-wrap: wrap;
+	justify-content: center;
+}
+
 .wporg-groups-directory__empty {
 	max-width: 52ch;
 	padding: var(--wp--preset--spacing--20) 0;

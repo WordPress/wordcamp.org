@@ -40,7 +40,7 @@
 			unnecessary order-of-operations params, e.g., $foo = ( $bar || $qax ) ? 'bax' : 'quix';
 			echoing html instead of breaking php or using an external view. e.g., echo '<div>foo</div>'; should be `?> <div>foo</div> <?php` (but on multiple lines of course)
 			heredoc/nowdoc should never be used
-			var assignment immediately followed by if/while/for statement, without a blank space inbetween. maybe not in all cases, though?
+			var assignment immediately followed by if/while/for statement, without a blank space in between. maybe not in all cases, though?
 			closing divs with a comment after them. it adds clutter. when viewing source, this is an artifact from the days before browser dev tools. view in IDEs, this isn't necessary if the code is properly formatted.
 			return statement at end of function w/out blank line above it
 			no space between last @param and the @return in docblock. i know diff than core, but whitespace makes it easier to scan/read. should also have space above first @param. sometimes want no space between different types of tags, though.

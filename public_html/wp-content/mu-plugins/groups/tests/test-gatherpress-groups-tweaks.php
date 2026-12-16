@@ -108,7 +108,7 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 
 	/**
 	 * Editors ("Organizers") are granted `edit_theme_options` so they can use
-	 * the Site Editor to customise their group site — but nothing broader.
+	 * the Site Editor to customize their group site — but nothing broader.
 	 * See the `promote_users` regression test in test-capabilities.php for
 	 * the capability that must NOT be granted this way.
 	 */
@@ -1632,6 +1632,33 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
+	 * A hybrid event carries the `online-event` term next to its venue's
+	 * term, and the online one can sort first. The venue's description
+	 * still shows on the event page.
+	 */
+	public function test_venue_description_on_a_hybrid_event_page() {
+		$event_id = $this->create_event_with_venue();
+		( new \GatherPress\Core\Event\Event( $event_id ) )->set_online( true, 'https://example.com/meet' );
+
+		wp_update_post(
+			array(
+				'ID'           => get_page_by_path( 'salty-spaces', OBJECT, 'gatherpress_venue' )->ID,
+				'post_content' => 'Use the side door.',
+			)
+		);
+
+		update_post_meta( get_page_by_path( 'salty-spaces', OBJECT, 'gatherpress_venue' )->ID, 'gatherpress_access_requirements', 'Step-free entrance.' );
+
+		$this->go_to_front_end( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
+		$this->assertTrue( is_singular( 'gatherpress_event' ), 'Could not set up the event page.' );
+
+		$venue = $this->render_venue_block( $event_id );
+
+		$this->assertStringContainsString( 'Use the side door.', $venue );
+		$this->assertStringContainsString( 'Step-free entrance.', $venue );
+	}
+
+	/**
 	 * A password-protected event's venue block is blanked until the password
 	 * is entered, so the venue does not show on the event's own page or card.
 	 */
@@ -1912,64 +1939,6 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 			$this->assertStringContainsString( '<strong>Date: ', $public_out, 'The public event lost its date.' );
 			$this->assertStringNotContainsString( '<strong>Date: ', $protected_out );
 		}
-	}
-
-	/**
-	 * The meta-link block (session video and slides links) returns nothing for
-	 * a password-protected post, so the links do not show above the password
-	 * form.
-	 */
-	public function test_meta_link_block_is_hidden_for_a_password_protected_post() {
-		// The block lives in the blocks mu-plugin, which this suite does not
-		// load; pull in its controller so the gate can be exercised here.
-		if ( ! function_exists( 'WordCamp\Blocks\MetaLink\render' ) ) {
-			$controller = dirname( __DIR__, 2 ) . '/blocks/source/blocks/meta-link/controller.php';
-
-			$this->assertFileIsReadable( $controller, 'The wordcamp/meta-link block could not be loaded.' );
-			require_once $controller;
-		}
-
-		register_post_meta(
-			'gatherpress_event',
-			'_test_meta_link_url',
-			array(
-				'type'         => 'string',
-				'single'       => true,
-				'show_in_rest' => true,
-			)
-		);
-
-		$event_id = self::factory()->post->create( array( 'post_type' => 'gatherpress_event' ) );
-		update_post_meta( $event_id, '_test_meta_link_url', 'https://example.org/slides' );
-
-		$block = (object) array(
-			'context' => array(
-				'postId'   => $event_id,
-				'postType' => 'gatherpress_event',
-			),
-		);
-
-		$attributes = array(
-			'key'  => '_test_meta_link_url',
-			'text' => 'View slides',
-		);
-
-		wp_set_current_user( 0 );
-
-		// Public post: the link renders.
-		$this->assertStringContainsString(
-			'https://example.org/slides',
-			\WordCamp\Blocks\MetaLink\render( $attributes, '', $block )
-		);
-
-		// Password-protected: nothing.
-		wp_update_post(
-			array(
-				'ID'            => $event_id,
-				'post_password' => 'secret-pass',
-			)
-		);
-		$this->assertSame( '', \WordCamp\Blocks\MetaLink\render( $attributes, '', $block ) );
 	}
 
 	/**

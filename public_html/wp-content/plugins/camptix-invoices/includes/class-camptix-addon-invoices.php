@@ -423,11 +423,11 @@ class CampTix_Addon_Invoices extends \CampTix_Addon {
 		include $template;
 		$invoice_content = ob_get_clean();
 
-		// basename() contains the value to the camptix-invoices directory so a crafted meta
-		// value cannot make the PDF generator write, or rename() move, outside of it.
-		$filename = basename( (string) get_post_meta( $invoice_id, 'invoice_document', true ) );
+		// The file name keeps the shape the add-on generates, so the PDF stays in the camptix-invoices directory.
+		$filename = ctx_sanitize_invoice_document( get_post_meta( $invoice_id, 'invoice_document', true ) );
 		if ( empty( $filename ) ) {
-			$filename = $invoice_number . '-' . wp_generate_password( 12, false, false ) . '.pdf';
+			$file_number = is_scalar( $invoice_number ) ? preg_replace( '/[^A-Za-z0-9-]/', '', (string) $invoice_number ) : '';
+			$filename    = $file_number . '-' . wp_generate_password( 12, false, false ) . '.pdf';
 		}
 
 		$upload_dir = wp_upload_dir();
@@ -444,6 +444,7 @@ class CampTix_Addon_Invoices extends \CampTix_Addon {
 					'error'    => $pdf_generator->last_error,
 				)
 			);
+			$pdf_generator->delete_tmp_folder();
 			return false;
 		}
 
@@ -461,6 +462,7 @@ class CampTix_Addon_Invoices extends \CampTix_Addon {
 		// a rename that cannot succeed.
 		if ( ! copy( $tmp_path, $invoices_dirname . '/' . $filename ) ) {
 			$camptix->log( __( 'Invoice PDF generation failed: could not move the PDF into the uploads directory.', 'wordcamporg' ), $invoice_id, array( 'filename' => $filename ) );
+			$pdf_generator->delete_tmp_folder();
 			return false;
 		}
 

@@ -11,7 +11,7 @@
 <!-- wp:group {"metadata":{"name":"hero"},"style":{"spacing":{"padding":{"right":"1rem","left":"1rem","top":"5rem","bottom":"5rem"},"blockGap":"var:preset|spacing|70"}},"layout":{"type":"constrained","contentSize":"700px"}} -->
 <div class="wp-block-group" style="padding-top:5rem;padding-right:1rem;padding-bottom:5rem;padding-left:1rem"><!-- wp:group {"style":{"spacing":{"blockGap":"16px"},"dimensions":{"minHeight":"0px"},"layout":{"selfStretch":"fit","flexSize":""}},"layout":{"type":"constrained","contentSize":"600px","justifyContent":"left"}} -->
 <div class="wp-block-group" style="min-height:0px"><!-- wp:heading {"textAlign":"left","level":1} -->
-<h1 class="wp-block-heading has-text-align-left">About Student Club Univeristy of [location]</h1>
+<h1 class="wp-block-heading has-text-align-left">About Student Club University of [location]</h1>
 <!-- /wp:heading --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->

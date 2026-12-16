@@ -194,8 +194,8 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 				return;
 			}
 
-			//phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified in `metabox_save` in class-event-admin.php.
-			$username = $_POST[ wcpt_key_to_str( 'Mentor WordPress.org User Name', 'wcpt_' ) ] ?? '';
+			// The saved value rather than the submitted one, which isn't saved when the name is unknown.
+			$username = get_post_meta( $post_id, 'Mentor WordPress.org User Name', true );
 
 			$this->add_mentor( get_post( $post_id ), $username );
 
@@ -924,7 +924,7 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 
 				$wc_location = wcpt_get_wordcamp_location();
 				if ( $wc_location ) {
-					$wc['location'] = $wc_location;
+					$wc['location'] = esc_html( $wc_location );
 				}
 
 				$wc_url = make_clickable( wcpt_get_wordcamp_url() );
@@ -1016,9 +1016,16 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 
 			$lead_organizer = get_user_by( 'login', $username );
 
-			if ( $lead_organizer && add_user_to_blog( get_current_blog_id(), $lead_organizer->ID, 'contributor' ) ) {
-				do_action( 'wcor_organizer_added_to_central', $post );
+			if ( ! $lead_organizer ) {
+				return;
 			}
+
+			// `add_user_to_blog()` replaces the role, so keep one that can already write posts here.
+			if ( empty( $lead_organizer->allcaps['edit_posts'] ) ) {
+				add_user_to_blog( get_current_blog_id(), $lead_organizer->ID, 'contributor' );
+			}
+
+			do_action( 'wcor_organizer_added_to_central', $post );
 		}
 
 		/**
@@ -1470,6 +1477,11 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 					'type'   => 'updated',
 					'notice' => __( 'This Campus Connect application has been moved to Needs Orientation and a note has been added to the log. The organizer notification email is sent by the Automated Reminder assigned to the "Campus Connect application needs orientation" trigger — if no reminder is assigned, no email goes out.', 'wordcamporg' ),
 				),
+
+				6 => array(
+					'type'   => 'error',
+					'notice' => __( 'The site wasn’t created because the lead organizer’s WordPress.org username wasn’t recognized.', 'wordcamporg' ),
+				),
 			);
 
 		}
@@ -1886,6 +1898,11 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 			// An empty set has to be spelled out, or `post__in` is ignored and the
 			// unrestricted list comes back.
 			$query->set( 'post__in', $ids ?: array( 0 ) );
+
+			// Only `post__in` decides which rows are listed.
+			$query->set( 'p', 0 );
+			$query->set( 'page_id', 0 );
+			$query->set( 'attachment_id', 0 );
 
 			// The status links come from `wp_count_posts()`, which has the same blind spot.
 			add_filter( 'wp_count_posts', array( $this, 'scope_status_counts' ), 10, 2 );

@@ -52,9 +52,9 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Focus indicator | 2px `blueberry-1` outline with a 2px offset |
 | Modal | Approximately 520px maximum width, 8px radius, 24px 32px 32px content padding. The event modal is up to 704px wide and the full-height Group Settings modal up to 688px, so their 640px forms fit |
 | Organizer tools | Organizer-only actions on a page: a small uppercase label above a wrapping row of 20px icon + Inter 14px `charcoal-3` text buttons, `blueberry-1` with underline on hover. Not full buttons, so they don't compete with visitor actions such as RSVP |
-| Group home hero | Split layout on the plain page background: group details on the left; on the right, the 16:9 featured image in a white card with a share row, set on an 8px-radius color mat. The mat is a block background color (`pomegranate-3` by default), so it can be retinted without CSS |
+| Group home hero | Split layout on the plain page background: group details on the left; on the right, the group's 16:9 cover image (set in Settings → Design) in a white card with a share row, set on an 8px-radius color mat. The mat is a block background color (`pomegranate-3` by default), so it can be retinted without CSS |
 | Event hero | The same split on a `light-grey-2` band with a `light-grey-1` bottom border: title, host row, and “Part of {group}” on the left; the bare 16:9 image on the right |
-| Inner-page header | News posts, the events archive, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band |
+| Inner-page header | News posts, the events archive, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
 | Search button | An icon-only search button takes the field's `light-grey-2` fill. Only a labelled “Search” button is primary blueberry |
 | Footer callout | A ruled list of links, not a row of buttons |
@@ -103,7 +103,7 @@ className: 'wporg-groups-modal-accent wporg-groups-event-modal',
 
 Handle missing imagery deliberately. When cards in the same collection contain images, preserve a consistent 16:9 image region and use the plain `blueberry-4` (`#eff2ff`) surface as the placeholder. Do not invent an illustration.
 
-Heroes have no placeholder. When a group home, event, or news post has no featured image, hide the media column and let the text take the full width.
+Heroes have no placeholder. When a group home has no cover image, or an event or news post has no featured image, hide the media column and let the text take the full width.
 
 The card placeholder is a provisional treatment. The August 2026 design review did not supply default artwork; update this guide if Brand provides it.
 
@@ -134,7 +134,7 @@ The card placeholder is a provisional treatment. The August 2026 design review d
 
 ### About content
 
-The group home shows a teaser of the group's About page between “My upcoming events” and “Upcoming events”, with a “Read more” link to the full page. “Events I attended” comes after “Upcoming events”, so a member with nothing booked still sees what's next before their history. The `wporg/page-content` block renders it in excerpt mode, so the prose is edited in one place. Keep newcomer content reachable from the home page this way; do not move it behind navigation alone.
+The group home shows a teaser of the group's About page between “My upcoming events” and “Upcoming events”, with a “Read more” link to the full page. “Recently attended” comes after “Upcoming events”, so a member with nothing booked still sees what's next before their history. It shows the two most recent, with a “View all” link beside the heading to the full “Events I attended” page. The `wporg/page-content` block renders it in excerpt mode, so the prose is edited in one place. Keep newcomer content reachable from the home page this way; do not move it behind navigation alone.
 
 ## Minimum visual QA matrix
 

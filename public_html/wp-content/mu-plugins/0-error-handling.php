@@ -60,9 +60,20 @@ function handle_error( $err_no, $err_msg, $file, $line ) {
 		return false;
 	}
 
-	// Checks to see if the error-throwing expression is prepended with the @ control operator.
-	// See https://secure.php.net/manual/en/function.set-error-handler.php.
-	if ( 0 === error_reporting() ) {
+	/*
+	 * Checks to see if the error-throwing expression is prepended with the @ control operator.
+	 *
+	 * Before PHP 8, `error_reporting()` returned `0` inside it. Since PHP 8, it keeps only the fatal bits of the
+	 * configured level, because `@` no longer silences fatal errors. So an error is silenced when no other bits are
+	 * left and its own type isn't among them. Unlike `error_reporting() & $err_no`, this still reports the types the
+	 * configured level leaves out, like the notices and deprecations `wp_debug_mode()` drops when `WP_DEBUG` is off.
+	 *
+	 * See https://www.php.net/manual/en/language.operators.errorcontrol.php.
+	 */
+	$fatal_types = E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR | E_PARSE;
+	$level       = error_reporting();
+
+	if ( 0 === ( $level & ~$fatal_types ) && 0 === ( $level & $err_no ) ) {
 		return false;
 	}
 
@@ -527,8 +538,13 @@ function handle_clear_error_rate_limiting_files() {
  *
  * This always runs on `shutdown` and `switch_blog`, but can also be hooked to other actions where high usage
  * is suspected, in order to get debugging info before it's lost to a fatal error.
+ *
+ * Warns when the peak first passes 90%, then again each time it climbs another 10 points (100%, 110%, ...).
+ * The peak never goes down, so warning on every call would repeat on each `switch_blog` in a loop over sites.
  */
 function warn_high_memory_usage() {
+	static $last_warned_step = 0;
+
 	// Using `memory_limit` instead of `WP_MEMORY_LIMIT` because the latter isn't updated when the former changes
 	// at runtime.
 	$limit = ini_get( 'memory_limit' );
@@ -546,7 +562,11 @@ function warn_high_memory_usage() {
 	$peak_percent = memory_get_peak_usage( true ) / wp_convert_hr_to_bytes( $limit );
 	$peak_percent = round( $peak_percent * 100, 1 );
 
-	if ( $peak_percent >= 90 ) {
+	$step = (int) floor( $peak_percent / 10 );
+
+	if ( $peak_percent >= 90 && $step > $last_warned_step ) {
+		$last_warned_step = $step;
+
 		trigger_error(
 			sprintf(
 				'Peak memory usage at %s%%. Current action/filter: %s.',

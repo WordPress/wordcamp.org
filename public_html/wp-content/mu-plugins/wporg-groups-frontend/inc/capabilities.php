@@ -22,6 +22,8 @@ defined( 'WPINC' ) || die();
  * that a stray `contributor` account doesn't slip in — contributors also
  * have `edit_posts` in core, but this plugin treats them as plain
  * "Member" tier, not as event managers.
+ *
+ * Highest tier first: the Members list sorts by this order.
  */
 const EVENT_MANAGER_ROLES = array( 'administrator', 'editor', 'author' );
 

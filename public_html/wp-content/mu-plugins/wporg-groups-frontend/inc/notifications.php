@@ -41,6 +41,74 @@ function bootstrap(): void {
 	add_action( 'transition_post_status', __NAMESPACE__ . '\schedule_new_event_notification', 10, 3 );
 	add_filter( 'get_user_metadata', __NAMESPACE__ . '\scope_opt_in_read_to_current_group', 10, 4 );
 	add_filter( 'update_user_metadata', __NAMESPACE__ . '\scope_opt_in_write_to_current_group', 10, 4 );
+	add_filter( 'gatherpress_email_recipient_consent', __NAMESPACE__ . '\reminders_follow_group_preference', 10, 3 );
+}
+
+/**
+ * Only send event reminders to members who get this group's event emails.
+ *
+ * GatherPress checks reminders against its own network-wide reminder opt-in,
+ * which members can only change on their wp-admin profile. The group's
+ * "Email me" toggle sets the event-updates opt-in instead (scoped per group
+ * above), so without this a member who turned a group's emails off still got
+ * reminders for its events (#2479). Both opt-ins must be on, except for a
+ * member the Meetup import added, until they choose for themselves.
+ *
+ * @param bool   $consent   Whether GatherPress would send.
+ * @param array  $recipient Recipient row: `is_user`, `user_id`, `email`, ...
+ * @param string $context   Mail path, e.g. `reminder`.
+ * @return bool
+ */
+function reminders_follow_group_preference( $consent, $recipient, $context ) {
+	if ( ! $consent || \GatherPress\Core\Mailer::CONTEXT_REMINDER !== $context || empty( $recipient['is_user'] ) ) {
+		return $consent;
+	}
+
+	$user_id = (int) $recipient['user_id'];
+
+	// The Meetup import turns an imported member's event emails off for them
+	// (`ensure_member()`), so the group doesn't start mailing people who never
+	// asked. That says nothing about reminders for an event they RSVPed to
+	// themselves, so only the member's own choice stops those.
+	if ( ! has_own_opt_in_choice( $user_id ) && is_imported_member( $user_id ) ) {
+		return $consent;
+	}
+
+	return \GatherPress\Core\User::get_instance()->has_event_updates_opt_in( $user_id );
+}
+
+/**
+ * The per-group user meta key recording that a member set the preference themselves.
+ *
+ * @param int|null $blog_id Site ID. Defaults to the current site.
+ * @return string
+ */
+function get_scoped_opt_in_choice_meta_key( ?int $blog_id = null ): string {
+	return '_wporg_groups_event_updates_choice_' . ( $blog_id ?? get_current_blog_id() );
+}
+
+/**
+ * Whether the member set this group's email preference themselves.
+ *
+ * Recorded from when this was added: an import-written "off" has no record.
+ *
+ * @param int $user_id User ID.
+ * @return bool
+ */
+function has_own_opt_in_choice( int $user_id ): bool {
+	return metadata_exists( 'user', $user_id, get_scoped_opt_in_choice_meta_key() );
+}
+
+/**
+ * Whether the Meetup import added the member to the current group.
+ *
+ * @param int $user_id User ID.
+ * @return bool
+ */
+function is_imported_member( int $user_id ): bool {
+	$join = \WordCamp\Groups\Frontend\Member_Joined\get_join( $user_id );
+
+	return $join && \WordCamp\Groups\Frontend\Member_Joined\SOURCE_IMPORT === $join['source'];
 }
 
 /**
@@ -104,6 +172,11 @@ function scope_opt_in_write_to_current_group( $check, int $object_id, string $me
 	if ( GATHERPRESS_OPT_IN_META_KEY !== $meta_key || null !== $check ) {
 		return $check;
 	}
+
+	// Writes through GatherPress's key are the member's own choice (the
+	// sidebar toggle, the profile screen); the Meetup import writes the
+	// scoped key directly. See `reminders_follow_group_preference()`.
+	update_user_meta( $object_id, get_scoped_opt_in_choice_meta_key(), time() );
 
 	return update_user_meta( $object_id, get_scoped_opt_in_meta_key(), $meta_value );
 }

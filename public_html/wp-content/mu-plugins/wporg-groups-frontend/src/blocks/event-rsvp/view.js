@@ -6,6 +6,7 @@
  */
 
 import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
+import { fetchGatherPressNonce, goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
 
 const MAX_TIMEOUT = 2147483647;
 
@@ -37,7 +38,11 @@ store( 'wporg/event-rsvp', {
 
 		get countLabel() {
 			const ctx = getContext();
-			const [ key, value ] = getCountParts( ctx.attendingCount, ctx.currentUserStatus === 'attending' );
+			const [ key, value ] = getCountParts(
+				ctx.attendingCount,
+				ctx.currentUserStatus === 'attending',
+				!! ctx.isPast
+			);
 
 			return null === value ? label( key ) : formatLabel( label( key ), [ formatNumber( value ) ] );
 		},
@@ -191,7 +196,7 @@ store( 'wporg/event-rsvp', {
 			const ctx = getContext();
 			const { ref } = getElement();
 			if ( ! ctx.isLoggedIn ) {
-				window.location.href = ctx.loginUrl;
+				goToLoginUrl( ctx.loginUrl );
 				return;
 			}
 			// Questions to answer first: the modal is where they live.
@@ -436,7 +441,7 @@ async function doSaveAnswers( ctx, actionElement ) {
 
 async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) {
 	if ( ! ctx.isLoggedIn ) {
-		window.location.href = ctx.loginUrl;
+		goToLoginUrl( ctx.loginUrl );
 		return;
 	}
 
@@ -458,7 +463,7 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 		ctx.rsvpLoading = true;
 		try {
 			const nonce = await getNonce( ctx.apiBase );
-			const joinResp = await fetch( ctx.joinApi, {
+			const joinResp = await sameOriginFetch( ctx.joinApi, {
 				method: 'POST',
 				credentials: 'same-origin',
 				headers: { 'X-WP-Nonce': nonce },
@@ -601,11 +606,7 @@ async function getNonce( apiBase ) {
 	if ( cachedNonce ) {
 		return cachedNonce;
 	}
-	const resp = await fetch( apiBase + '/nonce', {
-		credentials: 'same-origin',
-	} );
-	const data = await resp.json();
-	cachedNonce = data.nonce;
+	cachedNonce = await fetchGatherPressNonce( apiBase );
 	return cachedNonce;
 }
 
@@ -616,7 +617,7 @@ async function getNonce( apiBase ) {
  */
 async function sendRsvp( ctx, status, answers, retry = false ) {
 	const nonce = await getNonce( ctx.apiBase );
-	const resp = await fetch( ctx.rsvpApi, {
+	const resp = await sameOriginFetch( ctx.rsvpApi, {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: {
@@ -663,7 +664,7 @@ async function refreshAttendees( ctx, actionElement ) {
 	}
 
 	try {
-		const resp = await fetch( ctx.apiBase + '/rsvp-responses?post_id=' + ctx.postId );
+		const resp = await sameOriginFetch( ctx.apiBase + '/rsvp-responses?post_id=' + ctx.postId );
 		const data = await resp.json();
 
 		if ( data.success && data.data?.attending?.records ) {
@@ -743,11 +744,16 @@ async function refreshAttendees( ctx, actionElement ) {
  *
  * @param {number}  count       Number of attendees.
  * @param {boolean} isAttending Whether the current user is one of them.
+ * @param {boolean} isPast      Whether the event has ended.
  * @return {[string, number|null]} Key into `context.labels`, and the number to
  *                                 substitute — or null when the format takes
  *                                 no argument.
  */
-function getCountParts( count, isAttending ) {
+function getCountParts( count, isAttending, isPast ) {
+	if ( isPast ) {
+		return [ 1 === count ? 'countPastSingular' : 'countPastPlural', count ];
+	}
+
 	const others = Math.max( 0, count - 1 );
 
 	if ( isAttending && others > 0 ) {

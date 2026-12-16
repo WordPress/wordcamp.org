@@ -140,6 +140,9 @@ class Test_Groups_Directory extends Groups_TestCase {
 			array( 'GET', '/group/' ),
 			array( 'HEAD', '/group/' ),
 			array( 'GET', '/group/?' . Groups_Directory\SEARCH_QUERY_VAR . '=berlin' ),
+			array( 'GET', '/group/?' . Groups_Directory\PAGE_QUERY_VAR . '=2' ),
+			array( 'GET', '/group/?q=berlin&paged=2' ),
+			array( 'GET', '/group/?paged=two' ),
 		);
 
 		$redirected = array(
@@ -151,6 +154,7 @@ class Test_Groups_Directory extends Groups_TestCase {
 			array( 'GET', '/group/?feed=rss2' ),
 			array( 'GET', '/group/?p=1' ),
 			array( 'GET', '/group/?q[]=berlin' ),
+			array( 'GET', '/group/?paged[]=2' ),
 		);
 
 		foreach ( $allowed as list( $method, $uri ) ) {
@@ -213,6 +217,65 @@ class Test_Groups_Directory extends Groups_TestCase {
 	}
 
 	/**
+	 * An unlisted group is left off the list (#2566).
+	 */
+	public function test_list_leaves_out_unlisted_groups() {
+		update_site_meta( self::$groups['berlin'], \WordCamp\Groups\Archive\UNLISTED_META, 1 );
+		wp_cache_flush_group( Groups_Directory\CACHE_GROUP );
+
+		try {
+			$this->assertSame( array( 'online', 'istanbul' ), $this->listed( $this->render( '/group/' ) ) );
+		} finally {
+			delete_site_meta( self::$groups['berlin'], \WordCamp\Groups\Archive\UNLISTED_META );
+			wp_cache_flush_group( Groups_Directory\CACHE_GROUP );
+		}
+	}
+
+	/**
+	 * Every location reads in the list's language, not in its group's.
+	 */
+	public function test_locations_use_the_list_language() {
+		update_blog_option( self::$groups['berlin'], 'WPLANG', 'ja_JP' );
+		update_blog_option( self::$groups['online'], 'WPLANG', 'es_ES' );
+
+		// Stub for `wcorg_switch_to_blog_locale()` and its translation files: text follows the current site's language.
+		$translate = static function ( $translation, $text ) {
+			$translations = array(
+				'ja_JP' => array( '%1$s, %2$s' => '%1$s、%2$s' ),
+				'es_ES' => array( 'Online' => 'En línea' ),
+			);
+
+			return $translations[ (string) get_option( 'WPLANG' ) ][ $text ] ?? $translation;
+		};
+
+		add_filter( 'gettext_wordcamporg', $translate, 10, 2 );
+
+		$html = $this->render( '/group/' );
+
+		$this->assertStringContainsString( 'Berlin, Germany', $html );
+		$this->assertStringNotContainsString( 'En línea', $html );
+	}
+
+	/**
+	 * A visitor reading in another language doesn't leave their labels behind for the next one.
+	 */
+	public function test_cached_list_is_kept_per_language() {
+		$spanish   = static fn() => 'es_ES';
+		$translate = static function ( $translation, $text ) {
+			return 'Online' === $text && 'es_ES' === determine_locale() ? 'En línea' : $translation;
+		};
+
+		add_filter( 'gettext_wordcamporg', $translate, 10, 2 );
+		add_filter( 'determine_locale', $spanish );
+
+		$this->assertStringContainsString( 'En línea', $this->render( '/group/' ) );
+
+		remove_filter( 'determine_locale', $spanish );
+
+		$this->assertStringNotContainsString( 'En línea', $this->render( '/group/' ) );
+	}
+
+	/**
 	 * A search looks in the name, the city and the country.
 	 *
 	 * @dataProvider data_searches
@@ -252,5 +315,42 @@ class Test_Groups_Directory extends Groups_TestCase {
 
 		$this->assertSame( '">', $value );
 		$this->assertStringNotContainsString( '<script>', $html );
+	}
+
+	/**
+	 * A long list is split into pages that keep the search, and a page past the end shows the last one.
+	 */
+	public function test_long_list_is_paged() {
+		$groups = array();
+
+		for ( $i = 1; $i <= Groups_Directory\GROUPS_PER_PAGE + 1; $i++ ) {
+			$groups[] = array(
+				'id'       => $i,
+				'name'     => sprintf( 'Group %02d', $i ),
+				'url'      => "https://example.test/{$i}/",
+				'location' => 'Berlin, Germany',
+			);
+		}
+
+		wp_cache_set( Groups_Directory\CACHE_KEY . '-' . determine_locale(), $groups, Groups_Directory\CACHE_GROUP );
+
+		$last  = sprintf( 'Group %02d', Groups_Directory\GROUPS_PER_PAGE );
+		$extra = sprintf( 'Group %02d', Groups_Directory\GROUPS_PER_PAGE + 1 );
+		$url   = Groups_Directory\get_directory_url();
+
+		$first = $this->render( '/group/' );
+
+		$this->assertStringContainsString( $last, $first );
+		$this->assertStringNotContainsString( $extra, $first );
+		$this->assertStringContainsString( esc_url( $url . '?paged=2' ), $first );
+
+		$second = $this->render( '/group/?q=group&paged=2' );
+
+		$this->assertStringContainsString( $extra, $second );
+		$this->assertStringNotContainsString( 'Group 01', $second );
+		$this->assertStringContainsString( 'href="' . esc_url( $url . '?q=group' ) . '"', $second, 'Page 1 keeps the search.' );
+
+		$this->assertStringContainsString( $extra, $this->render( '/group/?paged=99' ) );
+		$this->assertStringContainsString( $last, $this->render( '/group/?paged=-99999999999999999999' ) );
 	}
 }

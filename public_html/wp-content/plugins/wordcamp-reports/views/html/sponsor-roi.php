@@ -28,10 +28,35 @@ defined( 'WPINC' ) || die();
 				<td>Events sponsored</td>
 				<td><?php echo esc_html( number_format_i18n( $portfolio['totals']['camp_count'] ) ); ?></td>
 			</tr>
-			<tr>
-				<td>Total spend (USD, paid invoices)</td>
-				<td><?php echo esc_html( number_format_i18n( $portfolio['totals']['spend_usd'], 2 ) ); ?></td>
-			</tr>
+			<?php if ( $portfolio['mes_id'] ) : ?>
+				<tr>
+					<td>Camp invoices (USD)</td>
+					<td><?php echo esc_html( number_format_i18n( $portfolio['totals']['invoice_spend_usd'], 2 ) ); ?></td>
+				</tr>
+				<tr>
+					<td>Agreement amounts (USD)</td>
+					<td>
+						<?php echo esc_html( number_format_i18n( $portfolio['totals']['agreement_usd'], 2 ) ); ?>
+						<?php if ( $portfolio['totals']['agreement_prorated'] ) : ?>
+							<em>— prorated to the date range</em>
+						<?php endif; ?>
+						<?php if ( 1 === $portfolio['totals']['agreement_skipped'] ) : ?>
+							<br /><em>1 amount on the agreement has an error and isn't counted. Fix it on the agreement.</em>
+						<?php elseif ( $portfolio['totals']['agreement_skipped'] > 1 ) : ?>
+							<br /><em><?php echo absint( $portfolio['totals']['agreement_skipped'] ); ?> amounts on the agreement have errors and aren't counted. Fix them on the agreement.</em>
+						<?php endif; ?>
+					</td>
+				</tr>
+				<tr>
+					<td>Total spend (USD)</td>
+					<td><?php echo esc_html( number_format_i18n( $portfolio['totals']['spend_usd'], 2 ) ); ?></td>
+				</tr>
+			<?php else : ?>
+				<tr>
+					<td>Total spend (USD, camp invoices)</td>
+					<td><?php echo esc_html( number_format_i18n( $portfolio['totals']['spend_usd'], 2 ) ); ?></td>
+				</tr>
+			<?php endif; ?>
 			<tr>
 				<td>Registered attendees reached</td>
 				<td><?php echo esc_html( number_format_i18n( $portfolio['totals']['registered'] ) ); ?></td>
@@ -117,5 +142,8 @@ defined( 'WPINC' ) || die();
 		Registered = published attendee records; Checked In = attendees marked as attended via CampTix check-in.
 		"Not measured" means in-platform check-in wasn't used at that event, or too few attendees were checked in (under 25% by default) to count — the attendance there is unknown, not zero.
 		Reach numbers are whole-event audiences reached by the sponsor's placement, not per-sponsor interactions.
+		Agreement amounts are entered on the Multi-Event Sponsor agreement by network admins, as agreed, not as paid.
+		Each is converted to USD at its start date, and when its dates reach outside the date range, only the days inside count.
+		For cost per checked-in attendee, agreement amounts are split across events by registered attendees, and only the measured events' share counts.
 	</p>
 <?php endif; ?>

@@ -40,46 +40,29 @@ endif;
 
 $role_labels = Members_Controller::ROLE_LABELS;
 
-$users = get_users(
+/*
+ * Organizers first, then everyone else, a page at a time. A query arg rather
+ * than /members/2/, which WordPress redirects back to the page.
+ */
+$page_size    = Members_Controller::PAGE_SIZE;
+$current_page = max( 1, absint( $_GET['members-page'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only paging.
+
+list( $users, $total_count ) = Members_Controller::query_members( $page_size, $current_page );
+
+$pagination = paginate_links(
 	array(
-		'blog_id' => get_current_blog_id(),
-		'orderby' => 'display_name',
-		'order'   => 'ASC',
-		// Bound the worst case for large groups — mirrors the REST
-		// endpoint's own cap (Members_Controller::MAX_PER_PAGE) rather
-		// than loading every member of the site unconditionally.
-		'number'  => Members_Controller::MAX_PER_PAGE,
+		'base'      => add_query_arg( 'members-page', '%#%' ),
+		'format'    => '',
+		'current'   => $current_page,
+		'total'     => ceil( $total_count / $page_size ),
+		'prev_text' => __( 'Previous', 'wordcamporg' ),
+		'next_text' => __( 'Next', 'wordcamporg' ),
 	)
 );
 
 // Prime the usermeta cache for all of them in one query instead of one
 // `get_the_author_meta( 'description', ... )` call per user below.
 update_meta_cache( 'user', wp_list_pluck( $users, 'ID' ) );
-
-// Sort: organizers first, then event organizers, then members.
-$weights = array(
-	'administrator' => 0,
-	'editor'        => 1,
-	'author'        => 2,
-	'contributor'   => 3,
-	'subscriber'    => 4,
-);
-
-usort(
-	$users,
-	function ( $a, $b ) use ( $weights ) {
-		$role_a   = reset( $a->roles ) ?: 'subscriber';
-		$role_b   = reset( $b->roles ) ?: 'subscriber';
-		$weight_a = $weights[ $role_a ] ?? 5;
-		$weight_b = $weights[ $role_b ] ?? 5;
-
-		if ( $weight_a !== $weight_b ) {
-			return $weight_a - $weight_b;
-		}
-
-		return strcasecmp( Members_Controller::member_name( $a ), Members_Controller::member_name( $b ) );
-	}
-);
 
 /*
  * Self-serve role switching is a beta-testing affordance, limited to the
@@ -121,8 +104,6 @@ if ( $renders_role_switcher ) {
 		'errorLabel'  => __( 'Your role could not be changed. Please try again.', 'wordcamporg' ),
 	);
 }
-
-$total_count = count( $users );
 
 // When and how each member joined is for the group's organizers, like the
 // rest of member management; members only see who's in the group.
@@ -222,4 +203,10 @@ $wrapper_attributes = get_block_wrapper_attributes(
 			</a>
 		<?php endforeach; ?>
 	</div>
+
+	<?php if ( $pagination ) : ?>
+		<nav class="wporg-group-members__pagination" aria-label="<?php esc_attr_e( 'Members pages', 'wordcamporg' ); ?>">
+			<?php echo $pagination; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- paginate_links() escapes its output. ?>
+		</nav>
+	<?php endif; ?>
 </div>

@@ -509,6 +509,49 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 	}
 
 	/**
+	 * A stored URL doesn't take over a site that another event is mapped to.
+	 *
+	 * @covers WordCamp_New_Site::save_site_url_field
+	 *
+	 * @dataProvider data_stored_url_for_another_events_site
+	 *
+	 * @param string $stored_url The URL the event already stores.
+	 * @param string $site_key   Where the other event keeps the site ID.
+	 */
+	public function test_save_site_url_field_rejects_a_stored_url_for_another_events_site( $stored_url, $site_key ) {
+		$this->create_event( array( $site_key => self::$slash_year_2016_site_id ) );
+
+		$event = $this->create_event( array( 'URL' => $stored_url ) );
+
+		$this->assertTrue( $this->save_url( $event, $stored_url ) );
+		$this->assertSame( '', get_post_meta( $event, '_site_id', true ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public function data_stored_url_for_another_events_site() {
+		return array(
+			'same URL'              => array( 'https://vancouver.wordcamp.test/2016/', '_site_id' ),
+			'with a query'          => array( 'https://vancouver.wordcamp.test/2016/?x', '_site_id' ),
+			'their secondary site'  => array( 'https://vancouver.wordcamp.test/2016/', '_secondary_site_id' ),
+		);
+	}
+
+	/**
+	 * A stored URL for a site no event is mapped to can still be saved, and maps the event to it.
+	 *
+	 * @covers WordCamp_New_Site::save_site_url_field
+	 */
+	public function test_save_site_url_field_maps_a_stored_url_for_an_unmapped_site() {
+		$url   = 'https://vancouver.wordcamp.test/2016/';
+		$event = $this->create_event( array( 'URL' => $url ) );
+
+		$this->assertFalse( $this->save_url( $event, $url ) );
+		$this->assertEquals( self::$slash_year_2016_site_id, get_post_meta( $event, '_site_id', true ) );
+	}
+
+	/**
 	 * Run `maybe_create_new_sites()` as a network admin who ticked "create site", and report the URLs it tried.
 	 *
 	 * `_create_site()` is stubbed out, because these tests are about whether the event qualifies for a site,
@@ -622,5 +665,53 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 		$event = $this->create_event( array( 'URL' => 'https://nosponsors.wordcamp.test/2027/' ) );
 
 		$this->assertSame( array(), $this->attempted_site_urls( $event ) );
+	}
+
+	/**
+	 * A save that rejected the lead organizer's username creates no site, since they would own it, and says so.
+	 *
+	 * @covers WordCamp_New_Site::maybe_create_new_sites
+	 */
+	public function test_maybe_create_new_sites_waits_for_a_recognized_lead_organizer() {
+		global $wp_actions;
+
+		$admin         = $GLOBALS['wordcamp_admin'];
+		$network_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$event         = $this->create_event( array(
+			'URL'                        => 'https://typocamp.wordcamp.test/2027/',
+			'Multi-Event Sponsor Region' => self::factory()->term->create( array( 'taxonomy' => \MES_Region::TAXONOMY_SLUG ) ),
+		) );
+
+		self::factory()->user->create( array( 'user_login' => 'knownorganizer' ) );
+
+		$GLOBALS['super_admins'] = array( get_userdata( $network_admin )->user_login ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unset below.
+		wp_set_current_user( $network_admin );
+
+		// Sites are only created on the first `wcpt_metabox_save_done` of a request.
+		$wp_actions['wcpt_metabox_save_done'] = 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The test case restores hook globals.
+
+		// The save rejects this name, though stripping the tag from it would leave one the site knows.
+		$_POST = array(
+			wcpt_key_to_str( 'create-site-in-network-wcpt_url', 'wcpt_' ) => 'on',
+			wcpt_key_to_str( 'WordPress.org Username', 'wcpt_' ) => 'knownorganizer<typo>',
+		);
+
+		try {
+			$this->new_site->maybe_create_new_sites( $event );
+
+			$location = $admin->add_admin_notices_to_redirect_url( admin_url( 'post.php' ), $event );
+		} finally {
+			$admin->active_admin_notices = array();
+			unset( $GLOBALS['super_admins'] );
+		}
+
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+
+		$_REQUEST['wcpt_messages'] = $query['wcpt_messages'] ?? '';
+		$GLOBALS['post']           = get_post( $event ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- `post.php` sets this.
+		set_current_screen( 'post.php' );
+
+		$this->assertNull( domain_exists( 'typocamp.wordcamp.test', '/2027/', WORDCAMP_NETWORK_ID ) );
+		$this->assertStringContainsString( 'The site wasn’t created', get_echo( array( $admin, 'print_admin_notices' ) ) );
 	}
 }

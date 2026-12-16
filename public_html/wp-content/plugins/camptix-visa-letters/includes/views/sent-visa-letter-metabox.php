@@ -31,6 +31,18 @@ defined( 'WPINC' ) || die();
 		<td><?php echo esc_html( $metas['passport_number'] ); ?><td>
 	</tr>
 	<tr>
+		<th scope="row"><?php echo esc_html__( 'Passport issuing authority', 'wordcamporg' ); ?></th>
+		<td><?php echo esc_html( $metas['passport_authority'] ?? '' ); ?><td>
+	</tr>
+	<tr>
+		<th scope="row"><?php echo esc_html__( 'Passport issue date', 'wordcamporg' ); ?></th>
+		<td><?php echo esc_html( $metas['passport_issue_date'] ?? '' ); ?><td>
+	</tr>
+	<tr>
+		<th scope="row"><?php echo esc_html__( 'Passport expiry date', 'wordcamporg' ); ?></th>
+		<td><?php echo esc_html( $metas['passport_expiry_date'] ?? '' ); ?><td>
+	</tr>
+	<tr>
 		<th scope="row"><?php echo esc_html__( 'Date of birth', 'wordcamporg' ); ?></th>
 		<td><?php echo esc_html( $metas['date_of_birth'] ); ?><td>
 	</tr>
@@ -39,7 +51,7 @@ defined( 'WPINC' ) || die();
 		<td><?php echo esc_html( $metas['nationality'] ); ?><td>
 	</tr>
 	<tr>
-		<th scope="row"><?php echo esc_html__( 'Mailing address', 'wordcamporg' ); ?></th>
+		<th scope="row"><?php echo esc_html__( 'Home address', 'wordcamporg' ); ?></th>
 		<td><?php echo wp_kses( nl2br( $metas['mailing_address'] ), array( 'br' => true ) ); ?><td>
 	</tr>
 	<tr>

@@ -256,6 +256,21 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: balance;
 }
 
+/* The logo is optional, and any shape: square ones are held to the height,
+   wide ones to the width. Without one the block prints nothing and the name
+   sits where it always has. */
+
+.groups-site-hero-title .wp-block-site-logo {
+	flex-shrink: 0;
+}
+
+.groups-site-hero-title .wp-block-site-logo img {
+	width: auto;
+	height: auto;
+	max-width: 200px;
+	max-height: 80px;
+}
+
 /* The mat is specced at 640×440 in the design file: 640px is half of the
    1280px content width (the media column's share), and the height comes from
    holding that 640/440 ratio, so the mat renders at exactly the specced size
@@ -837,6 +852,48 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: pretty;
 }
 
+/* "Subscribe to calendar", on the events archive and the group home: a quiet
+   link-styled disclosure, so it doesn't compete with the event grid. Open, it
+   holds the webcal link and the feed address to copy. */
+
+.groups-site-calendar-subscribe {
+	max-width: 56ch;
+}
+
+.groups-site-calendar-subscribe summary {
+	width: fit-content;
+	color: var(--wp--preset--color--blueberry-1);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.groups-site-calendar-subscribe summary:hover {
+	color: var(--wp--preset--color--deep-blueberry);
+	text-decoration: underline;
+}
+
+.groups-site-calendar-subscribe > * + * {
+	margin-block-start: var(--wp--preset--spacing--10);
+}
+
+.groups-site-calendar-subscribe label {
+	display: block;
+}
+
+.groups-site-calendar-subscribe__url {
+	box-sizing: border-box;
+	width: 100%;
+	margin-block-start: 4px;
+	padding: 8px 12px;
+	border: 1px solid var(--wp--preset--color--light-grey-1);
+	border-radius: 2px;
+	background: var(--wp--preset--color--light-grey-2);
+	color: var(--wp--preset--color--charcoal-1);
+	font: inherit;
+	overflow-wrap: anywhere;
+	resize: none;
+}
+
 .groups-site-events-empty {
 	max-width: 52ch;
 	padding: var(--wp--preset--spacing--40) 0 var(--wp--preset--spacing--30);
@@ -932,6 +989,25 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	margin: 6px 0 0;
 }
 
+/* ----------  "How to find us" note under the venue (#2505)  ---------- */
+.wporg-event-directions {
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+	color: var(--wp--preset--color--charcoal-3);
+
+	/* A pasted map link or phone number has to wrap, not widen the card. */
+	overflow-wrap: anywhere;
+}
+
+.wporg-event-directions p {
+	margin: 0;
+}
+
+.wporg-event-directions__label {
+	font-weight: 600;
+	color: var(--wp--preset--color--charcoal-1);
+}
+
 /* ----------  Event info card  ---------- */
 
 /*
@@ -998,6 +1074,16 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 .groups-site-event-info-card .groups-site-short-link .wp-block-icon {
 	color: var(--wp--preset--color--charcoal-4);
 	flex: 0 0 auto;
+}
+
+/*
+ * The short link and the share links (#2504) stack beside one share icon, and
+ * take the rest of the row so a long link or a wrapped list stays in the card.
+ */
+
+.groups-site-event-info-card .groups-site-share-rows {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 /* The flyer link stays out on a password-protected event; its icon goes too. */
@@ -1593,17 +1679,20 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
    Pagination
    ========================================================================== */
 
-.wp-block-query-pagination-numbers .page-numbers {
+.wp-block-query-pagination-numbers .page-numbers,
+.wporg-group-members__pagination .page-numbers {
 	color: var(--wp--preset--color--charcoal-3);
 	text-decoration: none;
 	padding: 4px 8px;
 }
 
-.wp-block-query-pagination-numbers .page-numbers:hover {
+.wp-block-query-pagination-numbers .page-numbers:hover,
+.wporg-group-members__pagination .page-numbers:hover {
 	color: var(--wp--preset--color--blueberry-1);
 }
 
-.wp-block-query-pagination-numbers .page-numbers.current {
+.wp-block-query-pagination-numbers .page-numbers.current,
+.wporg-group-members__pagination .page-numbers.current {
 	color: var(--wp--preset--color--blueberry-1);
 	font-weight: 600;
 }

@@ -34,6 +34,8 @@ const COUNT_FORMAT_KEYS = array(
 	'countYouFirst',
 	'countYouAndOneOther',
 	'countYouAndOthers',
+	'countPastSingular',
+	'countPastPlural',
 );
 
 /**
@@ -49,13 +51,26 @@ const COUNT_FORMAT_KEYS = array(
  * gets the same treatment in reverse: nobody yet is an invitation, not a
  * headcount.
  *
+ * A past event has nothing left to invite anyone to, so it only reports how
+ * many attended, whoever is asking (#2501). Its count is the attended one,
+ * the same number the attendee list shows.
+ *
  * @param int  $count        Number of attendees.
  * @param bool $is_attending Whether the current user is one of them.
+ * @param bool $is_past      Whether the event has ended.
  * @return array{0: string, 1: int|null} The format, and the number to
  *                                       substitute into it — or null when the
  *                                       format takes no argument.
  */
-function get_count_parts( int $count, bool $is_attending ): array {
+function get_count_parts( int $count, bool $is_attending, bool $is_past = false ): array {
+	if ( $is_past ) {
+		return array(
+			/* translators: %s: number of people who attended a past event. */
+			_n( '%s attended', '%s attended', $count, 'wordcamporg' ),
+			$count,
+		);
+	}
+
 	$others = max( 0, $count - 1 );
 
 	if ( $is_attending && $others > 0 ) {
@@ -90,10 +105,11 @@ function get_count_parts( int $count, bool $is_attending ): array {
  *
  * @param int  $count        Number of attendees.
  * @param bool $is_attending Whether the current user is one of them.
+ * @param bool $is_past      Whether the event has ended.
  * @return string
  */
-function get_count_label( int $count, bool $is_attending ): string {
-	list( $format, $value ) = get_count_parts( $count, $is_attending );
+function get_count_label( int $count, bool $is_attending, bool $is_past = false ): string {
+	list( $format, $value ) = get_count_parts( $count, $is_attending, $is_past );
 
 	if ( null === $value ) {
 		return $format;
@@ -127,6 +143,8 @@ function get_count_formats(): array {
 			get_count_parts( 1, true )[0],
 			get_count_parts( 2, true )[0],
 			get_count_parts( 3, true )[0],
+			get_count_parts( 1, false, true )[0],
+			get_count_parts( 2, false, true )[0],
 		)
 	);
 }

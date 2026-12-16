@@ -12,9 +12,7 @@
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Rsvp;
 
-use function WordCamp\Groups\Frontend\Check_In\event_has_check_ins;
-use function WordCamp\Groups\Frontend\Check_In\is_checked_in;
-use function WordCamp\Groups\Frontend\Check_In\prime_check_ins;
+use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
 
 $event_post_id = ! empty( $block->context['postId'] )
 	? (int) $block->context['postId']
@@ -38,19 +36,9 @@ $responses = ( new Rsvp( $event_post_id ) )->responses();
 $records   = $responses['attending']['records'] ?? array();
 $is_past   = ( new Event( $event_post_id ) )->has_event_past();
 
-// Once an organizer has checked anyone in on this date, "attended" means
-// checked in, the same as "Events I attended". Listing every RSVP under
-// "Attended" would credit the no-shows.
-$recurrence_id = (string) apply_filters( 'wporg_groups_frontend_current_recurrence_id', '', $event_post_id );
-if ( $is_past && $records && event_has_check_ins( $event_post_id, $recurrence_id ) ) {
-	prime_check_ins( wp_list_pluck( $records, 'commentId' ) );
-
-	$records = array_values(
-		array_filter(
-			$records,
-			static fn( array $record ): bool => is_checked_in( (int) ( $record['commentId'] ?? 0 ) )
-		)
-	);
+// Listing every RSVP under "Attended" would credit the no-shows.
+if ( $is_past ) {
+	$records = get_attended_records( $event_post_id, $records );
 }
 
 $count = count( $records );

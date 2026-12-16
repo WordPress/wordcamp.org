@@ -136,6 +136,26 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 		$this->assertSame( 'no_status', ( new \GatherPress\Core\Rsvp\Rsvp( $post_id ) )->get( $user_id )['status'] ?? 'no_status' );
 	}
 
+	/** Refuses an RSVP, and saves nothing, once the event is canceled. */
+	public function test_update_rsvp_rejects_a_canceled_event(): void {
+		$post_id    = $this->create_future_weekly_series();
+		$occurrence = Occurrences::all( $post_id, 'upcoming' )[0];
+		$user_id    = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+
+		( new \GatherPress\Core\Event\Status( $post_id ) )->set( \GatherPress\Core\Event\Status::STATUS_CANCELED );
+
+		$request = new WP_REST_Request( 'POST', "/gpre/v1/event/{$occurrence->recurrence_id}/rsvp" );
+		$request->set_param( 'post_id', $post_id );
+		$request->set_param( 'status', 'attending' );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertFalse( $response->get_data()['success'] );
+		$this->assertSame( 'no_status', ( new \GatherPress\Core\Rsvp\Rsvp( $post_id ) )->get( $user_id )['status'] ?? 'no_status' );
+	}
+
 	/** Rejects an RSVP write once the event is no longer published. */
 	public function test_update_rsvp_rejects_an_unpublished_event(): void {
 		$post_id    = $this->create_future_weekly_series();
@@ -308,9 +328,9 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 	}
 
-	/** Answers a request that carries no origin, as a same-site fetch does. */
+	/** Answers a request that carries no origin. */
 	public function test_nonce_answers_a_request_without_an_origin(): void {
-		$response = rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertNotEmpty( $response->get_data()['nonce'] );
@@ -320,18 +340,39 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 	public function test_nonce_answers_the_sites_own_origin(): void {
 		$_SERVER['HTTP_ORIGIN'] = untrailingslashit( home_url() );
 
-		$response = rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertNotEmpty( $response->get_data()['nonce'] );
-		$this->assertSame( 'Origin', $response->get_headers()['Vary'] ?? null );
+		$this->assertStringContainsString( 'no-store', $response->get_headers()['Cache-Control'] ?? '' );
+	}
+
+	/** Answers POST only. */
+	public function test_nonce_refuses_get(): void {
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+
+		$this->assertSame( 404, $response->get_status() );
+		$this->assertArrayNotHasKey( 'nonce', (array) $response->get_data() );
+	}
+
+	/** Never answers as JSONP, so a `<script>` elsewhere can't read the nonce. */
+	public function test_nonce_refuses_jsonp(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$request = new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' );
+		$request->set_query_params( array( '_jsonp' => 'leak' ) );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertArrayNotHasKey( 'nonce', (array) $response->get_data() );
 	}
 
 	/** Refuses a logged-out request from another origin. */
 	public function test_nonce_denies_a_foreign_origin(): void {
 		$_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 
-		$response = rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' ) );
 
 		$this->assertSame( 401, $response->get_status() );
 		$this->assertArrayNotHasKey( 'nonce', (array) $response->get_data() );
@@ -346,7 +387,7 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 
 		$_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 
-		$response = rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' ) );
 
 		$this->assertSame( 403, $response->get_status() );
 		$this->assertArrayNotHasKey( 'nonce', (array) $response->get_data() );
@@ -358,7 +399,7 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 
 		$_SERVER['HTTP_ORIGIN'] = sprintf( '%s://%s:8888', $parts['scheme'], $parts['host'] );
 
-		$response = rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' ) );
 
 		$this->assertSame( 401, $response->get_status() );
 	}
@@ -370,7 +411,7 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 			'Expected core to have hooked its CORS headers before the request.'
 		);
 
-		rest_do_request( new WP_REST_Request( 'GET', '/gpre/v1/event/20260101/nonce' ) );
+		rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260101/nonce' ) );
 
 		$this->assertFalse( has_filter( 'rest_pre_serve_request', 'rest_send_cors_headers' ) );
 	}

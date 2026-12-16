@@ -423,6 +423,60 @@ class Test_Camptix_Payment_Stripe_Addon extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A return with a malformed session ID leaves the order alone and doesn't ask Stripe.
+	 *
+	 * @covers CampTix_Stripe_API_Client::get_session
+	 *
+	 * @dataProvider data_malformed_session_ids
+	 */
+	public function test_payment_return_ignores_malformed_session_id( $session_id ) {
+		$stripe                      = $this->make_configured_stripe();
+		list( $token, $attendee_id ) = $this->make_stripe_order( 'tok_malformed', 500 );
+
+		$requests = new MockAction();
+		add_filter( 'pre_http_request', array( $requests, 'filter' ) );
+
+		$died = $this->drive_payment_return( $stripe, $token, $session_id, array() );
+
+		$this->assertStringContainsString( 'Please do not pay again', $died );
+		$this->assertSame( 0, $requests->get_call_count() );
+		$this->assertSame( 'draft', get_post_status( $attendee_id ) );
+	}
+
+	/**
+	 * Values that aren't Checkout Session IDs.
+	 */
+	public function data_malformed_session_ids() {
+		return array(
+			'other object'  => array( 'pi_test_1' ),
+			'space'         => array( 'cs_test 1' ),
+			'trailing line' => array( "cs_test_1\n" ),
+			'array'         => array( array( 'cs_test_1' ) ),
+		);
+	}
+
+	/**
+	 * A session that belongs to another order is logged by ID only.
+	 *
+	 * @covers CampTix_Payment_Method_Stripe::process_payment_return_session
+	 */
+	public function test_mismatched_session_is_logged_by_id_only() {
+		$stripe        = $this->make_configured_stripe();
+		list( $token ) = $this->make_stripe_order( 'tok_log', 500 );
+
+		$log = new MockAction();
+		add_action( 'camptix_log_raw', array( $log, 'action' ), 10, 4 );
+
+		$session       = $this->complete_session( get_current_blog_id() . ':tok_other', 500 );
+		$session['id'] = 'cs_other';
+		$this->drive_payment_return( $stripe, $token, 'cs_other', $session );
+
+		$logged = wp_json_encode( $log->get_args() );
+		$this->assertStringContainsString( 'cs_other', $logged );
+		$this->assertStringNotContainsString( 'tok_other', $logged );
+	}
+
+	/**
 	 * A Checkout Session is created with an expiry, so an abandoned draft's seat is only
 	 * ever held for as long as the session can be paid.
 	 */

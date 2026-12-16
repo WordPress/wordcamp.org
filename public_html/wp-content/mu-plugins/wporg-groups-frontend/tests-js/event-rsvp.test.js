@@ -42,6 +42,7 @@ function createContext() {
 		rsvpNotice: '',
 		rsvpNoticeSuccess: false,
 		rsvpNoticeError: false,
+		rsvpApi: '/wp-json/wporg-groups/v1/event/12/rsvp',
 	};
 }
 
@@ -589,7 +590,7 @@ describe( 'event RSVP custom registration questions', () => {
  * other suite.
  *
  * The fixture below is what `get_count_formats()` produces for English, and it
- * carries only the six documented keys, so asking for a key PHP doesn't ship
+ * carries only the documented keys, so asking for a key PHP doesn't ship
  * renders empty and fails the assertion rather than passing quietly.
  */
 describe( 'event RSVP count label', () => {
@@ -600,6 +601,8 @@ describe( 'event RSVP count label', () => {
 		countYouFirst: 'First one in',
 		countYouAndOneOther: 'You and %s other',
 		countYouAndOthers: 'You and %s others',
+		countPastSingular: '%s attended',
+		countPastPlural: '%s attended',
 	};
 
 	beforeEach( () => {
@@ -636,6 +639,19 @@ describe( 'event RSVP count label', () => {
 		mockContext.currentUserStatus = 'attending';
 
 		expect( state.countLabel ).toBe( 'You and 3 others' );
+	} );
+
+	test.each( [
+		[ 'one attendee', 1, 'no_status', '1 attended' ],
+		[ 'several attendees', 5, 'no_status', '5 attended' ],
+		[ 'several attendees, you among them', 5, 'attending', '5 attended' ],
+	] )( 'says how many attended a past event: %s', ( _name, attendingCount, currentUserStatus, expected ) => {
+		const { state } = loadStore();
+		mockContext.isPast = true;
+		mockContext.attendingCount = attendingCount;
+		mockContext.currentUserStatus = currentUserStatus;
+
+		expect( state.countLabel ).toBe( expected );
 	} );
 } );
 
@@ -852,11 +868,31 @@ describe( 'event RSVP waiting list', () => {
 		expect( mockContext.rsvpNotice ).toBe( 'Your answers have been saved.' );
 	} );
 
+	test( 'sends a logged-out visitor to the WordPress.org login, and back to the event', async () => {
+		const { actions } = loadStore();
+		const originalLocation = window.location;
+		const loginUrl =
+			'https://login.wordpress.org/?redirect_to=https%3A%2F%2Fevents.wordpress.org%2Fgroup%2Fa%2Fevent%2Fb%2F&locale=en_US';
+		delete window.location;
+		window.location = { href: 'http://localhost/', origin: 'http://localhost' };
+		mockContext.isLoggedIn = false;
+		mockContext.loginUrl = loginUrl;
+
+		try {
+			await actions.handleRsvpButton();
+
+			expect( window.location.href ).toBe( loginUrl );
+			expect( global.fetch ).not.toHaveBeenCalled();
+		} finally {
+			window.location = originalLocation;
+		}
+	} );
+
 	test( 'reloads for an organizer once the waiting list has someone on it', async () => {
 		const { actions } = loadStore();
 		const originalLocation = window.location;
 		delete window.location;
-		window.location = { reload: jest.fn() };
+		window.location = { href: 'http://localhost/', origin: 'http://localhost', reload: jest.fn() };
 		mockContext.canViewWaiting = true;
 
 		mockRsvp( {

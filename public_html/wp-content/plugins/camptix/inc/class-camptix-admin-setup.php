@@ -169,6 +169,25 @@ class CampTix_Admin_Setup {
 	}
 
 	/**
+	 * Whether the current request is a save of the Tickets > Setup form.
+	 *
+	 * Fields that only that form sends, like the payment method settings, are read only then.
+	 *
+	 * @return bool
+	 */
+	public function is_setup_save() {
+		if ( ! current_user_can( $this->plugin->caps['manage_options'] ) ) {
+			return false;
+		}
+
+		if ( ! isset( $_POST['_wpnonce'] ) || ! is_string( $_POST['_wpnonce'] ) ) {
+			return false;
+		}
+
+		return (bool) wp_verify_nonce( wp_unslash( $_POST['_wpnonce'] ), 'camptix_options-options' );
+	}
+
+	/**
 	 * Validates options in Tickets > Setup.
 	 */
 	function validate_options( $input ) {
@@ -193,8 +212,16 @@ class CampTix_Admin_Setup {
 			if ( isset( $input[ $field ] ) )
 				$output[ $field ] = (bool) $input[ $field ];
 
-		if ( isset( $input['version'] ) )
+		// The version is set by `upgrade()`. A save of the Setup form, which posts `camptix_options`, keeps the stored one.
+		if ( isset( $_POST['camptix_options'] ) ) {
+			$stored = get_option( 'camptix_options' );
+
+			if ( isset( $stored['version'] ) ) {
+				$output['version'] = $stored['version'];
+			}
+		} elseif ( isset( $input['version'] ) ) {
 			$output['version'] = $input['version'];
+		}
 
 		// Enabled/disabled payment methods.
 		if ( isset( $input['payment_methods'] ) ) {
@@ -226,7 +253,7 @@ class CampTix_Admin_Setup {
 		}
 
 		// If the Reset Defaults button was hit
-		if ( isset( $_POST['tix-reset-templates'] ) ) {
+		if ( isset( $_POST['tix-reset-templates'] ) && $this->is_setup_save() ) {
 			foreach ( $email_templates as $template ) {
 				unset( $output[ $template ] );
 			}

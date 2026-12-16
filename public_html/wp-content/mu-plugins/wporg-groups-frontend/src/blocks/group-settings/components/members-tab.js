@@ -22,7 +22,7 @@ import {
 	Notice,
 } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 import OwnershipTransferPanel from './ownership-transfer-panel';
 import MessageMembersModal from '../../event-manage/message-members-modal';
@@ -46,6 +46,7 @@ export default function MembersTab( { canManageRoles = false } ) {
 	const [ total, setTotal ] = useState( 0 );
 	const [ totalPages, setTotalPages ] = useState( 1 );
 	const [ loading, setLoading ] = useState( true );
+	const [ hasLoaded, setHasLoaded ] = useState( false );
 	const [ notice, setNotice ] = useState( '' );
 	const [ search, setSearch ] = useState( '' );
 	const [ page, setPage ] = useState( 1 );
@@ -83,6 +84,7 @@ export default function MembersTab( { canManageRoles = false } ) {
 			setTotal( Number( response.headers.get( 'X-WP-Total' ) ) || data.length );
 			setTotalPages( Math.max( 1, Number( response.headers.get( 'X-WP-TotalPages' ) ) || 1 ) );
 			setLoading( false );
+			setHasLoaded( true );
 		};
 
 		fetchMembers().catch( ( err ) => {
@@ -92,6 +94,7 @@ export default function MembersTab( { canManageRoles = false } ) {
 				setTotalPages( 1 );
 				setNotice( err.message || __( 'Could not load members.', 'wordcamporg' ) );
 				setLoading( false );
+				setHasLoaded( true );
 			}
 		} );
 
@@ -157,7 +160,8 @@ export default function MembersTab( { canManageRoles = false } ) {
 		setPage( 1 );
 	}, [] );
 
-	if ( loading ) {
+	// Later fetches keep the search field mounted, so it doesn't lose focus while typing.
+	if ( ! hasLoaded ) {
 		return h( 'div', { className: 'wporg-settings-tab__loading' }, h( Spinner ) );
 	}
 
@@ -178,8 +182,13 @@ export default function MembersTab( { canManageRoles = false } ) {
 				__nextHasNoMarginBottom: true,
 			} ),
 			h( 'span', { className: 'wporg-members-tab__count' },
-				total.toLocaleString() + ' ' + ( total === 1 ? __( 'member', 'wordcamporg' ) : __( 'members', 'wordcamporg' ) )
+				sprintf(
+					/* translators: %s: number of members. */
+					_n( '%s member', '%s members', total, 'wordcamporg' ),
+					total.toLocaleString()
+				)
 			),
+			loading && h( Spinner ),
 			canManageRoles &&
 				h(
 					Button,
@@ -224,6 +233,12 @@ export default function MembersTab( { canManageRoles = false } ) {
 					),
 					canEditRole
 						? h( SelectControl, {
+							label: sprintf(
+								/* translators: %s: member name. */
+								__( 'Role for %s', 'wordcamporg' ),
+								member.name
+							),
+							hideLabelFromVision: true,
 							value: member.role,
 							options: ROLE_OPTIONS,
 							onChange: ( val ) => updateRole( member.id, val ),

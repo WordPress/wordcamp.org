@@ -53,8 +53,11 @@ function is_city_landing_page(): bool {
 		return false;
 	}
 
-	$city = explode( '/', $wp->request );
-	$city = $city[0] ?? false;
+	$landing = parse_landing_request( $wp->request );
+
+	if ( ! $landing ) {
+		return false;
+	}
 
 	// Using this instead of `get_sites()` so that the search doesn't match false positives.
 	$sites = $wpdb->get_results( $wpdb->prepare( "
@@ -65,10 +68,32 @@ function is_city_landing_page(): bool {
 			path REGEXP %s
 		LIMIT 1",
 		EVENTS_NETWORK_ID,
-		"^/$city/[0-9]{4}/[a-z-]+/$"
+		"^/{$landing['city']}/[0-9]{4}/[a-z-]+/$"
 	) );
 
 	return ! empty( $sites );
+}
+
+/**
+ * Split a landing page request like `rome`, `rome/2023` or `rome/training` into its parts.
+ *
+ * The parts go into `REGEXP` patterns, so only slug characters are accepted.
+ *
+ * @return array|false `city`, `year` and `type` (false when absent), or false if the request isn't a landing page.
+ */
+function parse_landing_request( string $request ) {
+	if ( ! preg_match( '#^([\w-]+)(?:/([\w-]+))?$#D', trim( $request, '/' ), $matches ) ) {
+		return false;
+	}
+
+	$second  = $matches[2] ?? '';
+	$is_year = 4 === strlen( $second ) && ctype_digit( $second );
+
+	return array(
+		'city' => $matches[1],
+		'year' => $is_year ? $second : false,
+		'type' => ( '' !== $second && ! $is_year ) ? $second : false,
+	);
 }
 
 /**
@@ -213,27 +238,19 @@ function get_city_landing_page_events( string $request_uri ): array {
 function get_city_landing_sites( string $request_uri, int $limit ): array {
 	global $wpdb;
 
-	$request   = trim( $request_uri, '/' );
-	$request   = explode( '/', $request );
-	$num_parts = count( $request );
+	$landing = parse_landing_request( $request_uri );
 
-	if ( 1 !== $num_parts && 2 !== $num_parts ) {
+	if ( ! $landing ) {
 		return array();
 	}
 
-	$city = $request[0];
+	$city  = $landing['city'];
+	$year  = $landing['year'];
+	$title = $landing['type'];
 
-	if ( is_numeric( $request[1] ?? '' ) && 4 === strlen( $request[1] ) ) {
-		$year  = absint( $request[1] );
-		$title = false;
-	} else {
-		$title = $request[1] ?? false;
-		$year  = false;
-	}
-
-	if ( $year ) {
+	if ( false !== $year ) {
 		$regex = "^/$city/$year/";
-	} elseif ( $title ) {
+	} elseif ( false !== $title ) {
 		$regex = "^/$city/\d{4}/$title/";
 	} else {
 		$regex = "^/$city/";

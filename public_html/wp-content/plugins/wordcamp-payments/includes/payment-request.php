@@ -704,6 +704,10 @@ class WCP_Payment_Request {
 		$headers = array( 'Reply-To: support@wordcamp.org' );
 		$notes   = get_post_meta( $post->ID, '_wcp_incomplete_notes', true );
 
+		// The email is plain text, so the notes go in as text. HTML escaping would show an apostrophe as `&#039;`,
+		// and `wp_kses()` stores `&` as `&amp;` when the notes are saved.
+		$notes = html_entity_decode( wp_strip_all_tags( (string) $notes ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
 		$message = sprintf(
 			"The request for \"%s\" has been marked as incomplete by WordCamp Central.
 
@@ -719,7 +723,7 @@ https://make.wordpress.org/community/handbook/community-deputy-handbook/wordcamp
 
 Thanks for helping us with these details!",
 			$post->post_title,
-			esc_html( $notes ),
+			$notes,
 			admin_url( sprintf( 'post.php?post=%s&action=edit', $post->ID ) )
 		);
 		$message = str_replace( "\t", '', $message );

@@ -359,7 +359,7 @@ function lock_templates( array $endpoints ): array {
 add_filter( 'rest_endpoints', __NAMESPACE__ . '\lock_templates' );
 
 /**
- * Keep organizers out of the Site Editor's Templates section.
+ * Keep organizers out of template editing in the Site Editor.
  *
  * Template links, including the admin bar's "Edit site", go to the Site Editor
  * home instead. Core turns older URLs into `p` ones before this runs again.
@@ -377,8 +377,62 @@ function hide_site_editor_templates(): void {
 	}
 
 	wp_add_inline_style( 'wp-edit-site', '#template-navigation-item { display: none; }' );
+
+	// The editor's own links open a template without loading the page again,
+	// such as the home preview of a group with a posts front page.
+	$guard  = array(
+		'homeIsTemplate' => 'page' !== get_option( 'show_on_front' ) || ! get_option( 'page_on_front' ),
+		'message'        => __( 'Every group uses the templates from the Groups theme, so they can\'t be changed here.', 'wordcamporg' ),
+	);
+	$script = <<<'JS'
+	( function ( guard ) {
+		wp.data.subscribe( function () {
+			const url = new URL( window.location.href );
+			const path = url.searchParams.get( 'p' ) || '/';
+			const isTemplate = path.startsWith( '/wp_template' ) || ( '/' === path && guard.homeIsTemplate );
+
+			if ( 'edit' !== url.searchParams.get( 'canvas' ) || ! isTemplate ) {
+				return;
+			}
+
+			// Back to the preview. The router reads the URL again on `popstate`.
+			url.searchParams.delete( 'canvas' );
+			window.history.replaceState( window.history.state, '', url );
+			window.dispatchEvent( new PopStateEvent( 'popstate', { state: window.history.state } ) );
+			wp.data.dispatch( 'core/notices' ).createNotice( 'info', guard.message, {
+				id: 'groups-locked-template',
+				type: 'snackbar',
+			} );
+		} );
+	} )
+	JS;
+
+	wp_add_inline_script( 'wp-edit-site', sprintf( '%s( %s );', $script, wp_json_encode( $guard ) ) );
 }
 add_action( 'load-site-editor.php', __NAMESPACE__ . '\hide_site_editor_templates' );
+
+/**
+ * Keep saved template copies from being changed outside the REST API, such as
+ * by restoring a revision.
+ *
+ * @param string[] $caps    Primitive caps the user needs.
+ * @param string   $cap     Capability being checked.
+ * @param int      $user_id User being checked.
+ * @param array    $args    Extra arguments, starting with the post ID.
+ * @return string[]
+ */
+function lock_template_posts( array $caps, string $cap, int $user_id, array $args ): array {
+	if (
+		'edit_post' === $cap &&
+		in_array( get_post_type( $args[0] ?? 0 ), array( 'wp_template', 'wp_template_part' ), true ) &&
+		! user_can( $user_id, 'manage_network' )
+	) {
+		$caps[] = 'do_not_allow';
+	}
+
+	return $caps;
+}
+add_filter( 'map_meta_cap', __NAMESPACE__ . '\lock_template_posts', 10, 4 );
 
 /**
  * When searching on the events archive, keep the archive template active

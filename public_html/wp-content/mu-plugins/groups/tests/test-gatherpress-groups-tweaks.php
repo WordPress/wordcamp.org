@@ -2333,6 +2333,9 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
+		// What `revision.php` checks before it restores a revision.
+		$this->assertFalse( current_user_can( 'edit_post', $custom_id ) );
+
 		$writes = array(
 			'save template'   => array( 'POST', '/wp/v2/templates/groups-site//page' ),
 			'save saved copy' => array( 'PUT', '/wp/v2/templates/groups-site//front-page' ),

@@ -612,6 +612,15 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Before anything has been linked, the key carries a 0, with no warning.
+	 */
+	public function test_cache_key_starts_at_links_0() {
+		delete_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION );
+
+		$this->assertStringContainsString( '_links-0_', $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' ) );
+	}
+
+	/**
 	 * A range that ends at the start of today gets the short cache expiry.
 	 *
 	 * `generate_cache_duration()` compares against the beginning of the current

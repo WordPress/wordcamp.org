@@ -510,6 +510,21 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row on a group that exists shows that group, with nothing about deleted groups.
+	 */
+	public function test_render_shows_an_existing_group_without_the_deleted_group_note() {
+		$mes_id = $this->create_agreement();
+		$group  = wp_insert_term( 'Europe', MES_Sponsor_Group::TAXONOMY_SLUG );
+
+		update_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'group_id' => (string) $group['term_id'] ) ) ) ) );
+		$html = $this->render_box( $mes_id );
+
+		$this->assertMatchesRegularExpression( '/<option value="' . $group['term_id'] . '"\\s+selected=\'selected\'>/', $html );
+		$this->assertStringNotContainsString( 'Deleted group', $html );
+		$this->assertStringNotContainsString( 'mes-agreement-amounts-notice', $html );
+	}
+
+	/**
 	 * A row with a deleted group and a real problem shows both.
 	 */
 	public function test_render_shows_an_error_and_a_deleted_group_together() {

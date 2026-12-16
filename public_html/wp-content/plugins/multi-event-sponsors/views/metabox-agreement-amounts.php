@@ -10,7 +10,7 @@
 
 $field     = MES_Agreement_Amounts::FIELD;
 $group_ids = array_map( 'intval', wp_list_pluck( $groups, 'term_id' ) );
-$all   = array_merge(
+$all       = array_merge(
 	$rows,
 	array_fill(
 		0,

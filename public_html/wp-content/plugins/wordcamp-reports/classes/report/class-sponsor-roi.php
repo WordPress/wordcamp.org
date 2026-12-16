@@ -96,6 +96,8 @@ class Sponsor_ROI extends Base {
 	 *
 	 * Written by `wp mes link-sponsor` (`MES_Link_Sponsor` in multi-event-sponsors). It's part of the
 	 * cache key, so a link or unlink shows the next time the report runs, not when the cache expires.
+	 *
+	 * @var string
 	 */
 	const LINKS_CHANGED_OPTION = 'mes_roi_links_changed';
 

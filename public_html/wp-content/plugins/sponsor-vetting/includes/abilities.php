@@ -60,15 +60,6 @@ function can_vet(): bool {
 }
 
 /**
- * Whether the current user may list sponsor invoices, matching the network sponsor invoices dashboard.
- *
- * @return bool
- */
-function can_list_invoices(): bool {
-	return can_vet() && current_user_can( 'manage_network' );
-}
-
-/**
  * Registers the abilities' category.
  *
  * Everywhere, like the abilities: the registry fills once per request, on whichever site asks first, which may not
@@ -219,15 +210,10 @@ function get_vetting_prompt( ?array $input = null ): array {
 		? sprintf( 'Vet company %d: open it with sponsor-vetting-get-company, then follow the steps from step 3.', $company )
 		: 'Work through the sponsor vetting queue.';
 
-	// Only for vetters who may list invoices; the rest would be sent to a tool that refuses them.
-	$invoices = can_list_invoices()
-		? 'Start with the invoices: sponsor-vetting-list-invoices lists the submitted sponsor invoices, oldest first, each with its vetting. One marked “Not requested” hasn’t been sent for vetting yet, and one marked “Pending (no company linked yet)” is waiting for a company. '
-		: '';
-
 	$steps = sprintf(
 		'A company is vetted once. Each event that takes its sponsorship has a sponsorship under it, which can be approved once the company is Compliant and was vetted within the last %d months. Read the wordcamp://sponsor-vetting/vetting-process and wordcamp://sponsor-vetting/gpl-checklist resources first: they say what a review checks. They describe the work in Airtable; here each step is a tool.
 
-1. %sNew sponsorships wait for a company: sponsor-vetting-list-sponsorships with company 0. Link each to the company suggested, or another one, with sponsor-vetting-link-sponsorship, or create one with sponsor-vetting-create-company. Look a website up with sponsor-vetting-list-companies and its domain before creating a company.
+1. Start with the invoices: sponsor-vetting-list-invoices lists the submitted sponsor invoices, oldest first, each with its vetting. One marked “Not requested” hasn’t been sent for vetting yet, and one marked “Pending (no company linked yet)” is waiting for a company. New sponsorships wait for a company: sponsor-vetting-list-sponsorships with company 0. Link each to the company suggested, or another one, with sponsor-vetting-link-sponsorship, or create one with sponsor-vetting-create-company. Look a website up with sponsor-vetting-list-companies and its domain before creating a company.
 2. Work through the queue from sponsor-vetting-list-companies. It lists 20 companies a page, oldest first, so go through every page (total_pages), then start with the soonest next_event.
 3. Open the company with sponsor-vetting-get-company. If it’s Needs Vetting, set it to In Progress with sponsor-vetting-set-company-status while you vet it, so no one else does. If it’s already In Progress, someone may be vetting it: check its log, and skip it unless the person you’re working with asked you to take it on. Leave a company in Compliance Requested where it is: moving it forgets the sponsor’s reply and rules out approving in good faith.
 4. Review its websites for trademark and GPL compliance, as the handbook describes, and write what you find with sponsor-vetting-update-company: the GPL and trademark findings, in Markdown, and the contact if it’s missing. With no issues, write “All good” in both. The findings are what a compliance request emails to the sponsor, so write them to the sponsor.
@@ -239,8 +225,7 @@ function get_vetting_prompt( ?array $input = null ): array {
 6. Record your reasoning with sponsor-vetting-add-note. Status changes, notes and emails are logged under your name.
 
 When unsure, add a note and leave the decision to a person.',
-		REVETTING_MONTHS,
-		$invoices
+		REVETTING_MONTHS
 	);
 
 	return array(
@@ -472,7 +457,7 @@ function get_abilities(): array {
 		),
 		'sponsor-vetting/list-invoices'           => array(
 			'label'            => 'List sponsor invoices',
-			'description'      => 'Lists sponsor invoices from the network index the invoices dashboard reads, oldest modified first: by default the submitted ones awaiting approval. Each comes with its event, sponsor and website, its amount and currency, its status, its sponsorship and company, and its vetting: “Not requested” and “Pending (no company linked yet)” are where intake starts.',
+			'description'      => 'Lists sponsor invoices from the network index the invoices dashboard reads, oldest modified first: by default the submitted ones awaiting approval. Each comes with its event, sponsor and website, its status, its sponsorship and company, and its vetting: “Not requested” and “Pending (no company linked yet)” are where intake starts.',
 			'input_schema'     => array(
 				'type'       => 'object',
 				'default'    => array(),
@@ -500,9 +485,8 @@ function get_abilities(): array {
 					'total_pages' => array( 'type' => 'integer' ),
 				),
 			),
-			'execute_callback'    => __NAMESPACE__ . '\list_invoices',
-			'permission_callback' => __NAMESPACE__ . '\can_list_invoices',
-			'meta'                => $reads,
+			'execute_callback' => __NAMESPACE__ . '\list_invoices',
+			'meta'             => $reads,
 		),
 		'sponsor-vetting/get-sponsorship'         => array(
 			'label'            => 'Get a sponsorship',
@@ -1050,8 +1034,6 @@ function list_invoices( ?array $input = null ): array|\WP_Error {
 			'sponsor_name'    => decode_name( $sponsor['name'] ?? (string) $row->sponsor_name ),
 			'sponsor_website' => $website,
 			'sponsor_domain'  => normalize_domain( $website ),
-			'amount'          => (string) $row->amount, // As stored, numeric(10,2), so no float rounding.
-			'currency'        => (string) $row->currency,
 			'status'          => (string) $row->status,
 			'sponsorship_id'  => $sponsorship ? $sponsorship->ID : 0,
 			'company_id'      => $sponsorship ? (int) $sponsorship->post_parent : 0,

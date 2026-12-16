@@ -42,8 +42,6 @@ class Test_Abilities extends Database_TestCase {
 	 * Clears the subroles and the REST server the abilities set up.
 	 */
 	public function tear_down(): void {
-		unset( $GLOBALS['super_admins'] );
-
 		$GLOBALS['wcorg_subroles'] = array();
 		$GLOBALS['wp_rest_server'] = null;
 
@@ -66,39 +64,6 @@ class Test_Abilities extends Database_TestCase {
 		$result = wp_get_ability( 'sponsor-vetting/list-companies' )->execute();
 
 		$this->assertSame( $code, is_wp_error( $result ) ? $result->get_error_code() : '' );
-	}
-
-	/**
-	 * Only sponsor vetters who can also manage the network list invoices, matching the network sponsor invoices
-	 * dashboard.
-	 *
-	 * @dataProvider data_invoice_users
-	 *
-	 * @param string $subrole       The user's subrole.
-	 * @param bool   $network_admin Whether the user is a network admin.
-	 * @param string $code          The error's code, or an empty string if it runs.
-	 */
-	public function test_only_network_admin_vetters_list_invoices( string $subrole, bool $network_admin, string $code ): void {
-		$this->set_up_invoice_index();
-
-		$this->sign_in( $subrole, $network_admin );
-
-		$result = wp_get_ability( 'sponsor-vetting/list-invoices' )->execute();
-
-		$this->assertSame( $code, is_wp_error( $result ) ? $result->get_error_code() : '' );
-	}
-
-	/**
-	 * Who can list invoices.
-	 *
-	 * @return array[]
-	 */
-	public function data_invoice_users(): array {
-		return array(
-			'a network admin vetter'         => array( 'sponsor_vetter', true, '' ),
-			'a vetter without network admin' => array( 'sponsor_vetter', false, 'ability_invalid_permissions' ),
-			'a wrangler'                     => array( 'wordcamp_wrangler', false, 'ability_invalid_permissions' ),
-		);
 	}
 
 	/**
@@ -440,7 +405,7 @@ class Test_Abilities extends Database_TestCase {
 		);
 		$approved_reached = $this->create_invoice_sponsorship( $blog_id, $approved_sponsor, 'svs-approved', $company_id );
 
-		$this->sign_in( 'sponsor_vetter', true );
+		$this->sign_in( 'sponsor_vetter' );
 
 		$listed = $this->run_ability( 'list-invoices', array() );
 		$by_id  = array_column( $listed['invoices'], null, 'invoice_id' );
@@ -454,7 +419,8 @@ class Test_Abilities extends Database_TestCase {
 					array( 'Pending (no company linked yet)', $pending_reached, 0 ),
 					array( 'Approved', $approved_reached, $company_id ),
 				),
-				array( 'Acme Inc.', 'acme.test', 'https://acme.test/', '2500.00', 'USD', 'wcbsi_submitted', array( 'name', 'date', 'end' ) ),
+				array( 'Acme Inc.', 'acme.test', 'https://acme.test/', 'wcbsi_submitted', array( 'name', 'date', 'end' ) ),
+				array( 'blog_id', 'invoice_id', 'event', 'sponsor_name', 'sponsor_website', 'sponsor_domain', 'status', 'sponsorship_id', 'company_id', 'vetting' ),
 			),
 			array(
 				$listed['total'],
@@ -467,11 +433,10 @@ class Test_Abilities extends Database_TestCase {
 					$by_id[ $not_requested ]['sponsor_name'],
 					$by_id[ $not_requested ]['sponsor_domain'],
 					$by_id[ $not_requested ]['sponsor_website'],
-					$by_id[ $not_requested ]['amount'],
-					$by_id[ $not_requested ]['currency'],
 					$by_id[ $not_requested ]['status'],
 					array_keys( $by_id[ $not_requested ]['event'] ),
 				),
+				array_keys( $by_id[ $not_requested ] ),
 			)
 		);
 
@@ -530,19 +495,12 @@ class Test_Abilities extends Database_TestCase {
 	 * The MCP adapter starts with it, and registers its own abilities only if that's before the first ability is
 	 * looked up.
 	 *
-	 * @param string $subrole       The subrole.
-	 * @param bool   $network_admin Whether to also grant network admin (`manage_network`).
+	 * @param string $subrole The subrole.
 	 */
-	private function sign_in( string $subrole, bool $network_admin = false ): void {
+	private function sign_in( string $subrole ): void {
 		$user_id                   = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$GLOBALS['wcorg_subroles'] = array( $user_id => array( $subrole ) );
 		$GLOBALS['wp_rest_server'] = null;
-
-		if ( $network_admin ) {
-			// Set directly rather than through `site_admins`, which other tests in this suite can leave unusable.
-			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- unset in tear_down().
-			$GLOBALS['super_admins'] = array( get_userdata( $user_id )->user_login );
-		}
 
 		wp_set_current_user( $user_id );
 		rest_get_server();

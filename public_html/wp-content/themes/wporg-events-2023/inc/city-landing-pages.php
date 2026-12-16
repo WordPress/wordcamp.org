@@ -50,11 +50,8 @@ function is_city_landing_page(): bool {
 		return false;
 	}
 
-	// If the landing page slug actually exists as a page, display the page instead. The placeholder doesn't count,
-	// because `add_city_landing_page_query_vars()` has already pointed this request at it.
-	$pagename = $wp->query_vars['pagename'] ?? '';
-
-	if ( $pagename && PLACEHOLDER_PAGE !== $pagename && get_page_by_path( $pagename ) ) {
+	// If the requested path actually exists as a page, display the page instead.
+	if ( get_page_by_path( $wp->request ) ) {
 		return false;
 	}
 
@@ -116,7 +113,7 @@ function prime_query_cache(): void {
 			'filter_slug'     => FILTER_SLUG,
 			'start_timestamp' => 0,
 			'end_timestamp'   => 0,
-			'landing_page'    => $request_uri,
+			'landing_page'    => strtolower( $request_uri ),
 		);
 
 		$cache_key = Google_Map\get_cache_key( $parts );
@@ -185,8 +182,8 @@ function get_city_landing_page_events( string $request_uri ): array {
 
 	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
 
+	// No `post_status` here: the `wcpt-*` statuses aren't registered on this network, so `WP_Query` would ignore it.
 	$wordcamps = get_wordcamps( array(
-		'post_status'  => 'wcpt-scheduled',
 		'numberposts'  => $limit,
 		'meta_key'     => '_site_id',
 		'meta_value'   => wp_list_pluck( $sites, 'blog_id' ),
@@ -196,6 +193,10 @@ function get_city_landing_page_events( string $request_uri ): array {
 	$events = array();
 
 	foreach ( $wordcamps as $wordcamp ) {
+		if ( ! in_array( $wordcamp->post_status, \WordCamp_Loader::get_public_post_statuses(), true ) ) {
+			continue;
+		}
+
 		$coordinates = $wordcamp->_venue_coordinates ?? $wordcamp->_host_coordinates;
 
 		if ( empty( $coordinates['latitude'] ) || empty( $coordinates['longitude'] ) ) {
@@ -299,7 +300,7 @@ function get_events( array $events ): array {
 function get_current_landing_page(): string {
 	global $wp;
 
-	// Lowercase so that `/Rome/` shares the cache that the cron primes for `/rome/`.
+	// Lowercase, as `prime_query_cache()` does, so that `/Rome/` reads the cache primed for `/rome/`.
 	$page = '/' . strtolower( $wp->request ) . '/';
 
 	return $page;

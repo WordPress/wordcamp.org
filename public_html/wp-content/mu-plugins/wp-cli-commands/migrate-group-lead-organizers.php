@@ -2,7 +2,9 @@
 
 defined( 'WP_CLI' ) || die();
 
-use function WordCamp\Groups\Lead_Organizer\migrate_site;
+require_once __DIR__ . '/group-lead-organizers-migration.php';
+
+use function WordCamp\Groups\Lead_Organizer\Migration\migrate_site;
 
 /**
  * WordCamp.org: Move group organizers off `administrator` (#2651).
@@ -35,7 +37,7 @@ class WordCamp_CLI_Group_Lead_Organizers extends WP_CLI_Command {
 	 * @param array $assoc_args Flags.
 	 */
 	public function migrate( $args, $assoc_args ) {
-		if ( ! function_exists( 'WordCamp\Groups\Lead_Organizer\migrate_site' ) ) {
+		if ( ! function_exists( 'WordCamp\Groups\Lead_Organizer\get_lead_id' ) ) {
 			WP_CLI::error( 'Run this on the Groups network, e.g. with --url=events.wordpress.org/group/.' );
 		}
 

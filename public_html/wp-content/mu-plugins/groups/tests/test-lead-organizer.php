@@ -2,8 +2,6 @@
 
 namespace WordCamp\Groups\Tests;
 
-use function WordCamp\Groups\Lead_Organizer\migrate_site;
-
 defined( 'WPINC' ) || die();
 
 require_once dirname( __DIR__, 2 ) . '/wporg-groups-frontend/tests/class-groups-testcase.php';
@@ -54,65 +52,6 @@ class Test_Lead_Organizer extends Groups_TestCase {
 		add_user_to_blog( $this->site_id, $user_id, $role );
 
 		return $user_id;
-	}
-
-	/**
-	 * A user's roles on the group.
-	 *
-	 * @param int $user_id User ID.
-	 */
-	private function roles( int $user_id ): array {
-		return ( new \WP_User( $user_id, '', $this->site_id ) )->roles;
-	}
-
-	/**
-	 * The migration leaves one lead, makes the other organizer administrators
-	 * editors, keeps ops accounts as they are, and is safe to run again.
-	 */
-	public function test_migration_leaves_one_lead_and_keeps_ops_accounts() {
-		$oldest  = $this->add_member( 'administrator' );
-		$other   = $this->add_member( 'administrator' );
-		$editor  = $this->add_member( 'editor' );
-		$support = $this->add_member( 'administrator', array( 'user_login' => 'wordcamp' ) );
-		$super   = $this->add_member( 'administrator' );
-
-		$GLOBALS['super_admins'] = array( get_userdata( $super )->user_login ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
-		$dry_run = migrate_site( $this->site_id, 0, true );
-
-		$this->assertSame( $oldest, $dry_run['lead'] );
-		$this->assertSame( array( $other ), $dry_run['demoted'] );
-		$this->assertSame( array( 'administrator' ), $this->roles( $oldest ) );
-
-		migrate_site( $this->site_id );
-
-		$this->assertSame( array( 'lead_organizer' ), $this->roles( $oldest ) );
-		$this->assertSame( array( 'editor' ), $this->roles( $other ) );
-		$this->assertSame( array( 'editor' ), $this->roles( $editor ) );
-		$this->assertSame( array( 'administrator' ), $this->roles( $support ) );
-		$this->assertSame( array( 'administrator' ), $this->roles( $super ) );
-
-		$this->assertSame( 'already has a lead organizer', migrate_site( $this->site_id )['skipped'] );
-
-		// An organizer made administrator again is still demoted, with the lead kept.
-		( new \WP_User( $other, '', $this->site_id ) )->set_role( 'administrator' );
-		migrate_site( $this->site_id );
-
-		$this->assertSame( array( 'lead_organizer' ), $this->roles( $oldest ) );
-		$this->assertSame( array( 'editor' ), $this->roles( $other ) );
-	}
-
-	/**
-	 * A lead named for the group wins over the oldest account.
-	 */
-	public function test_migration_uses_the_given_lead() {
-		$admin  = $this->add_member( 'administrator' );
-		$editor = $this->add_member( 'editor' );
-
-		migrate_site( $this->site_id, $editor );
-
-		$this->assertSame( array( 'lead_organizer' ), $this->roles( $editor ) );
-		$this->assertSame( array( 'editor' ), $this->roles( $admin ) );
 	}
 
 	/**

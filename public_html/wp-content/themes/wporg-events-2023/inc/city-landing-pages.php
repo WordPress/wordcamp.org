@@ -9,6 +9,9 @@ defined( 'WPINC' ) || die();
 
 const FILTER_SLUG = 'city-landing-pages';
 
+// The placeholder page that landing page requests are pointed at.
+const PLACEHOLDER_PAGE = 'city-landing-page';
+
 add_filter( 'parse_request', __NAMESPACE__ . '\add_city_landing_page_query_vars' );
 add_action( 'init', __NAMESPACE__ . '\schedule_cron_jobs' );
 add_filter( 'google-map-event-filters-register-cron', __NAMESPACE__ .'\disable_event_filters_cron', 10, 2 );
@@ -25,9 +28,8 @@ function add_city_landing_page_query_vars( WP $wp ): void {
 		return;
 	}
 
-	// This assumes there's a placeholder page in the database with this slug.
 	$wp->set_query_var( 'page', '' );
-	$wp->set_query_var( 'pagename', 'city-landing-page' );
+	$wp->set_query_var( 'pagename', PLACEHOLDER_PAGE );
 }
 
 /**
@@ -36,7 +38,7 @@ function add_city_landing_page_query_vars( WP $wp ): void {
  * See `get_city_landing_sites()` for examples of request URIs.
  */
 function is_city_landing_page(): bool {
-	global $wp, $wpdb;
+	global $wp;
 
 	// The landing page formats will always match the rewrite rule for pages, which sets `page` and `pagename`.
 	if ( empty( $wp->query_vars['page'] ) && empty( $wp->query_vars['pagename'] ) ) {
@@ -48,30 +50,13 @@ function is_city_landing_page(): bool {
 		return false;
 	}
 
-	// If the landing page slug actually exists as a page, display the page instead.
-	if ( ! empty( $wp->query_vars['pagename'] ) && get_page_by_path( $wp->query_vars['pagename'] ) ) {
+	// If the requested path actually exists as a page, display the page instead.
+	if ( get_page_by_path( $wp->request ) ) {
 		return false;
 	}
 
-	$landing = parse_landing_request( $wp->request );
-
-	if ( ! $landing ) {
-		return false;
-	}
-
-	// Using this instead of `get_sites()` so that the search doesn't match false positives.
-	$sites = $wpdb->get_results( $wpdb->prepare( "
-		SELECT blog_id
-		FROM {$wpdb->blogs}
-		WHERE
-			site_id = %d AND
-			path REGEXP %s
-		LIMIT 1",
-		EVENTS_NETWORK_ID,
-		"^/{$landing['city']}/[0-9]{4}/[a-z-]+/$"
-	) );
-
-	return ! empty( $sites );
+	// A landing page only exists while it has a site to list.
+	return ! empty( get_city_landing_sites( $wp->request, 1 ) );
 }
 
 /**
@@ -128,7 +113,7 @@ function prime_query_cache(): void {
 			'filter_slug'     => FILTER_SLUG,
 			'start_timestamp' => 0,
 			'end_timestamp'   => 0,
-			'landing_page'    => $request_uri,
+			'landing_page'    => strtolower( $request_uri ),
 		);
 
 		$cache_key = Google_Map\get_cache_key( $parts );
@@ -190,10 +175,15 @@ function get_city_landing_page_events( string $request_uri ): array {
 
 	$sites = get_city_landing_sites( $request_uri, $limit );
 
+	// An empty `IN` list is ignored, which would return unrelated camps.
+	if ( ! $sites ) {
+		return array();
+	}
+
 	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
 
+	// No `post_status` here: the `wcpt-*` statuses aren't registered on this network, so `WP_Query` would ignore it.
 	$wordcamps = get_wordcamps( array(
-		'post_status'  => 'wcpt-scheduled',
 		'numberposts'  => $limit,
 		'meta_key'     => '_site_id',
 		'meta_value'   => wp_list_pluck( $sites, 'blog_id' ),
@@ -203,6 +193,10 @@ function get_city_landing_page_events( string $request_uri ): array {
 	$events = array();
 
 	foreach ( $wordcamps as $wordcamp ) {
+		if ( ! in_array( $wordcamp->post_status, \WordCamp_Loader::get_public_post_statuses(), true ) ) {
+			continue;
+		}
+
 		$coordinates = $wordcamp->_venue_coordinates ?? $wordcamp->_host_coordinates;
 
 		if ( empty( $coordinates['latitude'] ) || empty( $coordinates['longitude'] ) ) {
@@ -249,11 +243,11 @@ function get_city_landing_sites( string $request_uri, int $limit ): array {
 	$title = $landing['type'];
 
 	if ( false !== $year ) {
-		$regex = "^/$city/$year/";
+		$regex = "^/$city/$year/[^/]+/$";
 	} elseif ( false !== $title ) {
-		$regex = "^/$city/\d{4}/$title/";
+		$regex = "^/$city/[0-9]{4}/$title(-[0-9]+)?/$";
 	} else {
-		$regex = "^/$city/";
+		$regex = "^/$city/[0-9]{4}/[^/]+/$";
 	}
 
 	// Using this instead of `get_sites()` so that the search doesn't match false positives.
@@ -306,7 +300,8 @@ function get_events( array $events ): array {
 function get_current_landing_page(): string {
 	global $wp;
 
-	$page = '/' . $wp->request . '/';
+	// Lowercase, as `prime_query_cache()` does, so that `/Rome/` reads the cache primed for `/rome/`.
+	$page = '/' . strtolower( $wp->request ) . '/';
 
 	return $page;
 }

@@ -68,22 +68,43 @@
 
 /* === Message members modal === */
 
-.wporg-groups-message-modal .components-modal__content {
-	padding: 24px 32px 32px;
+/*
+ * The header is a fixed 72px tall with the title centred in it, which already
+ * leaves space below the title, so the content adds none on top. Its 32px side
+ * padding lines the title up with the content.
+ */
+.wporg-groups-message-modal .components-modal__header {
+	padding-inline: 32px;
 }
 
+.wporg-groups-message-modal .components-modal__content {
+	padding: 0 32px 32px;
+}
+
+/* A fixed width, so a long sentence wraps instead of widening the modal. */
 .wporg-groups-message-modal__form,
 .wporg-groups-message-modal__success {
 	display: flex;
 	flex-direction: column;
-	gap: 20px;
-	min-width: min(520px, 75vw);
+	gap: var(--wp--preset--spacing--20);
+	width: 520px;
+	max-width: 100%;
+}
+
+/*
+ * Secondary-text size, so the sentence sits under the title rather than
+ * competing with it. The flex gap spaces the rows; a margin would double it.
+ */
+.wporg-groups-message-modal__form > p {
+	margin: 0;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
 }
 
 .wporg-groups-message-modal__actions {
 	display: flex;
 	justify-content: flex-end;
-	gap: 12px;
+	gap: var(--wp--preset--spacing--10);
 }
 
 .wporg-groups-message-modal__recipients {

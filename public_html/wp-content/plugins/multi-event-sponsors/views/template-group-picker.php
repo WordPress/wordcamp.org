@@ -29,6 +29,7 @@
 <em>A camp can belong to multiple groups. Sponsors targeting any of them are placed on this camp.</em>
 
 <?php if ( $site_id && ! $protected ) : ?>
+	<br />
 	<label>
 		<input type="checkbox" name="<?php echo esc_attr( $cb_push_name ); ?>" value="1" />
 		Push new sponsors to site

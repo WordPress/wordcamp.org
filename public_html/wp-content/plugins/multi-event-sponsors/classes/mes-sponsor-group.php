@@ -29,6 +29,13 @@ class MES_Sponsor_Group {
 	public const ENABLED_OPTION = 'mes_sponsor_groups_enabled';
 
 	/**
+	 * The Sponsor Groups screen's counts, worked out on the first cell that needs them.
+	 *
+	 * @var array|null { sponsors: int[], camps: array[] }, see render_count_column().
+	 */
+	protected $counts = null;
+
+	/**
 	 * Constructor
 	 */
 	public function __construct() {
@@ -41,6 +48,9 @@ class MES_Sponsor_Group {
 		add_action( self::TAXONOMY_SLUG . '_edit_form_fields', array( $this, 'markup_camera_wrangler_field' ) );
 		add_action( 'create_' . self::TAXONOMY_SLUG,           array( $this, 'save_camera_wrangler' ) );
 		add_action( 'edited_' . self::TAXONOMY_SLUG,           array( $this, 'save_camera_wrangler' ) );
+
+		add_filter( 'manage_edit-' . self::TAXONOMY_SLUG . '_columns',  array( $this, 'filter_count_columns' ) );
+		add_filter( 'manage_' . self::TAXONOMY_SLUG . '_custom_column', array( $this, 'render_count_column' ), 10, 3 );
 	}
 
 	/**
@@ -158,13 +168,102 @@ class MES_Sponsor_Group {
 	 * @return int[] Unique, non-zero group term IDs.
 	 */
 	public static function get_stored_camp_groups( $wordcamp_id ) {
-		$raw = get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true );
+		return self::normalize_group_ids( get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true ) );
+	}
 
+	/**
+	 * Clean up a camp's saved group list.
+	 *
+	 * @param mixed $raw The stored meta value.
+	 *
+	 * @return int[] Unique, non-zero group term IDs; empty if the value isn't a list.
+	 */
+	private static function normalize_group_ids( $raw ) {
 		if ( ! is_array( $raw ) ) {
 			return array();
 		}
 
 		return array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
+	}
+
+	/**
+	 * Count the published sponsors that have a level in each group.
+	 *
+	 * The same sponsors a camp's list is built from: drafts don't count. Reads the saved map, so
+	 * the counts don't depend on is_enabled().
+	 *
+	 * @return int[] Group term ID => number of sponsors. Groups without any are left out.
+	 */
+	public static function count_sponsors_by_group() {
+		$counts   = array();
+		$sponsors = get_posts( array(
+			'post_type'   => MES_Sponsor::POST_TYPE_SLUG,
+			'post_status' => 'publish',
+			'numberposts' => -1,
+		) );
+
+		foreach ( $sponsors as $sponsor ) {
+			foreach ( MES_Sponsor::get_stored_group_sponsorships( $sponsor->ID ) as $group_id => $level_id ) {
+				$group_id = absint( $group_id );
+
+				if ( $group_id && absint( $level_id ) ) {
+					$counts[ $group_id ] = ( $counts[ $group_id ] ?? 0 ) + 1;
+				}
+			}
+		}
+
+		return $counts;
+	}
+
+	/**
+	 * Count the WordCamps in each group: the active ones, and all of them.
+	 *
+	 * Active means one of WordCamp_Loader::get_active_wordcamp_statuses(). All means any status
+	 * but trash, so past and closed camps the migration gave groups to are included. Reads the
+	 * saved groups, so the counts don't depend on is_enabled().
+	 *
+	 * @return array Group term ID => array{ active: int, all: int }. Groups without camps are left out.
+	 */
+	public static function count_camps_by_group() {
+		global $wpdb;
+
+		/*
+		 * One query for the one meta key, instead of loading every camp's meta (wordcamp posts
+		 * carry dozens of fields each). No core API reads a meta value across posts without that.
+		 */
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read once per screen load, see above.
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT p.post_status, pm.meta_value
+			FROM {$wpdb->postmeta} pm
+			INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+			WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status <> 'trash'",
+			self::CAMP_META_KEY,
+			WCPT_POST_TYPE_ID
+		) );
+
+		$active_statuses = WordCamp_Loader::get_active_wordcamp_statuses();
+		$counts          = array();
+
+		foreach ( $rows as $row ) {
+			$is_active = in_array( $row->post_status, $active_statuses, true );
+
+			foreach ( self::normalize_group_ids( maybe_unserialize( $row->meta_value ) ) as $group_id ) {
+				if ( ! isset( $counts[ $group_id ] ) ) {
+					$counts[ $group_id ] = array(
+						'active' => 0,
+						'all'    => 0,
+					);
+				}
+
+				++$counts[ $group_id ]['all'];
+
+				if ( $is_active ) {
+					++$counts[ $group_id ]['active'];
+				}
+			}
+		}
+
+		return $counts;
 	}
 
 	/**
@@ -228,6 +327,65 @@ class MES_Sponsor_Group {
 		} elseif ( is_email( $address ) ) {
 			update_term_meta( $term_id, self::CAMERA_WRANGLER_META, $address );
 		}
+	}
+
+	/**
+	 * Swap core's Count column on the Sponsor Groups screen for Sponsors and Camps.
+	 *
+	 * Core counts assigned terms, and groups aren't assigned: sponsors and camps point at them
+	 * through post meta, so Count read 0 for every group.
+	 *
+	 * @param array $columns Column ID => header.
+	 *
+	 * @return array
+	 */
+	public function filter_count_columns( $columns ) {
+		unset( $columns['posts'] );
+
+		$columns['sponsors'] = __( 'Sponsors', 'wordcamporg' );
+		$columns['camps']    = __( 'Camps', 'wordcamporg' );
+
+		return $columns;
+	}
+
+	/**
+	 * Fill a Sponsors or Camps cell on the Sponsor Groups screen.
+	 *
+	 * @param string $content     The cell content so far.
+	 * @param string $column_name Column ID.
+	 * @param int    $term_id     Group term ID.
+	 *
+	 * @return string
+	 */
+	public function render_count_column( $content, $column_name, $term_id ) {
+		if ( ! in_array( $column_name, array( 'sponsors', 'camps' ), true ) ) {
+			return $content;
+		}
+
+		if ( null === $this->counts ) {
+			$this->counts = array(
+				'sponsors' => self::count_sponsors_by_group(),
+				'camps'    => self::count_camps_by_group(),
+			);
+		}
+
+		$term_id = absint( $term_id );
+
+		if ( 'sponsors' === $column_name ) {
+			return esc_html( number_format_i18n( $this->counts['sponsors'][ $term_id ] ?? 0 ) );
+		}
+
+		$camps = $this->counts['camps'][ $term_id ] ?? array(
+			'active' => 0,
+			'all'    => 0,
+		);
+
+		return esc_html( sprintf(
+			/* translators: 1: number of active WordCamps in the group, 2: number of WordCamps in the group, in any status. */
+			__( '%1$s active (%2$s in all)', 'wordcamporg' ),
+			number_format_i18n( $camps['active'] ),
+			number_format_i18n( $camps['all'] )
+		) );
 	}
 
 	/**

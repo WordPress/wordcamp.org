@@ -527,4 +527,290 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		unset( $_POST['camera-wrangler-email'], $_POST['mes_group_camera_wrangler_nonce'] );
 	}
+
+	/**
+	 * Create a sponsor group.
+	 *
+	 * @return int Term ID.
+	 */
+	protected function make_group() {
+		return self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+	}
+
+	/**
+	 * Create a sponsorship level.
+	 *
+	 * @return int Level post ID.
+	 */
+	protected function make_level() {
+		return self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
+	}
+
+	/**
+	 * Create a sponsor with a saved group → level map.
+	 *
+	 * @param string $status Post status.
+	 * @param array  $map    Group term ID => level post ID, stored as given.
+	 *
+	 * @return int Sponsor post ID.
+	 */
+	protected function make_sponsor( $status, array $map ) {
+		$sponsor_id = self::factory()->post->create( array(
+			'post_type'   => MES_Sponsor::POST_TYPE_SLUG,
+			'post_status' => $status,
+		) );
+
+		update_post_meta( $sponsor_id, 'mes_group_sponsorships', $map );
+
+		return $sponsor_id;
+	}
+
+	/**
+	 * Create a WordCamp post with saved groups.
+	 *
+	 * @param string $status    Post status.
+	 * @param mixed  $groups    Stored as the camp's group meta, as given.
+	 * @param string $post_type Post type, `wordcamp` unless a test needs another.
+	 *
+	 * @return int Post ID.
+	 */
+	protected function make_camp( $status, $groups, $post_type = 'wordcamp' ) {
+		$camp_id = self::factory()->post->create( array(
+			'post_type'   => $post_type,
+			'post_status' => $status,
+		) );
+
+		update_post_meta( $camp_id, MES_Sponsor_Group::CAMP_META_KEY, $groups );
+
+		return $camp_id;
+	}
+
+	/**
+	 * The camp counts a group is expected to have.
+	 *
+	 * @param int $active
+	 * @param int $all
+	 *
+	 * @return array
+	 */
+	protected function expected_camps( $active, $all ) {
+		return array(
+			'active' => $active,
+			'all'    => $all,
+		);
+	}
+
+	/**
+	 * Sponsors count where they're published and have a level; drafts don't.
+	 */
+	public function test_count_sponsors_counts_published_sponsors_with_a_level() {
+		$group_a = $this->make_group();
+		$group_b = $this->make_group();
+		$level   = $this->make_level();
+
+		$this->make_sponsor( 'publish', array( $group_a => $level ) );
+		$this->make_sponsor(
+			'publish',
+			array(
+				$group_a => $level,
+				$group_b => $level,
+			)
+		);
+		$this->make_sponsor( 'draft', array( $group_a => $level ) );
+
+		$counts = MES_Sponsor_Group::count_sponsors_by_group();
+
+		$this->assertSame( 2, $counts[ $group_a ] );
+		$this->assertSame( 1, $counts[ $group_b ] );
+	}
+
+	/**
+	 * A group with an empty level isn't one the sponsor is in.
+	 */
+	public function test_count_sponsors_skips_empty_levels() {
+		$group_a = $this->make_group();
+		$group_b = $this->make_group();
+
+		$this->make_sponsor(
+			'publish',
+			array(
+				$group_a => 0,
+				$group_b => '',
+			)
+		);
+
+		$counts = MES_Sponsor_Group::count_sponsors_by_group();
+
+		$this->assertArrayNotHasKey( $group_a, $counts );
+		$this->assertArrayNotHasKey( $group_b, $counts );
+	}
+
+	/**
+	 * Active statuses count in both numbers, other statuses only in "all", trash in neither.
+	 */
+	public function test_count_camps_splits_active_and_all() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group ) );
+		$this->make_camp( 'wcpt-needs-site', array( $group ) );
+		$this->make_camp( 'wcpt-closed', array( $group ) );
+		$this->make_camp( 'trash', array( $group ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( $this->expected_camps( 2, 3 ), $counts[ $group ] );
+	}
+
+	/**
+	 * A camp in two groups counts in each.
+	 */
+	public function test_count_camps_counts_a_camp_in_each_of_its_groups() {
+		$group_a = $this->make_group();
+		$group_b = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group_a, $group_b ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group_a ] );
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group_b ] );
+	}
+
+	/**
+	 * A group listed more than once on a camp counts the camp once.
+	 */
+	public function test_count_camps_counts_a_repeated_group_once() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group, $group, (string) $group ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group ] );
+	}
+
+	/**
+	 * Meta that isn't a list, and posts that aren't WordCamps, don't count.
+	 */
+	public function test_count_camps_ignores_non_array_meta_and_other_post_types() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', 'oops' );
+		$this->make_camp( 'publish', array( $group ), 'post' );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertArrayNotHasKey( $group, $counts );
+	}
+
+	/**
+	 * An ID that's no longer a group doesn't get in the way of the real ones.
+	 */
+	public function test_count_camps_ignores_missing_terms() {
+		$group = $this->make_group();
+
+		$this->make_camp( 'wcpt-scheduled', array( $group, 999999 ) );
+
+		$counts = MES_Sponsor_Group::count_camps_by_group();
+
+		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group ] );
+	}
+
+	/**
+	 * The stored groups read the same after the shared clean-up of the IDs.
+	 */
+	public function test_get_stored_camp_groups_unchanged() {
+		$camp_id = $this->make_camp( 'wcpt-scheduled', array( '3', 3, 0, '7' ) );
+
+		$this->assertSame( array( 3, 7 ), MES_Sponsor_Group::get_stored_camp_groups( $camp_id ) );
+	}
+
+	/**
+	 * The Sponsor Groups screen's column filters are hooked.
+	 */
+	public function test_count_column_hooks_are_registered() {
+		$this->assertNotFalse( has_filter(
+			'manage_edit-' . MES_Sponsor_Group::TAXONOMY_SLUG . '_columns',
+			array( $GLOBALS['mes_sponsor_group'], 'filter_count_columns' )
+		) );
+		$this->assertNotFalse( has_filter(
+			'manage_' . MES_Sponsor_Group::TAXONOMY_SLUG . '_custom_column',
+			array( $GLOBALS['mes_sponsor_group'], 'render_count_column' )
+		) );
+	}
+
+	/**
+	 * Core's Count column makes way for Sponsors and Camps, at the end.
+	 */
+	public function test_filter_count_columns_swaps_count_for_sponsors_and_camps() {
+		$group = new MES_Sponsor_Group();
+		$out   = $group->filter_count_columns( array(
+			'cb'          => '<input type="checkbox" />',
+			'name'        => 'Name',
+			'description' => 'Description',
+			'slug'        => 'Slug',
+			'posts'       => 'Count',
+		) );
+
+		$this->assertSame( array( 'cb', 'name', 'description', 'slug', 'sponsors', 'camps' ), array_keys( $out ) );
+		$this->assertSame( 'Sponsors', $out['sponsors'] );
+		$this->assertSame( 'Camps', $out['camps'] );
+	}
+
+	/**
+	 * Both cells show the group's real counts.
+	 */
+	public function test_render_count_column_fills_both_cells() {
+		$group_id = $this->make_group();
+		$level    = $this->make_level();
+
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->make_camp( 'wcpt-scheduled', array( $group_id ) );
+		$this->make_camp( 'wcpt-needs-site', array( $group_id ) );
+		$this->make_camp( 'wcpt-closed', array( $group_id ) );
+
+		$group = new MES_Sponsor_Group();
+
+		$this->assertSame( '2', $group->render_count_column( '', 'sponsors', $group_id ) );
+		$this->assertSame( '2 active (3 in all)', $group->render_count_column( '', 'camps', $group_id ) );
+	}
+
+	/**
+	 * A group nothing points at reads as zero, not blank.
+	 */
+	public function test_render_count_column_reads_zero_for_an_empty_group() {
+		$group_id = $this->make_group();
+		$group    = new MES_Sponsor_Group();
+
+		$this->assertSame( '0', $group->render_count_column( '', 'sponsors', $group_id ) );
+		$this->assertSame( '0 active (0 in all)', $group->render_count_column( '', 'camps', $group_id ) );
+	}
+
+	/**
+	 * Other columns' content passes through untouched.
+	 */
+	public function test_render_count_column_leaves_other_columns_alone() {
+		$group = new MES_Sponsor_Group();
+
+		$this->assertSame( 'kept', $group->render_count_column( 'kept', 'slug', $this->make_group() ) );
+	}
+
+	/**
+	 * The counts are worked out once per screen load, not once per cell.
+	 */
+	public function test_render_count_column_counts_once_per_request() {
+		$group_id = $this->make_group();
+		$level    = $this->make_level();
+		$group    = new MES_Sponsor_Group();
+
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->assertSame( '1', $group->render_count_column( '', 'sponsors', $group_id ) );
+
+		$this->make_sponsor( 'publish', array( $group_id => $level ) );
+		$this->assertSame( '1', $group->render_count_column( '', 'sponsors', $group_id ) );
+
+		$fresh = new MES_Sponsor_Group();
+		$this->assertSame( '2', $fresh->render_count_column( '', 'sponsors', $group_id ) );
+	}
 }

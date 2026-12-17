@@ -1265,7 +1265,7 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 		}
 
 		/**
-		 * Whether the camp is in at least one sponsor group, while sponsor groups are on.
+		 * Whether the camp is in at least one sponsor group.
 		 *
 		 * Reads what the WordCamp screen posted, or what's saved when the current user can't change the
 		 * groups: the picker is disabled for them, so it posts nothing, and they can't change the saved
@@ -1276,12 +1276,12 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 		 * @return bool
 		 */
 		protected function has_sponsor_groups( $post_id ) {
-			if ( ! class_exists( 'MES_Sponsor_Group' ) || ! MES_Sponsor_Group::is_enabled() ) {
+			if ( ! class_exists( 'MES_Sponsor_Group' ) ) {
 				return false;
 			}
 
 			if ( self::is_protected_field( MES_Sponsor_Group::WCPT_FIELD ) ) {
-				return (bool) MES_Sponsor_Group::get_stored_camp_groups( $post_id );
+				return (bool) MES_Sponsor_Group::get_camp_groups( $post_id );
 			}
 
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce check would have done in `metabox_save`.

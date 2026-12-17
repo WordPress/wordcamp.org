@@ -11,16 +11,6 @@ defined( 'WPINC' ) || die();
  */
 class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	/**
-	 * Switch the camp-side group UI on for one test.
-	 *
-	 * WP_UnitTestCase backs up and restores hooks per test, so this does not
-	 * leak into the rest of the suite.
-	 */
-	protected function enable_groups() {
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-	}
-
-	/**
 	 * Invoke a protected/private method for testing.
 	 *
 	 * @param object $object The object to invoke the method on.
@@ -56,8 +46,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * Group sponsorships save and read.
 	 */
 	public function test_group_sponsorships_save_and_read() {
-		$this->enable_groups();
-
 		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
 		$mes        = new MES_Sponsor();
 
@@ -88,7 +76,7 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	public function test_group_sponsorships_read_defaults_to_empty_array() {
 		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
 
-		$this->assertSame( array(), MES_Sponsor::get_stored_group_sponsorships( $sponsor_id ) );
+		$this->assertSame( array(), MES_Sponsor::get_group_sponsorships( $sponsor_id ) );
 	}
 
 	/**
@@ -99,7 +87,7 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		update_post_meta( $wordcamp_id, 'mes_sponsor_groups', array( 11, 13, 0, '13' ) );
 
-		$groups = MES_Sponsor_Group::get_stored_camp_groups( $wordcamp_id );
+		$groups = MES_Sponsor_Group::get_camp_groups( $wordcamp_id );
 
 		$this->assertSame( array( 11, 13 ), $groups ); // Ints, deduped, zero dropped.
 	}
@@ -110,7 +98,7 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	public function test_camp_groups_read_defaults_to_empty_array() {
 		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
 
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $wordcamp_id ) );
+		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $wordcamp_id ) );
 	}
 
 	/**
@@ -148,8 +136,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * `save_group_picker` writes sanitized selection.
 	 */
 	public function test_save_group_picker_writes_sanitized_selection() {
-		$this->enable_groups();
-
 		$this->set_current_user_as_wrangler();
 
 		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
@@ -172,8 +158,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * taxonomy would otherwise be stored and count as a group.
 	 */
 	public function test_save_group_picker_drops_ids_that_are_not_groups() {
-		$this->enable_groups();
-
 		$this->set_current_user_as_wrangler();
 
 		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
@@ -195,8 +179,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * Group sponsorships metabox renders selection.
 	 */
 	public function test_group_sponsorships_metabox_renders_selection() {
-		$this->enable_groups();
-
 		$group_id = self::factory()->term->create( array(
 			'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG, 'name' => 'Flagships',
 		) );
@@ -220,8 +202,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * `save_group_picker` respects protected field.
 	 */
 	public function test_save_group_picker_respects_protected_field() {
-		$this->enable_groups();
-
 		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
 		$post_key    = wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' );
 
@@ -241,100 +221,9 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The camp-side group UI is off unless something switches it on.
-	 *
-	 * This is what makes merging the group model a no-op for organizers and
-	 * deputies: no field on the WordCamp screen, no taxonomy menu, no saves.
+	 * The field is offered to the WordCamp field groups.
 	 */
-	public function test_group_ui_is_disabled_by_default() {
-		$this->assertFalse( MES_Sponsor_Group::is_enabled() );
-	}
-
-	/**
-	 * On Central the groups are switched on with a network option, from WP-CLI, so the
-	 * migration and the switch can happen in one sitting and switching off needs no deploy.
-	 */
-	public function test_network_option_switches_groups_on_and_off() {
-		update_site_option( MES_Sponsor_Group::ENABLED_OPTION, 1 );
-		$this->assertTrue( MES_Sponsor_Group::is_enabled() );
-
-		delete_site_option( MES_Sponsor_Group::ENABLED_OPTION );
-		$this->assertFalse( MES_Sponsor_Group::is_enabled() );
-	}
-
-	/**
-	 * WP-CLI stores the value as a string, so `wp site option update ... false` must switch
-	 * the groups off, not on as a plain `(bool)` cast of "false" would.
-	 *
-	 * @dataProvider data_option_values_from_wp_cli
-	 *
-	 * @param string $value
-	 * @param bool   $expected
-	 */
-	public function test_option_value_as_wp_cli_stores_it( $value, $expected ) {
-		update_site_option( MES_Sponsor_Group::ENABLED_OPTION, $value );
-
-		$this->assertSame( $expected, MES_Sponsor_Group::is_enabled() );
-
-		delete_site_option( MES_Sponsor_Group::ENABLED_OPTION );
-	}
-
-	/**
-	 * Values as `wp site option update mes_sponsor_groups_enabled <value>` stores them.
-	 *
-	 * @return array
-	 */
-	public function data_option_values_from_wp_cli() {
-		return array(
-			'1'     => array( '1', true ),
-			'true'  => array( 'true', true ),
-			'0'     => array( '0', false ),
-			'false' => array( 'false', false ),
-			'FALSE' => array( 'FALSE', false ),
-			'empty' => array( '', false ),
-		);
-	}
-
-	/**
-	 * The filter still has the last word, over the option.
-	 */
-	public function test_filter_overrides_the_network_option() {
-		update_site_option( MES_Sponsor_Group::ENABLED_OPTION, 1 );
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false' );
-
-		$this->assertFalse( MES_Sponsor_Group::is_enabled() );
-
-		remove_filter( 'mes_sponsor_groups_enabled', '__return_false' );
-		delete_site_option( MES_Sponsor_Group::ENABLED_OPTION );
-	}
-
-	/**
-	 * The taxonomy is registered but stays out of the admin menu while disabled.
-	 */
-	public function test_taxonomy_has_no_admin_menu_while_disabled() {
-		$taxonomy = get_taxonomy( MES_Sponsor_Group::TAXONOMY_SLUG );
-
-		$this->assertNotFalse( $taxonomy );
-		$this->assertFalse( $taxonomy->show_ui );
-	}
-
-	/**
-	 * While disabled, wcpt is not offered the field at all.
-	 */
-	public function test_wcpt_field_is_not_offered_while_disabled() {
-		$group = new MES_Sponsor_Group();
-
-		$this->assertSame( array(), $group->register_wcpt_field( array(), 'wordcamp' ) );
-		$this->assertSame( array(), $group->register_wcpt_field( array(), 'all' ) );
-		$this->assertSame( array(), $group->register_wcpt_field( array(), '' ) );
-	}
-
-	/**
-	 * Once enabled, the field is offered to the WordCamp field groups.
-	 */
-	public function test_wcpt_field_is_offered_when_enabled() {
-		$this->enable_groups();
-
+	public function test_wcpt_field_is_offered_to_the_wordcamp_field_groups() {
 		$group = new MES_Sponsor_Group();
 
 		foreach ( array( 'wordcamp', 'all', '' ) as $meta_group ) {
@@ -345,17 +234,13 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Once enabled, the field is in the key set wcpt's own save loop walks.
+	 * The field is in the key set wcpt's own save loop walks.
 	 *
 	 * `Event_Admin::metabox_save()` asks for `meta_keys()` with no group, so a
 	 * field offered only to `wordcamp` and `all` renders on the screen but is
 	 * never saved.
 	 */
-	public function test_wcpt_field_is_in_the_save_loop_keys_when_enabled() {
-		$this->assertArrayNotHasKey( MES_Sponsor_Group::WCPT_FIELD, WordCamp_Admin::meta_keys() );
-
-		$this->enable_groups();
-
+	public function test_wcpt_field_is_in_the_save_loop_keys() {
 		$this->assertArrayHasKey( MES_Sponsor_Group::WCPT_FIELD, WordCamp_Admin::meta_keys() );
 	}
 
@@ -363,8 +248,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * A wrangler's selection is saved through wcpt's real metabox save.
 	 */
 	public function test_wrangler_selection_saves_through_wcpt_metabox_save() {
-		$this->enable_groups();
-
 		$this->set_current_user_as_wrangler();
 
 		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
@@ -393,8 +276,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	 * The field is not added to unrelated field groups.
 	 */
 	public function test_wcpt_field_is_not_offered_to_other_meta_groups() {
-		$this->enable_groups();
-
 		$group = new MES_Sponsor_Group();
 
 		$this->assertSame( array(), $group->register_wcpt_field( array(), 'venue' ) );
@@ -402,103 +283,9 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	}
 
 	/**
-	 * While disabled, the picker renders nothing even if wcpt asks for it.
-	 */
-	public function test_render_outputs_nothing_while_disabled() {
-		$group = new MES_Sponsor_Group();
-
-		ob_start();
-		$group->render_group_picker( MES_Sponsor_Group::WCPT_FIELD, '', MES_Sponsor_Group::WCPT_FIELD );
-		$html = ob_get_clean();
-
-		$this->assertSame( '', $html );
-	}
-
-	/**
-	 * While disabled, a posted selection is ignored.
-	 */
-	public function test_save_is_ignored_while_disabled() {
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-		$post_key    = wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' );
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$_POST[ $post_key ] = array( '7', '9' );
-
-		$group = new MES_Sponsor_Group();
-		$group->save_group_picker( MES_Sponsor_Group::WCPT_FIELD, '', $wordcamp_id );
-
-		unset( $_POST[ $post_key ] );
-
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $wordcamp_id ) );
-	}
-
-	/**
-	 * While disabled, a posted sponsor-side group map is ignored.
-	 *
-	 * The metabox isn't offered, so the only way to post the field is a forged
-	 * request -- and it must not overwrite a map stored while the UI was on.
-	 */
-	public function test_sponsor_group_map_save_is_ignored_while_disabled() {
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-		update_post_meta( $sponsor_id, 'mes_group_sponsorships', array( 11 => 501 ) );
-
-		$submitted = array( 'mes_group_sponsorships' => array( 99 => 502 ) );
-
-		$this->invoke( new MES_Sponsor(), 'save_post_meta', array( $sponsor_id, $submitted ) );
-
-		$this->assertSame( array( 11 => 501 ), MES_Sponsor::get_stored_group_sponsorships( $sponsor_id ) );
-	}
-
-	/**
-	 * The sponsor screen gains no metabox while the group UI is disabled.
-	 */
-	public function test_sponsor_metabox_is_not_added_while_disabled() {
-		global $wp_meta_boxes;
-
-		$wp_meta_boxes = array();
-
-		set_current_screen( MES_Sponsor::POST_TYPE_SLUG );
-
-		$sponsor = new MES_Sponsor();
-		$sponsor->add_meta_boxes();
-
-		$registered = $wp_meta_boxes[ MES_Sponsor::POST_TYPE_SLUG ]['normal']['default'] ?? array();
-
-		$this->assertArrayNotHasKey( 'mes_group_sponsorships', $registered );
-		$this->assertArrayHasKey( 'mes_regional_sponsorships', $registered );
-	}
-
-	/**
-	 * The camera kit wranglers for a camp: one address per group that has one, no repeats, valid only.
-	 */
-	public function test_camera_wranglers_for_camp_are_distinct_valid_addresses() {
-		$this->enable_groups();
-
-		$group_a = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$group_b = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$group_c = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$group_d = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-
-		update_term_meta( $group_a, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'one@example.com' );
-		update_term_meta( $group_b, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'one@example.com' );
-		update_term_meta( $group_c, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'not an address' );
-
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-		update_post_meta( $wordcamp_id, 'mes_sponsor_groups', array( $group_a, $group_b, $group_c, $group_d ) );
-
-		$this->assertSame( array( 'one@example.com' ), MES_Sponsor_Group::get_camera_wranglers_for_camp( $wordcamp_id ) );
-
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false', 20 );
-
-		$this->assertSame( array(), MES_Sponsor_Group::get_camera_wranglers_for_camp( $wordcamp_id ) );
-	}
-
-	/**
 	 * The group screen's camera wrangler field saves a valid address, clears on empty, and ignores junk.
 	 */
 	public function test_save_camera_wrangler_writes_clears_and_rejects() {
-		$this->enable_groups();
 		$this->set_current_user_as_wrangler();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
@@ -719,10 +506,10 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	/**
 	 * The stored groups read the same after the shared clean-up of the IDs.
 	 */
-	public function test_get_stored_camp_groups_unchanged() {
+	public function test_get_camp_groups_normalizes() {
 		$camp_id = $this->make_camp( 'wcpt-scheduled', array( '3', 3, 0, '7' ) );
 
-		$this->assertSame( array( 3, 7 ), MES_Sponsor_Group::get_stored_camp_groups( $camp_id ) );
+		$this->assertSame( array( 3, 7 ), MES_Sponsor_Group::get_camp_groups( $camp_id ) );
 	}
 
 	/**
@@ -812,5 +599,84 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$fresh = new MES_Sponsor_Group();
 		$this->assertSame( '2', $fresh->render_count_column( '', 'sponsors', $group_id ) );
+	}
+
+	/**
+	 * The Sponsor Groups screen is always in the menu: there's no switch to turn it on.
+	 */
+	public function test_taxonomy_has_an_admin_screen() {
+		$this->assertTrue( get_taxonomy( MES_Sponsor_Group::TAXONOMY_SLUG )->show_ui );
+	}
+
+	/**
+	 * The group picker saves, with nothing switched on first.
+	 */
+	public function test_group_picker_saves() {
+		$this->set_current_user_as_wrangler();
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		$post_key    = wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' );
+		$first       = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$second      = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+
+		$_POST[ $post_key ] = array( (string) $first, (string) $first, '0', $second );
+
+		$group = new MES_Sponsor_Group();
+		$group->save_group_picker( MES_Sponsor_Group::WCPT_FIELD, '', $wordcamp_id );
+
+		unset( $_POST[ $post_key ] );
+
+		$this->assertSame( array( $first, $second ), MES_Sponsor_Group::get_camp_groups( $wordcamp_id ) );
+	}
+
+	/**
+	 * A sponsor's group levels save, with nothing switched on first.
+	 */
+	public function test_sponsor_group_map_saves() {
+		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+		update_post_meta( $sponsor_id, 'mes_group_sponsorships', array( 11 => 501 ) );
+
+		$submitted = array( 'mes_group_sponsorships' => array( 99 => 502 ) );
+
+		$this->invoke( new MES_Sponsor(), 'save_post_meta', array( $sponsor_id, $submitted ) );
+
+		$this->assertSame( array( 99 => 502 ), MES_Sponsor::get_group_sponsorships( $sponsor_id ) );
+	}
+
+	/**
+	 * The sponsor screen always has the Group Sponsorships box.
+	 */
+	public function test_group_sponsorships_box_is_added() {
+		global $wp_meta_boxes;
+
+		$wp_meta_boxes = array();
+
+		set_current_screen( MES_Sponsor::POST_TYPE_SLUG );
+
+		$sponsor = new MES_Sponsor();
+		$sponsor->add_meta_boxes();
+
+		$registered = $wp_meta_boxes[ MES_Sponsor::POST_TYPE_SLUG ]['normal']['default'] ?? array();
+
+		$this->assertArrayHasKey( 'mes_group_sponsorships', $registered );
+	}
+
+	/**
+	 * A camp's camera kit wranglers come from its groups, with nothing switched on first.
+	 */
+	public function test_camera_wranglers_for_camp_read_groups() {
+		$group_a = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$group_b = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$group_c = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$group_d = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+
+		update_term_meta( $group_a, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'one@example.com' );
+		update_term_meta( $group_b, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'one@example.com' );
+		update_term_meta( $group_c, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'not an address' );
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		update_post_meta( $wordcamp_id, 'mes_sponsor_groups', array( $group_a, $group_b, $group_c, $group_d ) );
+
+		$this->assertSame( array( 'one@example.com' ), MES_Sponsor_Group::get_camera_wranglers_for_camp( $wordcamp_id ) );
 	}
 }

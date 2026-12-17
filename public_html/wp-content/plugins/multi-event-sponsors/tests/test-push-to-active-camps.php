@@ -47,13 +47,12 @@ class Test_MES_Push_To_Active_Camps extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run on central with groups switched on, as a network admin.
+	 * Run on central, as a network admin.
 	 */
 	public function set_up() {
 		parent::set_up();
 
 		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
 
 		$network_admin = self::factory()->user->create(
 			array(

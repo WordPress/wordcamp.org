@@ -100,8 +100,6 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
 	 */
 	public function test_a_camp_with_no_region_or_group_is_not_scheduled() {
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-
 		$this->post_every_scheduled_field_but_the_region();
 		$_POST['wcpt_multi-event_sponsor_region'] = '0';
 
@@ -109,31 +107,16 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	}
 
 	/**
-	 * While groups are on, a sponsor group stands in for the region, as it does for creating the site.
+	 * A camp with a sponsor group can be scheduled, with nothing switched on first.
 	 *
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
 	 */
-	public function test_a_group_only_camp_can_be_scheduled_while_groups_are_enabled() {
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-
+	public function test_a_group_only_camp_can_be_scheduled() {
 		$this->post_every_scheduled_field_but_the_region();
 		$_POST['wcpt_multi-event_sponsor_region'] = '0';
 		$_POST['wcpt_multi-event_sponsor_groups'] = array( (string) self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) ) );
 
 		$this->assertSame( 'wcpt-scheduled', $this->schedule() );
-	}
-
-	/**
-	 * While groups are off, a group doesn't count, so the region is still required.
-	 *
-	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
-	 */
-	public function test_a_group_only_camp_is_not_scheduled_while_groups_are_disabled() {
-		$this->post_every_scheduled_field_but_the_region();
-		$_POST['wcpt_multi-event_sponsor_region'] = '0';
-		$_POST['wcpt_multi-event_sponsor_groups'] = array( (string) self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) ) );
-
-		$this->assertSame( 'wcpt-needs-schedule', $this->schedule() );
 	}
 
 	/**
@@ -153,8 +136,6 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
 	 */
 	public function test_a_saved_group_keeps_the_camp_scheduled_when_the_user_cannot_change_groups() {
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-
 		update_post_meta( $this->camp, MES_Sponsor_Group::CAMP_META_KEY, array( self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) ) ) );
 		$this->mark_scheduled();
 		$this->become_contributor();
@@ -171,8 +152,6 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
 	 */
 	public function test_posted_groups_do_not_count_when_the_user_cannot_change_groups() {
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-
 		$this->mark_scheduled();
 		$this->become_contributor();
 
@@ -189,8 +168,6 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
 	 */
 	public function test_a_made_up_group_id_does_not_schedule_the_camp() {
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-
 		$this->post_every_scheduled_field_but_the_region();
 		$_POST['wcpt_multi-event_sponsor_region'] = '0';
 		$_POST['wcpt_multi-event_sponsor_groups'] = array( '999999' );

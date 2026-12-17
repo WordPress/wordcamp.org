@@ -96,7 +96,7 @@ class MES_Flagships {
 		foreach ( $camps as $camp_id ) {
 			++$summary['camps_matched'];
 
-			$existing = MES_Sponsor_Group::get_stored_camp_groups( $camp_id );
+			$existing = MES_Sponsor_Group::get_camp_groups( $camp_id );
 
 			if ( in_array( $group_id, $existing, true ) ) {
 				continue;

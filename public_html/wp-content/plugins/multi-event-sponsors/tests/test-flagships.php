@@ -42,14 +42,14 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 		$this->assertSame( 2, $summary['camps_matched'] );
 		$this->assertSame( 2, $summary['camps_assigned'] );
 
-		$us_groups = MES_Sponsor_Group::get_stored_camp_groups( $us );
+		$us_groups = MES_Sponsor_Group::get_camp_groups( $us );
 		$this->assertCount( 1, $us_groups );
 
 		$group = get_term( $us_groups[0], MES_Sponsor_Group::TAXONOMY_SLUG );
 		$this->assertSame( 'Flagships', $group->name );
 
-		$this->assertSame( $us_groups, MES_Sponsor_Group::get_stored_camp_groups( $europe ) );
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $local ) );
+		$this->assertSame( $us_groups, MES_Sponsor_Group::get_camp_groups( $europe ) );
+		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $local ) );
 	}
 
 	/**
@@ -83,7 +83,7 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 		) );
 
 		$this->assertSame( array(), $remaining_groups );
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $us ) );
+		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $us ) );
 	}
 
 	/**
@@ -96,8 +96,8 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 		$summary = MES_Flagships::seed( array( 'centroamerica' ) );
 
 		$this->assertSame( 1, $summary['camps_assigned'] );
-		$this->assertNotEmpty( MES_Sponsor_Group::get_stored_camp_groups( $centro ) );
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $asia ) );
+		$this->assertNotEmpty( MES_Sponsor_Group::get_camp_groups( $centro ) );
+		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $asia ) );
 	}
 
 	/**
@@ -111,14 +111,12 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 
 		MES_Flagships::seed();
 
-		$group_id = MES_Sponsor_Group::get_stored_camp_groups( $us )[0];
+		$group_id = MES_Sponsor_Group::get_camp_groups( $us )[0];
 		$level_id = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
 
 		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
 		update_post_meta( $sponsor_id, 'mes_group_sponsorships', array( $group_id => $level_id ) );
 
-		// Groups only count once the flag is on.
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
 
 		$mes = new Multi_Event_Sponsors();
 
@@ -147,7 +145,7 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 		$this->assertTrue( $summary['group_name_taken'] );
 		$this->assertSame( 0, $summary['camps_assigned'] );
 		$this->assertSame( '', get_term_meta( $taken, MES_Flagships::MARKER_TERM_META, true ) );
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $us ) );
+		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $us ) );
 	}
 
 	/**
@@ -161,7 +159,7 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $summary['camps_matched'] );
 		$this->assertSame( 1, $summary['camps_assigned'] );
-		$this->assertCount( 1, MES_Sponsor_Group::get_stored_camp_groups( $active ) );
-		$this->assertSame( array(), MES_Sponsor_Group::get_stored_camp_groups( $closed ) );
+		$this->assertCount( 1, MES_Sponsor_Group::get_camp_groups( $active ) );
+		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $closed ) );
 	}
 }

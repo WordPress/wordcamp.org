@@ -24,11 +24,6 @@ class MES_Sponsor_Group {
 	public const CAMERA_WRANGLER_META = 'mes_camera_wrangler_email';
 
 	/**
-	 * Network option that switches the groups on. See is_enabled().
-	 */
-	public const ENABLED_OPTION = 'mes_sponsor_groups_enabled';
-
-	/**
 	 * The Sponsor Groups screen's counts, worked out on the first cell that needs them.
 	 *
 	 * @var array|null { sponsors: int[], camps: array[] }, see render_count_column().
@@ -54,40 +49,10 @@ class MES_Sponsor_Group {
 	}
 
 	/**
-	 * Whether the camp-side group UI is switched on.
-	 *
-	 * Off by default, so merging the group model changes nothing an organizer or
-	 * deputy can see: the field is not offered on the WordCamp screen, saves are
-	 * ignored, and the taxonomy has no admin menu. Once the migration has run, switch
-	 * it on from WP-CLI on Central, with no deploy and no UI toggle:
-	 *
-	 *     wp site option update mes_sponsor_groups_enabled 1
-	 *
-	 * and off again with `wp site option delete mes_sponsor_groups_enabled`. WP-CLI stores
-	 * whatever it is given as a string, so the value goes through wp_validate_boolean(): `0`
-	 * and `false` both mean off. The `mes_sponsor_groups_enabled` filter gets the result and
-	 * has the last word.
-	 *
-	 * It also decides whether groups count at all: while it's off, get_camp_groups() and
-	 * MES_Sponsor::get_group_sponsorships() return nothing, so sponsors come from the regions
-	 * alone. Switching it off restores that read path only: sponsors already propagated
-	 * through groups, and group values organizers saved, stay where they are.
-	 *
-	 * Deliberately checked inside each callback rather than around the
-	 * `add_action()` calls, so the answer doesn't depend on whether a filter was
-	 * registered before this plugin loaded.
-	 *
-	 * @return bool
-	 */
-	public static function is_enabled() {
-		return (bool) apply_filters( 'mes_sponsor_groups_enabled', wp_validate_boolean( get_site_option( self::ENABLED_OPTION, false ) ) );
-	}
-
-	/**
 	 * Offer the camp-side group field on the WordCamp admin screen.
 	 *
-	 * Registered from here rather than hardcoded into wcpt's own list so the
-	 * field appears and disappears with `is_enabled()`. wcpt renders and saves
+	 * Registered from here rather than hardcoded into wcpt's own list, so the
+	 * field lives with the rest of the group code. wcpt renders and saves
 	 * unrecognised field types through the `wcpt_metabox_value` and
 	 * `wcpt_metabox_save` actions, which this class already handles, so no
 	 * change to wcpt is needed for the field itself.
@@ -98,10 +63,6 @@ class MES_Sponsor_Group {
 	 * @return array
 	 */
 	public function register_wcpt_field( $keys, $meta_group ) {
-		if ( ! self::is_enabled() ) {
-			return $keys;
-		}
-
 		/*
 		 * `''` is the group wcpt's own save loop asks for -- `metabox_save()`
 		 * calls `meta_keys()` with no argument, which falls through to the
@@ -129,12 +90,8 @@ class MES_Sponsor_Group {
 			'hierarchical' => false,
 			'rewrite'      => array( 'slug' => self::TAXONOMY_SLUG ),
 
-			/*
-			 * Always registered so the data model and queries are stable, but
-			 * it stays out of the menu until the group UI is switched on.
-			 */
-			'show_ui'      => self::is_enabled(),
-			'show_in_menu' => self::is_enabled(),
+			'show_ui'      => true,
+			'show_in_menu' => true,
 		);
 
 		if ( ! taxonomy_exists( self::TAXONOMY_SLUG ) ) {
@@ -145,29 +102,11 @@ class MES_Sponsor_Group {
 	/**
 	 * Get the group term IDs a WordCamp belongs to, for deciding its sponsors.
 	 *
-	 * Empty while the flag is off, so groups only count once they're switched on, and switching
-	 * them off goes back to the regions. Use get_stored_camp_groups() for the saved value itself.
-	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
 	 * @return int[] Unique, non-zero group term IDs.
 	 */
 	public static function get_camp_groups( $wordcamp_id ) {
-		if ( ! self::is_enabled() ) {
-			return array();
-		}
-
-		return self::get_stored_camp_groups( $wordcamp_id );
-	}
-
-	/**
-	 * Get the group term IDs saved for a WordCamp, whether or not the flag is on.
-	 *
-	 * @param int $wordcamp_id WordCamp post ID (on central).
-	 *
-	 * @return int[] Unique, non-zero group term IDs.
-	 */
-	public static function get_stored_camp_groups( $wordcamp_id ) {
 		return self::normalize_group_ids( get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true ) );
 	}
 
@@ -189,8 +128,7 @@ class MES_Sponsor_Group {
 	/**
 	 * Count the published sponsors that have a level in each group.
 	 *
-	 * The same sponsors a camp's list is built from: drafts don't count. Reads the saved map, so
-	 * the counts don't depend on is_enabled().
+	 * The same sponsors a camp's list is built from: drafts don't count.
 	 *
 	 * @return int[] Group term ID => number of sponsors. Groups without any are left out.
 	 */
@@ -203,7 +141,7 @@ class MES_Sponsor_Group {
 		) );
 
 		foreach ( $sponsors as $sponsor ) {
-			foreach ( MES_Sponsor::get_stored_group_sponsorships( $sponsor->ID ) as $group_id => $level_id ) {
+			foreach ( MES_Sponsor::get_group_sponsorships( $sponsor->ID ) as $group_id => $level_id ) {
 				$group_id = absint( $group_id );
 
 				if ( $group_id && absint( $level_id ) ) {
@@ -219,8 +157,7 @@ class MES_Sponsor_Group {
 	 * Count the WordCamps in each group: the active ones, and all of them.
 	 *
 	 * Active means one of WordCamp_Loader::get_active_wordcamp_statuses(). All means any status
-	 * but trash, so past and closed camps the migration gave groups to are included. Reads the
-	 * saved groups, so the counts don't depend on is_enabled().
+	 * but trash, so past and closed camps the migration gave groups to are included.
 	 *
 	 * @return array Group term ID => array{ active: int, all: int }. Groups without camps are left out.
 	 */
@@ -271,7 +208,7 @@ class MES_Sponsor_Group {
 	 *
 	 * The region's wrangler lives in the `mes_region_camera_wranglers` option and is read by
 	 * `MES_Region::get_camera_wranger_from_region()`; this is the same thing for groups, so a
-	 * group-only camp's reminders reach someone. Empty while the flag is off, like the groups.
+	 * group-only camp's reminders reach someone.
 	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
@@ -396,7 +333,7 @@ class MES_Sponsor_Group {
 	 * @param string $field_name
 	 */
 	public function render_group_picker( $key, $value, $field_name ) {
-		if ( self::WCPT_FIELD !== $key || ! self::is_enabled() ) {
+		if ( self::WCPT_FIELD !== $key ) {
 			return;
 		}
 
@@ -420,7 +357,7 @@ class MES_Sponsor_Group {
 	 * @param int    $post_id
 	 */
 	public function save_group_picker( $key, $value, $post_id ) {
-		if ( self::WCPT_FIELD !== $key || ! self::is_enabled() ) {
+		if ( self::WCPT_FIELD !== $key ) {
 			return;
 		}
 

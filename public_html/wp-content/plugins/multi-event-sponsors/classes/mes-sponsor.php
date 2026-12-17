@@ -22,29 +22,11 @@ class MES_Sponsor {
 	/**
 	 * Get a sponsor's group → sponsorship-level map, for deciding where it sponsors.
 	 *
-	 * Empty while the sponsor-groups flag is off; see MES_Sponsor_Group::get_camp_groups(). Use
-	 * get_stored_group_sponsorships() for the saved value itself.
-	 *
 	 * @param int $sponsor_id
 	 *
 	 * @return array { group_term_id (int) => sponsorship_level_post_id (int) }
 	 */
 	public static function get_group_sponsorships( $sponsor_id ) {
-		if ( ! MES_Sponsor_Group::is_enabled() ) {
-			return array();
-		}
-
-		return self::get_stored_group_sponsorships( $sponsor_id );
-	}
-
-	/**
-	 * Get a sponsor's saved group → sponsorship-level map, whether or not the flag is on.
-	 *
-	 * @param int $sponsor_id
-	 *
-	 * @return array { group_term_id (int) => sponsorship_level_post_id (int) }
-	 */
-	public static function get_stored_group_sponsorships( $sponsor_id ) {
 		$map = get_post_meta( $sponsor_id, 'mes_group_sponsorships', true );
 
 		return is_array( $map ) ? $map : array();
@@ -351,20 +333,14 @@ class MES_Sponsor {
 			'default'
 		);
 
-		/*
-		 * Offered only once the group UI is switched on, so merging the model
-		 * adds nothing to this screen. See MES_Sponsor_Group::is_enabled().
-		 */
-		if ( MES_Sponsor_Group::is_enabled() ) {
-			add_meta_box(
-				'mes_group_sponsorships',
-				__( 'Group Sponsorships', 'wordcamporg' ),
-				array( $this, 'markup_meta_boxes' ),
-				self::POST_TYPE_SLUG,
-				'normal',
-				'default'
-			);
-		}
+		add_meta_box(
+			'mes_group_sponsorships',
+			__( 'Group Sponsorships', 'wordcamporg' ),
+			array( $this, 'markup_meta_boxes' ),
+			self::POST_TYPE_SLUG,
+			'normal',
+			'default'
+		);
 
 		add_meta_box(
 			'mes_contact_information',
@@ -563,8 +539,7 @@ class MES_Sponsor {
 			update_post_meta( $post_id, 'mes_regional_sponsorships', $new_values['mes_regional_sponsorships'] );
 		}
 
-		// Gated like the metabox itself, so a forged request can't write the map while the UI is off.
-		if ( MES_Sponsor_Group::is_enabled() && isset( $new_values['mes_group_sponsorships'] ) && is_array( $new_values['mes_group_sponsorships'] ) ) {
+		if ( isset( $new_values['mes_group_sponsorships'] ) && is_array( $new_values['mes_group_sponsorships'] ) ) {
 			$clean = array();
 
 			foreach ( $new_values['mes_group_sponsorships'] as $group_id => $level_id ) {

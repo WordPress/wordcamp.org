@@ -48,6 +48,7 @@ function manually_load_plugins() {
 	// `WordCamp\Groups\Ownership_Transfer\*`, which normally loads from the
 	// always-on `mu-plugins/groups/` folder rather than from this plugin.
 	require_once dirname( __DIR__, 2 ) . '/groups/wporg-groups-archive.php';
+	require_once dirname( __DIR__, 2 ) . '/groups/lead-organizer.php';
 	require_once dirname( __DIR__, 2 ) . '/groups/group-ownership-transfer.php';
 
 	require_once dirname( __DIR__ ) . '/wporg-groups-frontend.php';

@@ -32,6 +32,8 @@ use WordCamp\Groups\Frontend\Member_Joined;
 use WordCamp\Logger;
 use WP_Error;
 
+use const WordCamp\Groups\Frontend\Capabilities\ORGANIZER_ROLES;
+
 defined( 'WPINC' ) || die();
 
 /**
@@ -95,7 +97,7 @@ const SCOPE_ALL = 'all';
 /** Group scope: only the groups picked in the selector. */
 const SCOPE_SELECTED = 'selected';
 
-/** Audience: editors and administrators only ("Organizers"). */
+/** Audience: the lead, editors and administrators only ("Organizers"). */
 const AUDIENCE_ORGANIZERS = 'organizers';
 
 /** Audience: everyone on the site, whatever their role. */
@@ -107,13 +109,6 @@ const AUDIENCE_MEMBERS = 'members';
  * the import later found them in the group too.
  */
 const AUDIENCE_IMPORTED = 'imported';
-
-/**
- * Roles that make someone a group organizer. Mirrors the "Organizer" tier in
- * `Members_Controller::ROLE_LABELS` — authors are "Event Organizers" and are
- * deliberately not included, since they only manage their own events.
- */
-const ORGANIZER_ROLES = array( 'administrator', 'editor' );
 
 add_action( 'network_admin_menu', __NAMESPACE__ . '\add_page' );
 // After `wcorg_register_scripts()`, which registers Select2 on the same hook.
@@ -880,7 +875,7 @@ function render_page(): void {
 							<legend class="screen-reader-text">Who should receive this message?</legend>
 							<label>
 								<input type="radio" name="audience" value="<?php echo esc_attr( AUDIENCE_ORGANIZERS ); ?>" required="required" />
-								Organizers only (editors and administrators)
+								Organizers only (lead organizers, editors and administrators)
 							</label>
 							<br />
 							<?php if ( current_user_can_message_members() ) : ?>

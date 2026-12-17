@@ -39,7 +39,7 @@ const PER_PAGE = 20;
 const ASSIGNABLE_ROLES = ROLE_OPTIONS.map( ( option ) => option.value );
 
 // Mirrors the PHP `ORGANIZER_ROLES`: these are changed to Member before they can be removed.
-const ORGANIZER_ROLES = [ 'administrator', 'editor' ];
+const ORGANIZER_ROLES = [ 'lead_organizer', 'administrator', 'editor' ];
 
 export default function MembersTab( { canManageRoles = false } ) {
 	const [ members, setMembers ] = useState( [] );

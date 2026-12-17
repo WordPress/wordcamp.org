@@ -123,7 +123,7 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 		$existing_organizers = get_users(
 			array(
 				'blog_id'  => self::$groups_root_site_id,
-				'role__in' => array( 'administrator', 'editor' ),
+				'role__in' => array( 'lead_organizer', 'administrator', 'editor' ),
 				'fields'   => 'ids',
 			)
 		);
@@ -362,7 +362,7 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 		$existing_organizers = get_users(
 			array(
 				'blog_id'  => self::$groups_root_site_id,
-				'role__in' => array( 'administrator', 'editor' ),
+				'role__in' => array( 'lead_organizer', 'administrator', 'editor' ),
 				'fields'   => 'ids',
 			)
 		);
@@ -454,12 +454,11 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
-	 * The group's own administrator account is managed in wp-admin; it can't
-	 * demote itself from the front end and lock the site out.
+	 * The lead can't step down or leave; they transfer ownership first.
 	 */
-	public function test_update_own_role_rejects_administrator_user() {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_lead_cannot_step_down_or_leave() {
+		$lead_id = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
+		wp_set_current_user( $lead_id );
 
 		$request = $this->request( 'POST', '/members/me/role' );
 		$request->set_param( 'role', 'subscriber' );
@@ -467,7 +466,33 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 		$result = self::$controller->update_own_role_permissions_check( $request );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'cannot_manage_administrator', $result->get_error_code() );
+		$this->assertSame( 'cannot_manage_protected_member', $result->get_error_code() );
+
+		$leave = self::$controller->leave_group( $this->request( 'DELETE', '/members/leave' ) );
+
+		$this->assertWPError( $leave );
+		$this->assertSame( array( 'lead_organizer' ), get_userdata( $lead_id )->roles );
+	}
+
+	/**
+	 * Other organizers can't change the lead's role or remove them.
+	 */
+	public function test_organizer_cannot_demote_or_remove_the_lead() {
+		$lead_id   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
+		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $editor_id );
+
+		$demote = $this->request( 'POST', "/members/{$lead_id}/role" );
+		$demote->set_body_params( array( 'role' => 'subscriber' ) );
+		$response = rest_do_request( $demote );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'cannot_manage_protected_member', $response->get_data()['code'] );
+
+		$response = rest_do_request( $this->request( 'DELETE', "/members/{$lead_id}" ) );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( array( 'lead_organizer' ), get_userdata( $lead_id )->roles );
 	}
 
 	/**

@@ -66,6 +66,7 @@
 	color: var(--wp--preset--color--charcoal-4);
 }
 
+.wporg-group-members__role--lead_organizer,
 .wporg-group-members__role--administrator,
 .wporg-group-members__role--editor {
 	color: var(--wp--preset--color--blueberry-1);

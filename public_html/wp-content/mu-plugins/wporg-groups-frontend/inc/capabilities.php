@@ -10,13 +10,15 @@
 
 namespace WordCamp\Groups\Frontend\Capabilities;
 
+use WordCamp\Groups\Lead_Organizer;
+
 defined( 'WPINC' ) || die();
 
 /**
  * WordPress roles that can create and manage their own events on a group
  * site. Mirrors the role tiers surfaced elsewhere in this plugin (see
- * `Members_Controller::ROLE_LABELS`): administrators and editors are full
- * "Organizers", authors are "Event Organizers".
+ * `Members_Controller::ROLE_LABELS`): the lead organizer, administrators and
+ * editors are full "Organizers", authors are "Event Organizers".
  *
  * Checked by role rather than by a raw capability (e.g. `edit_posts`) so
  * that a stray `contributor` account doesn't slip in — contributors also
@@ -25,7 +27,7 @@ defined( 'WPINC' ) || die();
  *
  * Highest tier first: the Members list sorts by this order.
  */
-const EVENT_MANAGER_ROLES = array( 'administrator', 'editor', 'author' );
+const EVENT_MANAGER_ROLES = array( Lead_Organizer\ROLE, 'administrator', 'editor', 'author' );
 
 /**
  * WordPress roles that make up the full "Organizer" tier — a narrower set
@@ -34,7 +36,7 @@ const EVENT_MANAGER_ROLES = array( 'administrator', 'editor', 'author' );
  * role-set checked when deciding whether a member can be left without an
  * organizer, or whether they're shown the "Organizer" label.
  */
-const ORGANIZER_ROLES = array( 'administrator', 'editor' );
+const ORGANIZER_ROLES = array( Lead_Organizer\ROLE, 'administrator', 'editor' );
 
 /**
  * Translated display label for a member's role tier.
@@ -48,9 +50,10 @@ const ORGANIZER_ROLES = array( 'administrator', 'editor' );
  */
 function get_role_tier_label( string $role ): string {
 	$labels = array(
-		'administrator' => __( 'Organizer', 'wordcamporg' ),
-		'editor'        => __( 'Organizer', 'wordcamporg' ),
-		'author'        => __( 'Event Organizer', 'wordcamporg' ),
+		Lead_Organizer\ROLE => __( 'Lead Organizer', 'wordcamporg' ),
+		'administrator'     => __( 'Organizer', 'wordcamporg' ),
+		'editor'            => __( 'Organizer', 'wordcamporg' ),
+		'author'            => __( 'Event Organizer', 'wordcamporg' ),
 	);
 
 	return $labels[ $role ] ?? __( 'Member', 'wordcamporg' );
@@ -188,10 +191,9 @@ function self_serve_roles_enabled(): bool {
  * `POST /members/me/role` endpoint, so the button and the request that
  * button makes can't disagree about who's allowed.
  *
- * Administrators are excluded for the same reason `update_member_role()`
- * refuses to touch them: the group's admin account is provisioned in
- * wp-admin, and letting it demote itself from the front end could strand
- * the site with no one able to restore it.
+ * The lead and administrators are excluded for the same reason
+ * `update_member_role()` refuses to touch them: the lead changes only
+ * through an ownership transfer, and administrators are ops accounts.
  */
 function current_user_can_switch_own_role(): bool {
 	if ( ! is_user_logged_in() || ! self_serve_roles_enabled() ) {
@@ -202,7 +204,7 @@ function current_user_can_switch_own_role(): bool {
 		return false;
 	}
 
-	return ! in_array( 'administrator', wp_get_current_user()->roles, true );
+	return ! Lead_Organizer\is_protected( wp_get_current_user() );
 }
 
 /**
@@ -211,8 +213,8 @@ function current_user_can_switch_own_role(): bool {
  * Unlike `current_user_can_switch_own_role()` this isn't limited to the
  * beta groups: going down to Member can't grant anything, so the only
  * thing worth guarding is the group's last organizer, which
- * `is_only_organizer()` covers. Administrators stay out for the same reason
- * they're out of self-serve switching: that account is managed in wp-admin.
+ * `is_only_organizer()` covers. Only editors step down: the lead hands the
+ * group over first, and administrators are ops accounts.
  */
 function current_user_can_step_down(): bool {
 	if ( ! is_user_logged_in() || ! is_user_member_of_blog() ) {

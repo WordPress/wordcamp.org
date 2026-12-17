@@ -486,7 +486,6 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 						'Number of Anticipated Attendees'   => 'text',
 						'Actual Attendees'                  => 'number',
 						'Language'                          => 'select-locale',
-						'Multi-Event Sponsor Region'        => 'mes-dropdown',
 						'Global Sponsorship Grant Currency' => 'select-currency',
 						'Global Sponsorship Grant Amount'   => 'number',
 						'Global Sponsorship Grant'          => 'text',
@@ -533,7 +532,6 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 						'Number of Anticipated Attendees'   => 'text',
 						'Actual Attendees'                  => 'number',
 						'Language'                          => 'select-locale',
-						'Multi-Event Sponsor Region'        => 'mes-dropdown',
 						'Global Sponsorship Grant Currency' => 'select-currency',
 						'Global Sponsorship Grant Amount'   => 'number',
 						'Global Sponsorship Grant'          => 'text',
@@ -1226,9 +1224,14 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 					// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce check would have done in `metabox_save`.
 					$value = $_POST[ wcpt_key_to_str( $field, 'wcpt_' ) ] ?? '';
 
-					// A sponsor group stands in for the region while groups are on, as it does for creating the site.
-					if ( 'Multi-Event Sponsor Region' === $field && $this->has_sponsor_groups( $post_data_raw['ID'] ) ) {
-						continue;
+					// The camp's sponsors come from its groups, so it needs one. A posted list of made-up
+					// IDs isn't empty, so has_sponsor_groups() decides, and failing it counts as empty.
+					if ( 'Multi-Event Sponsor Groups' === $field ) {
+						if ( $this->has_sponsor_groups( $post_data_raw['ID'] ) ) {
+							continue;
+						}
+
+						$value = '';
 					}
 
 					if ( 'Number of venues' === $field ) {
@@ -1265,7 +1268,7 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 		}
 
 		/**
-		 * Whether the camp is in at least one sponsor group, while sponsor groups are on.
+		 * Whether the camp is in at least one sponsor group.
 		 *
 		 * Reads what the WordCamp screen posted, or what's saved when the current user can't change the
 		 * groups: the picker is disabled for them, so it posts nothing, and they can't change the saved
@@ -1276,12 +1279,12 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 		 * @return bool
 		 */
 		protected function has_sponsor_groups( $post_id ) {
-			if ( ! class_exists( 'MES_Sponsor_Group' ) || ! MES_Sponsor_Group::is_enabled() ) {
+			if ( ! class_exists( 'MES_Sponsor_Group' ) ) {
 				return false;
 			}
 
 			if ( self::is_protected_field( MES_Sponsor_Group::WCPT_FIELD ) ) {
-				return (bool) MES_Sponsor_Group::get_stored_camp_groups( $post_id );
+				return (bool) MES_Sponsor_Group::get_camp_groups( $post_id );
 			}
 
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce check would have done in `metabox_save`.
@@ -1311,7 +1314,7 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 				'URL',
 				'E-mail Address', // The entire organizing team.
 				'Number of Anticipated Attendees',
-				'Multi-Event Sponsor Region',
+				'Multi-Event Sponsor Groups',
 
 				// Organizing Team.
 				'Organizer Name',
@@ -1405,7 +1408,6 @@ if ( ! class_exists( 'WordCamp_Admin' ) ) :
 				$protected_fields = array_merge(
 					$protected_fields,
 					array(
-						'Multi-Event Sponsor Region',
 						'Multi-Event Sponsor Groups',
 						'Series Event',
 					)

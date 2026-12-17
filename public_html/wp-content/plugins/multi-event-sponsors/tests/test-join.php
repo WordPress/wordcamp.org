@@ -3,10 +3,7 @@
 defined( 'WPINC' ) || die();
 
 /**
- * Tests for Multi_Event_Sponsors::get_wordcamp_me_sponsors().
- *
- * The first two tests are CHARACTERIZATION tests — they pin the legacy
- * region-based behavior so the group-aware rework can't regress it.
+ * Tests for Multi_Event_Sponsors::get_wordcamp_me_sponsors(): a camp's sponsors come from its groups.
  *
  * @group multi-event-sponsors
  * @group sponsor-groups
@@ -18,59 +15,38 @@ class Test_MES_Join extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 
-		// The join reads the region from $_POST before falling back to post meta.
-		unset( $_POST[ wcpt_key_to_str( 'Multi-Event Sponsor Region', 'wcpt_' ) ] );
-
-		// Groups only count while the flag is on. Tests of the flag-off state switch it back off.
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
+		// The join reads the groups from $_POST, when the request is saving the camp.
+		unset( $_POST['post_ID'], $_POST['action'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
 	}
 
 	/**
-	 * Create a sponsor, a camp, and a level, joined via the legacy region map.
+	 * Leave no request state or subroles behind.
+	 */
+	public function tear_down() {
+		unset( $_POST['post_ID'], $_POST['action'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
+
+		$GLOBALS['wcorg_subroles'] = array();
+
+		parent::tear_down();
+	}
+
+	/**
+	 * Log in as a wrangler, who can change a camp's groups.
 	 *
-	 * @return array [ $sponsor_id, $wordcamp_id, $level_id, $region_id ]
+	 * @return int The user ID.
 	 */
-	protected function make_region_pair() {
-		$region_id  = self::factory()->term->create( array( 'taxonomy' => MES_Region::TAXONOMY_SLUG ) );
-		$level_id   = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+	protected function set_current_user_as_wrangler() {
+		global $wcorg_subroles;
 
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( $region_id => $level_id ) );
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		// The capability comes from a subrole, not from add_cap(): wcorg-subroles
+		// deliberately filters ad-hoc grants of it back out.
+		$wcorg_subroles = array( $user_id => array( 'wordcamp_wrangler' ) );
 
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', $region_id );
+		wp_set_current_user( $user_id );
 
-		return array( $sponsor_id, $wordcamp_id, $level_id, $region_id );
-	}
-
-	/**
-	 * Region match includes sponsor.
-	 */
-	public function test_region_match_includes_sponsor() {
-		list( $sponsor_id, $wordcamp_id ) = $this->make_region_pair();
-
-		$mes     = new Multi_Event_Sponsors();
-		$matched = $mes->get_wordcamp_me_sponsors( $wordcamp_id );
-
-		$this->assertContains( $sponsor_id, wp_list_pluck( $matched, 'ID' ) );
-	}
-
-	/**
-	 * No region match excludes sponsor.
-	 */
-	public function test_no_region_match_excludes_sponsor() {
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 999 => 501 ) );
-
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 11 );
-
-		$mes = new Multi_Event_Sponsors();
-
-		$this->assertEmpty( $mes->get_wordcamp_me_sponsors( $wordcamp_id ) );
+		return $user_id;
 	}
 
 	/**
@@ -114,87 +90,6 @@ class Test_MES_Join extends WP_UnitTestCase {
 		$by_level = $mes->get_wordcamp_me_sponsors( $wordcamp_id, 'sponsor_level' );
 
 		$this->assertArrayHasKey( $level_id, $by_level );
-	}
-
-	/**
-	 * Group only sponsor appears without any region.
-	 */
-	public function test_group_only_sponsor_appears_without_any_region() {
-		// The core à la carte case: no legacy region anywhere.
-		list( $sponsor_id, $wordcamp_id ) = $this->make_group_pair();
-
-		$this->assertSame( '', get_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', true ) );
-
-		$mes = new Multi_Event_Sponsors();
-		$ids = wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' );
-
-		$this->assertContains( $sponsor_id, $ids );
-	}
-
-	/**
-	 * Group match takes precedence over region.
-	 */
-	public function test_group_match_takes_precedence_over_region() {
-		list( $sponsor_id, $wordcamp_id, $group_level_id, $group_id ) = $this->make_group_pair();
-
-		// Same sponsor+camp also joined via region, mapping to a DIFFERENT level.
-		$region_id       = self::factory()->term->create( array( 'taxonomy' => MES_Region::TAXONOMY_SLUG ) );
-		$region_level_id = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( $region_id => $region_level_id ) );
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', $region_id );
-
-		$mes      = new Multi_Event_Sponsors();
-		$by_level = $mes->get_wordcamp_me_sponsors( $wordcamp_id, 'sponsor_level' );
-
-		$this->assertArrayHasKey( $group_level_id, $by_level );
-		$this->assertArrayNotHasKey( $region_level_id, $by_level );
-	}
-
-	/**
-	 * While the flag is off, groups decide nothing and the region answers as it did before groups.
-	 *
-	 * This is what makes switching the flag off a real rollback once camps are in groups.
-	 */
-	public function test_groups_are_ignored_while_disabled() {
-		list( $sponsor_id, $wordcamp_id, $group_level_id ) = $this->make_group_pair();
-
-		$region_id       = self::factory()->term->create( array( 'taxonomy' => MES_Region::TAXONOMY_SLUG ) );
-		$region_level_id = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( $region_id => $region_level_id ) );
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', $region_id );
-
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false', 20 );
-
-		$mes      = new Multi_Event_Sponsors();
-		$by_level = $mes->get_wordcamp_me_sponsors( $wordcamp_id, 'sponsor_level' );
-
-		$this->assertArrayHasKey( $region_level_id, $by_level );
-		$this->assertArrayNotHasKey( $group_level_id, $by_level );
-	}
-
-	/**
-	 * A camp in a group still gets the sponsors that only target its region.
-	 *
-	 * The group decides the level only for sponsors that target that group. Everyone else falls back to
-	 * the region, so the camp keeps both kinds of sponsor.
-	 */
-	public function test_group_camp_keeps_region_only_sponsors() {
-		list( $group_sponsor_id, $wordcamp_id, $group_level_id ) = $this->make_group_pair();
-
-		$region_id         = self::factory()->term->create( array( 'taxonomy' => MES_Region::TAXONOMY_SLUG ) );
-		$region_level_id   = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-		$region_sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-
-		update_post_meta( $region_sponsor_id, 'mes_regional_sponsorships', array( $region_id => $region_level_id ) );
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', $region_id );
-
-		$mes      = new Multi_Event_Sponsors();
-		$by_level = $mes->get_wordcamp_me_sponsors( $wordcamp_id, 'sponsor_level' );
-
-		$this->assertSame( array( $group_sponsor_id ), wp_list_pluck( $by_level[ $group_level_id ] ?? array(), 'ID' ) );
-		$this->assertSame( array( $region_sponsor_id ), wp_list_pluck( $by_level[ $region_level_id ] ?? array(), 'ID' ) );
 	}
 
 	/**
@@ -271,5 +166,172 @@ class Test_MES_Join extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( $lower_id_level, $by_level );
 		$this->assertArrayNotHasKey( $higher_id_level, $by_level );
+	}
+
+	/**
+	 * A sponsor with only a region level isn't placed on a camp in that region: regions don't count.
+	 */
+	public function test_a_region_only_sponsor_is_not_placed_on_a_region_camp() {
+		$level_id   = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
+		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+
+		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 4242 => $level_id ) );
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+
+		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 4242 );
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertEmpty( $mes->get_wordcamp_me_sponsors( $wordcamp_id ) );
+	}
+
+	/**
+	 * A camp with a stored region and a group gets the group's sponsors, and nothing from the region.
+	 */
+	public function test_a_camp_with_a_region_and_a_group_gets_only_the_group_sponsors() {
+		list( $group_sponsor, $wordcamp_id, $level_id ) = $this->make_group_pair();
+
+		$region_sponsor = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+
+		update_post_meta( $region_sponsor, 'mes_regional_sponsorships', array( 4242 => $level_id ) );
+		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 4242 );
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertSame( array( $group_sponsor ), wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
+	}
+
+	/**
+	 * While the WordCamp screen saves a camp, the groups it posted count before they're stored.
+	 *
+	 * The "added to final schedule" reminders work out their recipients in that save, before
+	 * metabox_save() stores the groups.
+	 */
+	public function test_posted_groups_count_for_the_camp_being_saved() {
+		list( $sponsor_id, $wordcamp_id, , $group_id ) = $this->make_group_pair();
+
+		delete_post_meta( $wordcamp_id, MES_Sponsor_Group::CAMP_META_KEY );
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['post_ID'] = (string) $wordcamp_id;
+		$_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] = array( (string) $group_id );
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertContains( $sponsor_id, wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
+	}
+
+	/**
+	 * Groups posted while saving another post don't count for this camp.
+	 */
+	public function test_posted_groups_for_another_post_are_ignored() {
+		list( , $wordcamp_id, , $group_id ) = $this->make_group_pair();
+
+		delete_post_meta( $wordcamp_id, MES_Sponsor_Group::CAMP_META_KEY );
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['post_ID'] = (string) self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		$_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] = array( (string) $group_id );
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertEmpty( $mes->get_wordcamp_me_sponsors( $wordcamp_id ) );
+	}
+
+	/**
+	 * A save that doesn't post the groups field, like Quick Edit, uses the stored groups.
+	 */
+	public function test_stored_groups_count_when_the_field_is_not_posted() {
+		list( $sponsor_id, $wordcamp_id ) = $this->make_group_pair();
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['post_ID'] = (string) $wordcamp_id;
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertContains( $sponsor_id, wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
+	}
+
+	/**
+	 * Someone who can't change a camp's groups can't change its sponsors by posting groups either.
+	 */
+	public function test_posted_groups_are_ignored_when_the_user_cannot_change_groups() {
+		$stored_group = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$posted_group = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$level_id     = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
+		$stored_one   = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+		$posted_one   = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+
+		update_post_meta( $stored_one, 'mes_group_sponsorships', array( $stored_group => $level_id ) );
+		update_post_meta( $posted_one, 'mes_group_sponsorships', array( $posted_group => $level_id ) );
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+
+		update_post_meta( $wordcamp_id, MES_Sponsor_Group::CAMP_META_KEY, array( $stored_group ) );
+
+		// No wrangler capability, so wcpt treats the groups field as locked.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$_POST['post_ID'] = (string) $wordcamp_id;
+		$_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] = array( (string) $posted_group );
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertSame( array( $stored_one ), wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
+	}
+
+	/**
+	 * Stored groups that aren't a list, or name no group, give no sponsors and no warning.
+	 */
+	public function test_a_camp_with_unusable_group_meta_gets_no_sponsors_and_no_warning() {
+		$this->make_group_pair();
+
+		$not_a_list = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		$no_group   = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+
+		update_post_meta( $not_a_list, MES_Sponsor_Group::CAMP_META_KEY, 'oops' );
+		update_post_meta( $no_group, MES_Sponsor_Group::CAMP_META_KEY, array( 999999 ) );
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertSame( array(), $mes->get_wordcamp_me_sponsors( $not_a_list ) );
+		$this->assertSame( array(), $mes->get_wordcamp_me_sponsors( $no_group ) );
+	}
+
+	/**
+	 * Deselecting every group on the WordCamp screen posts no groups field at all. That save stores
+	 * no groups, so while it runs the camp has none either.
+	 */
+	public function test_a_full_save_with_every_group_deselected_gives_no_sponsors() {
+		list( , $wordcamp_id ) = $this->make_group_pair();
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['action']  = 'editpost';
+		$_POST['post_ID'] = (string) $wordcamp_id;
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertSame( array(), $mes->get_wordcamp_me_sponsors( $wordcamp_id ) );
+	}
+
+	/**
+	 * Quick Edit has no groups field, and doesn't change the groups, so the stored ones count.
+	 */
+	public function test_quick_edit_keeps_the_stored_groups() {
+		list( $sponsor_id, $wordcamp_id ) = $this->make_group_pair();
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['action']  = 'inline-save';
+		$_POST['post_ID'] = (string) $wordcamp_id;
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertContains( $sponsor_id, wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
 	}
 }

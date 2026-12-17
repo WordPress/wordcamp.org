@@ -63,15 +63,12 @@ class Test_MES_Propagator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run every test on central, the way the CLI command does, with groups switched on.
-	 *
-	 * Groups only count while the flag is on. Tests of the flag-off state switch it back off.
+	 * Run every test on central, the way the CLI command does.
 	 */
 	public function set_up() {
 		parent::set_up();
 
 		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
 	}
 
 	/**
@@ -270,20 +267,6 @@ class Test_MES_Propagator extends WP_UnitTestCase {
 		$this->assertSame( 1, $again['camps_scanned'] );
 		$this->assertSame( 0, $again['camps_updated'] );
 		$this->assertSame( 0, $again['sponsors_added'] );
-	}
-
-	/**
-	 * While the flag is off, groups don't count, so propagation adds no group-only sponsors.
-	 */
-	public function test_run_ignores_groups_while_disabled() {
-		list( , $site_id, , $sponsor_b ) = $this->make_propagation_setup();
-
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false', 20 );
-
-		$summary = MES_Propagator::run();
-
-		$this->assertSame( 0, $summary['sponsors_added'] );
-		$this->assertArrayNotHasKey( $sponsor_b, $this->get_site_sponsors_by_mes_id( $site_id ) );
 	}
 
 	/**

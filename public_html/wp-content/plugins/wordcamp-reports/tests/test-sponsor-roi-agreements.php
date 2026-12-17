@@ -166,6 +166,17 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row scoped to a group that's been deleted still counts toward the agreement.
+	 */
+	public function test_row_scoped_to_a_deleted_group_still_counts() {
+		$mes_id = $this->agreement( array( $this->row( array( 'group_id' => 999999 ) ) ) );
+		$totals = $this->report()->get_agreement_totals();
+
+		$this->assertSame( 1200.0, $totals[ $mes_id ]['amount_usd'] );
+		$this->assertSame( 0, $totals[ $mes_id ]['skipped'] );
+	}
+
+	/**
 	 * A row reaching past the range counts only the days inside it.
 	 */
 	public function test_agreement_row_is_prorated_by_overlapping_days() {
@@ -345,6 +356,50 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 
 		$this->assertSame( 0.0, $totals[ $mes_id ]['amount_usd'] );
 		$this->assertNotEmpty( $report->error->get_error_messages() );
+	}
+
+	/**
+	 * A failed rate lookup reaches the report screen as an error, with no results under it.
+	 */
+	public function test_render_html_shows_a_failed_rate_lookup() {
+		$this->agreement( array( $this->row( array( 'currency' => 'EUR' ) ) ) );
+
+		$options = array(
+			'cache_data' => false,
+			'public'     => false,
+		);
+
+		$report = new class( '2025-01-01', '2025-12-31', 0, $options ) extends Sponsor_ROI {
+			/**
+			 * No camp rows, so only the agreement's amount needs a rate.
+			 *
+			 * @return array
+			 */
+			public function get_data() {
+				return array();
+			}
+		};
+
+		$report->xrt = new class() {
+			/**
+			 * Stubbed rates lookup that fails.
+			 *
+			 * @param string $date
+			 *
+			 * @return \WP_Error
+			 */
+			public function get_rates( $date ) {
+				return new \WP_Error( 'request_error', 'API down' );
+			}
+		};
+
+		ob_start();
+		$report->render_html();
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'notice-error', $html );
+		$this->assertStringContainsString( 'API down', $html );
+		$this->assertStringNotContainsString( 'MES agreement #', $html );
 	}
 
 	/**

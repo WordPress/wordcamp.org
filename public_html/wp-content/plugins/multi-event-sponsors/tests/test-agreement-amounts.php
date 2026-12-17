@@ -215,7 +215,6 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 			'no start date'       => array( array( 'start' => '' ), 'Enter a start and an end date.' ),
 			'impossible date'     => array( array( 'start' => '2027-02-30' ), 'Enter a start and an end date.' ),
 			'end before start'    => array( array( 'end' => '2026-12-31' ), 'The end date is before the start date.' ),
-			'group doesnt exist'  => array( array( 'group_id' => '999999' ), 'That sponsor group no longer exists.' ),
 		);
 	}
 
@@ -454,5 +453,122 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'The end date is before the start date.', $html );
 		$this->assertStringContainsString( 'name="' . MES_Agreement_Amounts::NONCE_FIELD . '"', $html );
 		$this->assertStringContainsString( 'The amounts appear in the Sponsor ROI report to anyone who can run it', $html );
+	}
+
+	/**
+	 * Render the box for an agreement.
+	 *
+	 * @param int $mes_id
+	 *
+	 * @return string
+	 */
+	protected function render_box( $mes_id ) {
+		ob_start();
+		$GLOBALS['mes_agreement_amounts']->render_meta_box( get_post( $mes_id ) );
+
+		return ob_get_clean();
+	}
+
+	/**
+	 * A group that's been deleted stays on the row, and the row still counts.
+	 */
+	public function test_sanitize_rows_keeps_a_deleted_group_without_an_error() {
+		$rows = MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'group_id' => '999999' ) ) ) );
+
+		$this->assertSame( 999999, $rows[0]['group_id'] );
+		$this->assertSame( '', $rows[0]['error'] );
+	}
+
+	/**
+	 * Saving keeps the deleted group, rather than re-scoping the row.
+	 */
+	public function test_save_keeps_a_deleted_group() {
+		$mes_id = $this->create_agreement();
+
+		$this->submit( array( $this->valid_row( array( 'group_id' => '999999' ) ) ) );
+		$this->save( $mes_id );
+
+		$rows = MES_Agreement_Amounts::get_rows( $mes_id );
+
+		$this->assertSame( 999999, $rows[0]['group_id'] );
+		$this->assertSame( '', $rows[0]['error'] );
+	}
+
+	/**
+	 * The box keeps a deleted group selected and says what it means, without calling it an error.
+	 */
+	public function test_render_keeps_a_deleted_group_selected() {
+		$mes_id = $this->create_agreement();
+
+		update_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'group_id' => '999999' ) ) ) ) );
+		$html = $this->render_box( $mes_id );
+
+		$this->assertStringContainsString( "<option value=\"999999\" selected='selected'>", $html );
+		$this->assertStringContainsString( 'Deleted group (#999999)', $html );
+		$this->assertStringContainsString( 'That sponsor group no longer exists. The amount still counts toward the agreement. Pick another group, or Whole agreement.', $html );
+		$this->assertStringNotContainsString( 'mes-agreement-amounts-error', $html );
+	}
+
+	/**
+	 * A row on a group that exists shows that group, with nothing about deleted groups.
+	 */
+	public function test_render_shows_an_existing_group_without_the_deleted_group_note() {
+		$mes_id = $this->create_agreement();
+		$group  = wp_insert_term( 'Europe', MES_Sponsor_Group::TAXONOMY_SLUG );
+
+		update_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'group_id' => (string) $group['term_id'] ) ) ) ) );
+		$html = $this->render_box( $mes_id );
+
+		$this->assertMatchesRegularExpression( '/<option value="' . $group['term_id'] . '"\\s+selected=\'selected\'>/', $html );
+		$this->assertStringNotContainsString( 'Deleted group', $html );
+		$this->assertStringNotContainsString( 'mes-agreement-amounts-notice', $html );
+	}
+
+	/**
+	 * A row with a deleted group and a real problem shows both.
+	 */
+	public function test_render_shows_an_error_and_a_deleted_group_together() {
+		$mes_id = $this->create_agreement();
+		$row    = $this->valid_row(
+			array(
+				'group_id' => '999999',
+				'end'      => '2026-12-31',
+			)
+		);
+
+		update_post_meta( $mes_id, MES_Agreement_Amounts::META_KEY, MES_Agreement_Amounts::sanitize_rows( array( $row ) ) );
+		$html = $this->render_box( $mes_id );
+
+		$this->assertStringContainsString( 'The end date is before the start date.', $html );
+		$this->assertStringContainsString( "<option value=\"999999\" selected='selected'>", $html );
+		$this->assertStringContainsString( 'That sponsor group no longer exists. Pick another group, or Whole agreement.', $html );
+
+		// The row has an error, so it doesn't count: the note mustn't say it does.
+		$this->assertStringNotContainsString( 'still counts', $html );
+	}
+
+	/**
+	 * The box and its save are hooked to the mes post type's own actions.
+	 */
+	public function test_hooks_are_registered() {
+		$amounts = $GLOBALS['mes_agreement_amounts'];
+
+		$this->assertSame( 10, has_action( 'add_meta_boxes_' . MES_Sponsor::POST_TYPE_SLUG, array( $amounts, 'add_meta_box' ) ) );
+		$this->assertSame( 10, has_action( 'save_post_' . MES_Sponsor::POST_TYPE_SLUG, array( $amounts, 'save' ) ) );
+	}
+
+	/**
+	 * Saving an agreement through WordPress's own hook stores the rows.
+	 */
+	public function test_save_runs_through_its_hook() {
+		$mes_id = $this->create_agreement();
+
+		$this->submit( array( $this->valid_row() ) );
+		do_action( 'save_post_' . MES_Sponsor::POST_TYPE_SLUG, $mes_id, get_post( $mes_id ), true );
+
+		$rows = MES_Agreement_Amounts::get_rows( $mes_id );
+
+		$this->assertCount( 1, $rows );
+		$this->assertSame( '', $rows[0]['error'] );
 	}
 }

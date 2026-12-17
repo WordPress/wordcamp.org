@@ -19,6 +19,12 @@ class MES_Link_Sponsor {
 	public const META_KEY = '_mes_roi_agreement_id';
 
 	/**
+	 * Network option counting real links and unlinks. The Sponsor ROI report puts it in its cache
+	 * key, so a change shows the next time the report runs instead of when the cache expires.
+	 */
+	public const LINKS_CHANGED_OPTION = 'mes_roi_links_changed';
+
+	/**
 	 * Link a camp's sponsor post to an agreement.
 	 *
 	 * @param int  $site_id    The camp's site.
@@ -35,11 +41,21 @@ class MES_Link_Sponsor {
 			$error = sprintf( 'There is no Multi-Event Sponsor %d.', $mes_id );
 		}
 
+		if ( ! $error && 'trash' === self::get_central_post_status( $mes_id ) ) {
+			$error = sprintf( 'Agreement %d is in the Trash.', $mes_id );
+		}
+
+		$linked_mes_id = 0;
+
 		if ( ! $error ) {
 			$pushed_mes_id = absint( self::get_sponsor_meta( $site_id, $sponsor_id, '_mes_id' ) );
+			$linked_mes_id = absint( self::get_sponsor_meta( $site_id, $sponsor_id, self::META_KEY ) );
 
 			if ( $pushed_mes_id ) {
 				$error = sprintf( 'That sponsor post is already linked to agreement %d by a push.', $pushed_mes_id );
+			} elseif ( $linked_mes_id && $linked_mes_id !== $mes_id ) {
+				// Moving a link is a decision about two portfolios, so it takes an unlink first.
+				$error = sprintf( 'That sponsor post is already linked to agreement %d. Unlink it first with --unlink.', $linked_mes_id );
 			}
 		}
 
@@ -50,10 +66,20 @@ class MES_Link_Sponsor {
 			);
 		}
 
+		if ( $linked_mes_id === $mes_id ) {
+			// Already linked to this agreement: nothing to write.
+			return array(
+				'linked' => true,
+				'error'  => '',
+			);
+		}
+
 		if ( ! $dry_run ) {
 			switch_to_blog( $site_id );
 			update_post_meta( $sponsor_id, self::META_KEY, $mes_id );
 			restore_current_blog();
+
+			self::bump_links_changed();
 		}
 
 		return array(
@@ -89,12 +115,23 @@ class MES_Link_Sponsor {
 			switch_to_blog( $site_id );
 			delete_post_meta( $sponsor_id, self::META_KEY );
 			restore_current_blog();
+
+			self::bump_links_changed();
 		}
 
 		return array(
 			'unlinked' => true,
 			'error'    => '',
 		);
+	}
+
+	/**
+	 * Count a link or unlink, so the Sponsor ROI report's cached results go stale.
+	 *
+	 * A counter rather than a timestamp: two changes in the same second must still move it.
+	 */
+	protected static function bump_links_changed(): void {
+		update_site_option( self::LINKS_CHANGED_OPTION, (int) get_site_option( self::LINKS_CHANGED_OPTION, 0 ) + 1 );
 	}
 
 	/**
@@ -158,6 +195,21 @@ class MES_Link_Sponsor {
 		restore_current_blog();
 
 		return $value;
+	}
+
+	/**
+	 * The status of a post on central.
+	 *
+	 * @param int $post_id
+	 *
+	 * @return string|false
+	 */
+	protected static function get_central_post_status( int $post_id ) {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		$status = get_post_status( $post_id );
+		restore_current_blog();
+
+		return $status;
 	}
 
 	/**

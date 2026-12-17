@@ -597,6 +597,30 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Linking or unlinking a sponsor post moves the cache key, so the next run recalculates.
+	 */
+	public function test_cache_key_changes_when_links_change() {
+		$before = $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' );
+
+		update_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION, (int) get_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION, 0 ) + 1 );
+
+		$after = $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' );
+
+		$this->assertNotSame( $before, $after );
+		$this->assertSame( $after, $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' ) );
+		$this->assertStringContainsString( 'links-', $after );
+	}
+
+	/**
+	 * Before anything has been linked, the key carries a 0, with no warning.
+	 */
+	public function test_cache_key_starts_at_links_0() {
+		delete_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION );
+
+		$this->assertStringContainsString( '_links-0_', $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' ) );
+	}
+
+	/**
 	 * A range that ends at the start of today gets the short cache expiry.
 	 *
 	 * `generate_cache_duration()` compares against the beginning of the current

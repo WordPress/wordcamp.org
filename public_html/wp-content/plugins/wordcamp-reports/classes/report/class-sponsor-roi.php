@@ -92,6 +92,16 @@ class Sponsor_ROI extends Base {
 	const LINKED_AGREEMENT_META = '_mes_roi_agreement_id';
 
 	/**
+	 * Network option holding a count of sponsor post links and unlinks.
+	 *
+	 * Written by `wp mes link-sponsor` (`MES_Link_Sponsor` in multi-event-sponsors). It's part of the
+	 * cache key, so a link or unlink shows the next time the report runs, not when the cache expires.
+	 *
+	 * @var string
+	 */
+	const LINKS_CHANGED_OPTION = 'mes_roi_links_changed';
+
+	/**
 	 * Report name.
 	 *
 	 * @var string
@@ -247,6 +257,7 @@ class Sponsor_ROI extends Base {
 		$cache_key_segments = array(
 			parent::get_cache_key(),
 			'v' . self::CACHE_VERSION,
+			'links-' . (int) get_site_option( self::LINKS_CHANGED_OPTION, 0 ),
 			$this->range->generate_cache_key_segment(),
 		);
 

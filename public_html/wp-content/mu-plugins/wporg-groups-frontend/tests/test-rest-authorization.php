@@ -202,6 +202,14 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				$request->set_body_params( array( 'title' => 'Authorization Matrix Group' ) );
 				return $request;
 
+			case 'GET /local-sponsors':
+				return new WP_REST_Request( 'GET', '/wporg-groups/v1/local-sponsors' );
+
+			case 'POST /local-sponsors':
+				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/local-sponsors' );
+				$request->set_body_params( array( 'sponsors' => array( array( 'name' => 'Authorization Matrix Venue' ) ) ) );
+				return $request;
+
 			case 'GET /members':
 				return new WP_REST_Request( 'GET', '/wporg-groups/v1/members' );
 
@@ -411,6 +419,22 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				'outsider'        => 403,
 			),
 			'POST /group-info' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
+
+			// Local sponsors: the same gate as the other group settings (#2659).
+			'GET /local-sponsors' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
+			'POST /local-sponsors' => array(
 				'anonymous'       => 401,
 				'member'          => 403,
 				'event_organiser' => 403,

@@ -6,7 +6,7 @@
 	"title": "Sponsors",
 	"category": "widgets",
 	"icon": "awards",
-	"description": "Displays the network's sponsors — logo, name, description and link — identically on every group site.",
+	"description": "Displays the group's own sponsors, then the network's sponsors — logo, name, description and link.",
 	"attributes": {
 		"limit": {
 			"type": "number",

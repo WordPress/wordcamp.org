@@ -52,6 +52,7 @@ require_once __DIR__ . '/inc/class-ownership-transfer-controller.php';
 require_once __DIR__ . '/inc/notifications.php';
 require_once __DIR__ . '/inc/group-message.php';
 require_once __DIR__ . '/inc/sponsors.php';
+require_once __DIR__ . '/inc/local-sponsors.php';
 require_once __DIR__ . '/inc/upload-space.php';
 
 /**
@@ -84,6 +85,7 @@ function bootstrap(): void {
 	Blocks\bootstrap();
 	Block_Directives\bootstrap();
 	REST\bootstrap();
+	Local_Sponsors\bootstrap();
 	Post_Titles\bootstrap();
 	Export\bootstrap();
 	RSVP_Questions\bootstrap();

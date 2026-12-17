@@ -18,6 +18,7 @@ import { __ } from '@wordpress/i18n';
 
 import EventsTab from './events-tab';
 import VenuesTab from './venues-tab';
+import SponsorsTab from './sponsors-tab';
 import MembersTab from './members-tab';
 import DesignTab from './design-tab';
 import AboutTab from './about-tab';
@@ -26,6 +27,7 @@ import ExportTab from './export-tab';
 const TABS = [
 	{ name: 'events', title: __( 'Events', 'wordcamporg' ) },
 	{ name: 'venues', title: __( 'Venues', 'wordcamporg' ) },
+	{ name: 'sponsors', title: __( 'Sponsors', 'wordcamporg' ) },
 	{ name: 'members', title: __( 'Members', 'wordcamporg' ) },
 	{ name: 'design', title: __( 'Design', 'wordcamporg' ) },
 	{ name: 'about', title: __( 'About', 'wordcamporg' ) },
@@ -73,6 +75,8 @@ export default function SettingsApp( {
 					return h( EventsTab );
 				case 'venues':
 					return h( VenuesTab );
+				case 'sponsors':
+					return h( SponsorsTab );
 				case 'members':
 					return h( MembersTab, { canManageRoles } );
 				case 'design':

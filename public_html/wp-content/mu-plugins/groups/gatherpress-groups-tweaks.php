@@ -168,37 +168,9 @@ add_filter(
 );
 
 /**
- * Grant edit_theme_options to editors so they can use the Site Editor
- * to customize their group site appearance (templates, colors, etc.).
- */
-add_filter(
-	'user_has_cap',
-	static function ( array $allcaps, array $caps, array $args, $user ): array {
-		if ( ! in_array( 'edit_theme_options', $caps, true ) ) {
-			return $allcaps;
-		}
-
-		// Grant to editors (group organizers).
-		if ( ! empty( $allcaps['edit_others_posts'] ) ) {
-			$allcaps['edit_theme_options'] = true;
-		}
-
-		return $allcaps;
-	},
-	10,
-	4
-);
-
-/**
  * The theme every group site runs.
  */
 const GROUP_SITE_THEME = 'groups-site';
-
-/**
- * Template parts every group shares, so each one keeps the same header, local
- * nav, breadcrumbs, and footer (#2368).
- */
-const LOCKED_TEMPLATE_PARTS = array( 'header', 'footer' );
 
 /**
  * Keep theme switching to network admins.
@@ -298,38 +270,6 @@ function keep_locked_blocks_visible( array $parsed_block ): array {
 	return $parsed_block;
 }
 add_filter( 'render_block_data', __NAMESPACE__ . '\keep_locked_blocks_visible' );
-
-/**
- * Reject saves to the shared header and footer parts from anyone but network
- * admins.
- *
- * Other templates and global styles stay editable. Resetting a part to the
- * theme's version is still allowed, since that restores the shared one.
- *
- * @param \stdClass|\WP_Error $changes Template part about to be saved.
- * @param \WP_REST_Request    $request Request saving it.
- * @return \stdClass|\WP_Error
- */
-function protect_locked_template_parts( $changes, $request ) {
-	if ( is_wp_error( $changes ) || current_user_can( 'manage_network' ) ) {
-		return $changes;
-	}
-
-	// A new part only gets its slug from the request, after this filter, and
-	// `wp_insert_post()` sanitizes it then, so `HEADER` would save as `header`.
-	$slug = sanitize_title( $changes->post_name ?? $request['slug'] ?? '' );
-
-	if ( in_array( $slug, LOCKED_TEMPLATE_PARTS, true ) ) {
-		return new \WP_Error(
-			'groups_locked_template_part',
-			__( 'Every group shares this header and footer, so they can\'t be changed here.', 'wordcamporg' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
-	}
-
-	return $changes;
-}
-add_filter( 'rest_pre_insert_wp_template_part', __NAMESPACE__ . '\protect_locked_template_parts', 10, 2 );
 
 /**
  * When searching on the events archive, keep the archive template active

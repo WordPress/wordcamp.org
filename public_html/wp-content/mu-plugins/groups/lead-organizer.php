@@ -4,8 +4,9 @@
  *
  * Organizers used to hold `administrator`, which also opened wp-admin's
  * Users, Plugins, Tools and Settings screens. The lead now holds this role
- * instead: an editor's capabilities plus the Site Editor and ownership
- * transfer. `administrator` stays for ops and support accounts.
+ * instead: an editor's capabilities plus ownership transfer. Like editors, it
+ * has no Site Editor, since every group uses the Groups theme's templates and
+ * styles as they are. `administrator` stays for ops and support accounts.
  *
  * Only loaded on the Groups network, via
  * `load-other-mu-plugins.php::wcorg_include_network_only_plugins()`.
@@ -44,8 +45,7 @@ function register_role( WP_Roles $wp_roles ): void {
 	$capabilities = array_merge(
 		$editor,
 		array(
-			'edit_theme_options' => true,
-			TRANSFER_CAPABILITY  => true,
+			TRANSFER_CAPABILITY => true,
 		)
 	);
 

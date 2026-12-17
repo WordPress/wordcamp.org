@@ -61,6 +61,7 @@ use WordCamp\Groups\Frontend\Event_Language;
 use WordCamp\Groups\Frontend\Group_Location;
 use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
+use WordCamp\Groups\Lead_Organizer;
 use WordCamp\Logger;
 use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WordPressdotorg\MU_Plugins\Utilities\Meetup_Client;
@@ -139,8 +140,8 @@ const FOUNDED_OPTION       = 'wporg_meetup_founded_date';
  * Meetup's organizers and co-organizers run the group, the full "Organizer"
  * tier here (`editor`); assistant and event organizers run events, the "Event
  * Organizer" tier (`author`). See `Frontend\Capabilities\ORGANIZER_ROLES`.
- * Nobody is ever made an `administrator` by an import -- that stays with the
- * lead organizer the site was created for.
+ * Nobody is ever made the lead organizer by an import -- that stays with the
+ * organizer the site was created for.
  */
 const MEETUP_ORGANIZER_ROLES = array(
 	'ORGANIZER'       => 'editor',
@@ -153,11 +154,12 @@ const MEETUP_ORGANIZER_ROLES = array(
  * How the site roles rank, so an import only ever promotes.
  */
 const ROLE_RANK = array(
-	'subscriber'    => 0,
-	'contributor'   => 0,
-	'author'        => 1,
-	'editor'        => 2,
-	'administrator' => 3,
+	'subscriber'        => 0,
+	'contributor'       => 0,
+	'author'            => 1,
+	'editor'            => 2,
+	'administrator'     => 3,
+	Lead_Organizer\ROLE => 3,
 );
 
 /**
@@ -4019,17 +4021,7 @@ function event_author( array $event, bool $match_people, bool $match_organizers 
 		}
 	}
 
-	$admins = get_users(
-		array(
-			'blog_id' => get_current_blog_id(),
-			'role'    => 'administrator',
-			'orderby' => 'ID',
-			'number'  => 1,
-			'fields'  => 'ID',
-		)
-	);
-
-	return $admins ? (int) $admins[0] : 0;
+	return Lead_Organizer\get_lead_id( get_current_blog_id() );
 }
 
 /**
@@ -4591,7 +4583,7 @@ function plan_organizers( int $site_id, array $organizers ): array {
  *
  * Matched by email to existing WordPress.org accounts only. Only ever
  * promotes: someone already in that role or higher keeps theirs, and nobody
- * is made an administrator (see `MEETUP_ORGANIZER_ROLES`). And only once:
+ * is made the lead (see `MEETUP_ORGANIZER_ROLES`). And only once:
  * an organizer an earlier import handled is left alone, so a group that
  * demotes one doesn't see them promoted back.
  *

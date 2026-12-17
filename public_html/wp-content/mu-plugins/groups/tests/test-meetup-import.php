@@ -4853,15 +4853,12 @@ class Test_Meetup_Import extends Groups_TestCase {
 	 */
 	public function test_event_author_falls_back_to_lead_organizer() {
 		$lead = self::factory()->user->create();
-		add_user_to_blog( $this->site_id, $lead, 'administrator' );
+		add_user_to_blog( $this->site_id, $lead, 'lead_organizer' );
 
 		wp_set_current_user( 0 );
 		Meetup_Import\import_events( $this->site_id, array( Meetup_Import\normalize_event( $this->raw_event() ) ) );
 
-		$author = (int) $this->find_event( '315889305' )->post_author;
-
-		$this->assertNotSame( 0, $author );
-		$this->assertContains( 'administrator', ( new \WP_User( $author, '', $this->site_id ) )->roles );
+		$this->assertSame( $lead, (int) $this->find_event( '315889305' )->post_author );
 	}
 
 	/**

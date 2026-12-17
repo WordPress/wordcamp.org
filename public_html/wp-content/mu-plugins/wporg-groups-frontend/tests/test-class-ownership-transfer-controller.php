@@ -145,10 +145,10 @@ class Test_Groups_Ownership_Transfer_Controller extends Groups_TestCase {
 
 	/**
 	 * GET returns eligible candidates (editor tier) and current owners
-	 * (administrator tier), and reflects whether the viewer can initiate.
+	 * (the lead organizer), and reflects whether the viewer can initiate.
 	 */
 	public function test_get_item_reports_state() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$author_id    = self::factory()->user->create( array( 'role' => 'author' ) );
 
@@ -166,11 +166,11 @@ class Test_Groups_Ownership_Transfer_Controller extends Groups_TestCase {
 	}
 
 	/**
-	 * Only the site's administrator, or a super admin, passes the initiate
+	 * Only the group's lead organizer, or a super admin, passes the initiate
 	 * permission check.
 	 */
 	public function test_initiate_permissions_check() {
-		$owner_id  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id  = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		wp_set_current_user( $owner_id );
@@ -187,7 +187,7 @@ class Test_Groups_Ownership_Transfer_Controller extends Groups_TestCase {
 	 * defaults to them — but a mismatched value is rejected outright.
 	 */
 	public function test_owner_initiate_defaults_from_user_to_self() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$other_id     = self::factory()->user->create();
 
@@ -213,7 +213,7 @@ class Test_Groups_Ownership_Transfer_Controller extends Groups_TestCase {
 	 * `fromUserId` explicitly.
 	 */
 	public function test_super_admin_initiate_requires_from_user() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		$admin_id = self::factory()->user->create();
@@ -246,7 +246,7 @@ class Test_Groups_Ownership_Transfer_Controller extends Groups_TestCase {
 	 * Accept, decline, and cancel each report the state through their own routes.
 	 */
 	public function test_accept_decline_cancel_report_updated_state() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		// Accepting emails the network admins for approval, and a network with

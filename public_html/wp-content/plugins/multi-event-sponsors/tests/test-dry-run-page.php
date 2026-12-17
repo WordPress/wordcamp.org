@@ -28,40 +28,12 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Create a region + level + sponsor (mapped via the region) + camp (in the region).
-	 *
-	 * Mirrors the fixture in Test_MES_Migrate_Groups so this suite can assert the
-	 * same "nothing written" property through the screen's own entry point.
-	 *
-	 * @return int The WordCamp post ID.
-	 */
-	protected function make_legacy_setup() {
-		$region_id = self::factory()->term->create(
-			array(
-				'taxonomy' => MES_Region::TAXONOMY_SLUG,
-				'name'     => 'EU',
-			)
-		);
-
-		$level_id   = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( $region_id => $level_id ) );
-
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => WCPT_POST_TYPE_ID ) );
-
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', $region_id );
-
-		return $wordcamp_id;
-	}
-
-	/**
 	 * A user without the capability cannot preview.
 	 */
 	public function test_run_task_requires_capability() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
-		$result = MES_Dry_Run_Page::run_task( 'migrate-groups' );
+		$result = MES_Dry_Run_Page::run_task( 'propagate' );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'mes_dry_run_forbidden', $result->get_error_code() );
@@ -87,37 +59,9 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 	 */
 	public function test_tasks_is_a_closed_set() {
 		$this->assertSame(
-			array( 'migrate-groups', 'propagate', 'seed-flagships' ),
+			array( 'propagate', 'seed-flagships' ),
 			array_keys( MES_Dry_Run_Page::tasks() )
 		);
-	}
-
-	/**
-	 * The migration preview reports counts and writes nothing.
-	 *
-	 * The reason this screen exists: the same assertion as the CLI dry-run test,
-	 * reached through the screen's own entry point.
-	 */
-	public function test_run_task_migrate_previews_without_writing() {
-		wp_set_current_user( $this->admin_id );
-
-		$wordcamp_id = $this->make_legacy_setup();
-
-		$summary = MES_Dry_Run_Page::run_task( 'migrate-groups' );
-
-		$this->assertSame( 1, $summary['groups_created'] );
-		$this->assertSame( 1, $summary['camps_assigned'] );
-		$this->assertSame( 1, $summary['sponsors_migrated'] );
-
-		$created_groups = get_terms(
-			array(
-				'taxonomy'   => MES_Sponsor_Group::TAXONOMY_SLUG,
-				'hide_empty' => false,
-			)
-		);
-
-		$this->assertSame( array(), $created_groups );
-		$this->assertSame( array(), MES_Sponsor_Group::get_camp_groups( $wordcamp_id ) );
 	}
 
 	/**
@@ -206,8 +150,6 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 	 * Every preview's real summary renders, including the list-valued keys.
 	 */
 	public function test_render_shows_each_preview_result() {
-		$this->make_legacy_setup();
-
 		foreach ( array_keys( MES_Dry_Run_Page::tasks() ) as $task ) {
 			wp_set_current_user( $this->admin_id );
 
@@ -218,9 +160,9 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Skipped regions and camps are listed by ID and name, and an empty list says so.
+	 * Skipped camps are listed by ID and name, and an empty list says so.
 	 */
-	public function test_render_lists_skipped_regions_and_camps() {
+	public function test_render_lists_skipped_camps() {
 		$camp_id = self::factory()->post->create( array(
 			'post_type'  => WCPT_POST_TYPE_ID,
 			'post_title' => 'WordCamp Nowhere',
@@ -236,16 +178,7 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 		$this->assertStringContainsString( '2', $html );
 		$this->assertStringContainsString( $camp_id . ': WordCamp Nowhere', $html );
 
-		$migrate = array(
-			'groups_created'  => 0,
-			'regions_skipped' => array( 12 => 'EU & Africa' ),
-		);
-
-		$html = $this->render_with_result( 'migrate-groups', $migrate );
-
-		$this->assertStringContainsString( '12: EU &amp; Africa', $html );
-
-		$html = $this->render_with_result( 'migrate-groups', array( 'regions_skipped' => array() ) );
+		$html = $this->render_with_result( 'propagate', array( 'camps_skipped_no_author' => array() ) );
 
 		$this->assertStringContainsString( 'none', $html );
 	}

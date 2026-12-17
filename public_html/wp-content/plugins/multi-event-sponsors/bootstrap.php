@@ -18,7 +18,6 @@ require_once __DIR__ . '/classes/mes-sponsor-group.php';
 require_once __DIR__ . '/classes/mes-agreement-amounts.php';
 require_once( __DIR__ . '/classes/mes-sponsorship-level.php' );
 require_once( __DIR__ . '/classes/mes-privacy.php' );
-require_once __DIR__ . '/includes/class-mes-migrate-groups.php';
 require_once __DIR__ . '/includes/class-mes-propagator.php';
 require_once __DIR__ . '/includes/class-mes-flagships.php';
 require_once __DIR__ . '/includes/class-mes-dry-run-page.php';
@@ -36,20 +35,6 @@ $GLOBALS['mes_agreement_amounts'] = new MES_Agreement_Amounts();
 register_activation_hook( __FILE__, array( $GLOBALS['multi_event_sponsors'], 'activate' ) );
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
-	WP_CLI::add_command(
-		'mes migrate-groups',
-		function ( $args, $assoc_args ) {
-			$dry_run = isset( $assoc_args['dry-run'] );
-			$summary = MES_Migrate_Groups::run( $dry_run );
-
-			foreach ( $summary['regions_skipped'] as $region_id => $region_name ) {
-				WP_CLI::warning( sprintf( 'Skipped region %d (%s): a sponsor group already has that name.', $region_id, $region_name ) );
-			}
-
-			WP_CLI::log( ( $dry_run ? '[dry-run] ' : '' ) . wp_json_encode( $summary ) );
-		}
-	);
-
 	WP_CLI::add_command(
 		'mes propagate',
 		function ( $args, $assoc_args ) {

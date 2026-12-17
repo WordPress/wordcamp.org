@@ -2,7 +2,7 @@
 /**
  * Read-only previews of the sponsor-group maintenance commands.
  *
- * `wp mes migrate-groups`, `wp mes propagate` and `wp mes seed-flagships` all
+ * `wp mes propagate` and `wp mes seed-flagships` both
  * accept `--dry-run` and report what they would change without writing. Running
  * a shell command needs access that not everyone responsible for the rollout
  * decision has, so this screen exposes the *dry runs only*, in wp-admin.
@@ -60,7 +60,6 @@ class MES_Dry_Run_Page {
 	 */
 	public static function tasks() {
 		return array(
-			'migrate-groups' => __( 'Migrate sponsor regions to groups', 'wordcamporg' ),
 			'propagate'      => __( 'Propagate sponsors to their camps', 'wordcamporg' ),
 			'seed-flagships' => __( 'Seed the flagship events group', 'wordcamporg' ),
 		);
@@ -106,9 +105,6 @@ class MES_Dry_Run_Page {
 		}
 
 		switch ( $task ) {
-			case 'migrate-groups':
-				return MES_Migrate_Groups::run( true );
-
 			case 'propagate':
 				return MES_Propagator::run( 0, true );
 

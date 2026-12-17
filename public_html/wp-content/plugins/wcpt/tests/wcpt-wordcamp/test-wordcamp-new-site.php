@@ -608,9 +608,9 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 	}
 
 	/**
-	 * An event in a sponsor group but with no region still gets its site.
+	 * An event in a sponsor group gets its site.
 	 *
-	 * The group is enough to import its multi-event sponsors, the same as `maybe_push_mes()` allows.
+	 * The group is what its multi-event sponsors are imported from, the same as `maybe_push_mes()`.
 	 *
 	 * @covers WordCamp_New_Site::maybe_create_new_sites
 	 */
@@ -625,26 +625,96 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 	}
 
 	/**
-	 * An event with a sponsor region gets its site, as before groups existed.
+	 * An event with only a sponsor region gets no site: a region no longer brings any sponsors.
 	 *
 	 * @covers WordCamp_New_Site::maybe_create_new_sites
 	 */
-	public function test_maybe_create_new_sites_creates_a_site_for_a_region_event() {
-		$region_id = self::factory()->term->create( array( 'taxonomy' => \MES_Region::TAXONOMY_SLUG ) );
-		$event     = $this->create_event( array(
+	public function test_maybe_create_new_sites_skips_a_region_only_event() {
+		$event = $this->create_event( array(
 			'URL'                        => 'https://regioncamp.wordcamp.test/2027/',
-			'Multi-Event Sponsor Region' => $region_id,
+			'Multi-Event Sponsor Region' => 4242,
 		) );
 
-		$this->assertSame( array( 'https://regioncamp.wordcamp.test/2027/' ), $this->attempted_site_urls( $event ) );
+		$this->assertSame( array(), $this->attempted_site_urls( $event ) );
 	}
 
 	/**
-	 * An event with neither a region nor a group still gets no site, since there'd be no sponsors to import.
+	 * Whether `maybe_push_mes()` gets as far as gathering the camp's sponsors, with the push box ticked.
+	 *
+	 * It stops there, before touching any site.
+	 *
+	 * @param int $wordcamp_id
+	 *
+	 * @return bool
+	 */
+	protected function push_reaches_the_sponsors( $wordcamp_id ) {
+		$new_site = new class() extends WordCamp_New_Site {
+			/**
+			 * Stop the push where it would gather the sponsors.
+			 *
+			 * @param int $wordcamp_id
+			 *
+			 * @throws \RuntimeException Always.
+			 */
+			protected function get_assigned_sponsor_data( $wordcamp_id ) {
+				throw new \RuntimeException( 'reached' );
+			}
+		};
+
+		$network_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- unset below.
+		$GLOBALS['super_admins'] = array( get_userdata( $network_admin )->user_login );
+		wp_set_current_user( $network_admin );
+
+		$_POST[ wcpt_key_to_str( 'push-mes-sponsors', 'wcpt_' ) ] = '1';
+
+		try {
+			$new_site->maybe_push_mes( $wordcamp_id );
+		} catch ( \RuntimeException $exception ) {
+			return 'reached' === $exception->getMessage();
+		} finally {
+			unset( $_POST[ wcpt_key_to_str( 'push-mes-sponsors', 'wcpt_' ) ], $GLOBALS['super_admins'] );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Pushing new sponsors does nothing for a camp with only a region.
+	 *
+	 * @covers WordCamp_New_Site::maybe_push_mes
+	 */
+	public function test_maybe_push_mes_does_nothing_for_a_region_only_camp() {
+		$event = $this->create_event( array(
+			'WordPress.org Username'     => 'pushorganizer',
+			'Multi-Event Sponsor Region' => 4242,
+		) );
+
+		$this->assertFalse( $this->push_reaches_the_sponsors( $event ) );
+	}
+
+	/**
+	 * Pushing new sponsors works for a camp in a sponsor group.
+	 *
+	 * @covers WordCamp_New_Site::maybe_push_mes
+	 */
+	public function test_maybe_push_mes_pushes_for_a_group_only_camp() {
+		$group_id = self::factory()->term->create( array( 'taxonomy' => \MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		$event    = $this->create_event( array(
+			'WordPress.org Username'          => 'pushorganizer',
+			\MES_Sponsor_Group::CAMP_META_KEY => array( $group_id ),
+		) );
+
+		$this->assertTrue( $this->push_reaches_the_sponsors( $event ) );
+	}
+
+	/**
+	 * An event with no sponsor group gets no site, since there'd be no sponsors to import.
 	 *
 	 * @covers WordCamp_New_Site::maybe_create_new_sites
 	 */
-	public function test_maybe_create_new_sites_skips_an_event_with_no_region_or_group() {
+	public function test_maybe_create_new_sites_skips_an_event_with_no_group() {
 		$event = $this->create_event( array( 'URL' => 'https://nosponsors.wordcamp.test/2027/' ) );
 
 		$this->assertSame( array(), $this->attempted_site_urls( $event ) );
@@ -661,8 +731,8 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 		$admin         = $GLOBALS['wordcamp_admin'];
 		$network_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$event         = $this->create_event( array(
-			'URL'                        => 'https://typocamp.wordcamp.test/2027/',
-			'Multi-Event Sponsor Region' => self::factory()->term->create( array( 'taxonomy' => \MES_Region::TAXONOMY_SLUG ) ),
+			'URL'                             => 'https://typocamp.wordcamp.test/2027/',
+			\MES_Sponsor_Group::CAMP_META_KEY => array( self::factory()->term->create( array( 'taxonomy' => \MES_Sponsor_Group::TAXONOMY_SLUG ) ) ),
 		) );
 
 		self::factory()->user->create( array( 'user_login' => 'knownorganizer' ) );

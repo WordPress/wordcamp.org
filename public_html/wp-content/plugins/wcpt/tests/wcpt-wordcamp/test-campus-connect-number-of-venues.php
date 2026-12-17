@@ -2,7 +2,7 @@
 
 namespace WordCamp\WCPT\Tests;
 
-use MES_Region;
+use MES_Sponsor_Group;
 use WP_UnitTestCase;
 use WordCamp_Admin;
 
@@ -119,13 +119,13 @@ class Test_Campus_Connect_Number_Of_Venues extends WP_UnitTestCase {
 	 */
 	protected function post_required_fields() {
 		foreach ( WordCamp_Admin::get_required_fields( 'scheduled', $this->event_id ) as $field ) {
-			if ( 'Multi-Event Sponsor Region' !== $field ) {
+			if ( ! in_array( $field, array( 'Multi-Event Sponsor Groups', 'Multi-Event Sponsor Region' ), true ) ) {
 				$_POST[ wcpt_key_to_str( $field, 'wcpt_' ) ] = 'filled in';
 			}
 		}
 
-		$_POST['wcpt_multi-event_sponsor_region'] = (string) self::factory()->term->create(
-			array( 'taxonomy' => MES_Region::TAXONOMY_SLUG )
+		$_POST['wcpt_multi-event_sponsor_groups'] = array(
+			(string) self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) ),
 		);
 	}
 

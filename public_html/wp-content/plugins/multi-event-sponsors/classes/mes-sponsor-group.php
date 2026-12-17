@@ -365,12 +365,14 @@ class MES_Sponsor_Group {
 
 		global $post;
 
-		$groups    = get_terms( array(
+		$groups       = get_terms( array(
 			'taxonomy'   => self::TAXONOMY_SLUG,
 			'hide_empty' => false,
 		) );
-		$selected  = self::get_camp_groups( $post->ID );
-		$protected = WordCamp_Admin::is_protected_field( $key );
+		$selected     = self::get_camp_groups( $post->ID );
+		$protected    = WordCamp_Admin::is_protected_field( $key );
+		$site_id      = get_post_meta( $post->ID, '_site_id', true );
+		$cb_push_name = wcpt_key_to_str( 'push-mes-sponsors', 'wcpt_' );
 
 		require dirname( __DIR__ ) . '/views/template-group-picker.php';
 	}

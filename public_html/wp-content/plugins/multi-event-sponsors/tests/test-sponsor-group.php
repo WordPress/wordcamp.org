@@ -679,4 +679,58 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'one@example.com' ), MES_Sponsor_Group::get_camera_wranglers_for_camp( $wordcamp_id ) );
 	}
+
+	/**
+	 * Render the WordCamp screen's group picker for a camp, the way wcpt does.
+	 *
+	 * @param int $wordcamp_id
+	 *
+	 * @return string The picker's HTML.
+	 */
+	protected function render_picker_for( $wordcamp_id ) {
+		$GLOBALS['post'] = get_post( $wordcamp_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the edit screen sets this.
+
+		ob_start();
+		( new MES_Sponsor_Group() )->render_group_picker( MES_Sponsor_Group::WCPT_FIELD, '', 'wcpt_multi-event_sponsor_groups' );
+
+		return ob_get_clean();
+	}
+
+	/**
+	 * For a camp with a site, the picker offers to push new sponsors to it.
+	 */
+	public function test_group_picker_offers_the_push_checkbox_for_a_camp_with_a_site() {
+		$this->set_current_user_as_wrangler();
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		update_post_meta( $wordcamp_id, '_site_id', 123 );
+
+		$html = $this->render_picker_for( $wordcamp_id );
+
+		$this->assertStringContainsString( 'name="wcpt_push-mes-sponsors"', $html );
+		$this->assertStringContainsString( 'Push new sponsors to site', $html );
+	}
+
+	/**
+	 * Without a site there's nowhere to push to, so the picker doesn't offer it.
+	 */
+	public function test_group_picker_has_no_push_checkbox_without_a_site() {
+		$this->set_current_user_as_wrangler();
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+
+		$this->assertStringNotContainsString( 'push-mes-sponsors', $this->render_picker_for( $wordcamp_id ) );
+	}
+
+	/**
+	 * Someone who can't change the groups isn't offered the push either.
+	 */
+	public function test_group_picker_has_no_push_checkbox_when_the_field_is_protected() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		update_post_meta( $wordcamp_id, '_site_id', 123 );
+
+		$this->assertStringNotContainsString( 'push-mes-sponsors', $this->render_picker_for( $wordcamp_id ) );
+	}
 }

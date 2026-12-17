@@ -1,8 +1,8 @@
 /**
  * Group Settings — Design tab.
  *
- * The group's logo, cover image and site icon, how it writes its event dates
- * and times, and a link to the Full Site Editor for everything else.
+ * The group's logo, cover image and site icon, and how it writes its event
+ * dates and times.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -66,8 +66,6 @@ function toOptions( choices, defaultText ) {
 }
 
 export default function DesignTab() {
-	const editorUrl = window.wporgGroupsEventModal?.siteEditorUrl || '/wp-admin/site-editor.php';
-
 	const [ loading, setLoading ] = useState( true );
 	const [ loadFailed, setLoadFailed ] = useState( false );
 	const [ saving, setSaving ] = useState( false );
@@ -319,22 +317,6 @@ export default function DesignTab() {
 				},
 				__( 'Save', 'wordcamporg' )
 			)
-		),
-
-		h( 'h3', { className: 'wporg-settings-tab__section-title' },
-			__( 'Everything else', 'wordcamporg' )
-		),
-		h( 'p', {},
-			__( 'Use the WordPress Site Editor to customize your group site — change colors, fonts, your pages, and more.', 'wordcamporg' )
-		),
-		h(
-			Button,
-			{
-				variant: 'secondary',
-				href: editorUrl,
-				target: '_self',
-			},
-			__( 'Open Site Editor', 'wordcamporg' )
 		)
 	);
 }

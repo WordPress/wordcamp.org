@@ -366,9 +366,9 @@ just check curl output:
   `wp post create --post_type=page --post_title=Members --post_name=members --post_status=publish`).
 - **wp-admin as each non-admin role**: capability leaks (like the fixed
   `promote_users` escalation) only show here. Can they reach a Users
-  role-promotion UI beyond what the front end allows? Site Editor should be
-  reachable for editors (the `edit_theme_options` grant); confirm the grant
-  unlocks nothing broader.
+  role-promotion UI beyond what the front end allows? Organizers (editors
+  and the lead) have no Site Editor: `wp-admin/site-editor.php` should be
+  refused, with no "Edit site" in the admin bar and no Appearance → Editor.
 - **Anonymous**: public pages render; every interactive action (RSVP, join,
   edit) redirects to login rather than failing silently or 403ing with no
   feedback.
@@ -425,9 +425,8 @@ page 302s to the login form and proves nothing.
     public_html/wp-content/mu-plugins/wporg-groups-frontend \
     public_html/wp-content/mu-plugins/groups --include="*.php"
   ```
-  Each must grant only a plugin-scoped or clearly intentional capability
-  (e.g. `edit_theme_options` for editors' Site Editor access), never an
-  unscoped core capability reachable from stock wp-admin without a
+  Each must grant only a plugin-scoped or clearly intentional capability,
+  never an unscoped core capability reachable from stock wp-admin without a
   plugin-level ceiling. For example, `promote_users` for editors is correct
   through our REST route but also unlocks stock wp-admin's role screen.
   Regression check:

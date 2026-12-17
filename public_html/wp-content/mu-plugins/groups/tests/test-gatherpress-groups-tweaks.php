@@ -107,24 +107,19 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * Editors ("Organizers") are granted `edit_theme_options` so they can use
-	 * the Site Editor to customize their group site — but nothing broader.
-	 * See the `promote_users` regression test in test-capabilities.php for
-	 * the capability that must NOT be granted this way.
+	 * Organizers, whether lead or not, get no Site Editor: every group uses the
+	 * Groups theme's templates and styles as they are. See the `promote_users`
+	 * regression test in test-capabilities.php for another capability they
+	 * must not get.
 	 */
-	public function test_editor_has_edit_theme_options() {
+	public function test_organizers_do_not_have_edit_theme_options() {
 		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$lead_id   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 
-		$this->assertTrue( user_can( $editor_id, 'edit_theme_options' ) );
-	}
-
-	/**
-	 * The `edit_theme_options` grant is scoped to editors only.
-	 */
-	public function test_subscriber_does_not_have_edit_theme_options() {
-		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-
-		$this->assertFalse( user_can( $subscriber_id, 'edit_theme_options' ) );
+		// An unregistered role would have no caps at all, and pass for the wrong reason.
+		$this->assertTrue( user_can( $lead_id, 'edit_others_posts' ), 'The lead role is registered.' );
+		$this->assertFalse( user_can( $editor_id, 'edit_theme_options' ) );
+		$this->assertFalse( user_can( $lead_id, 'edit_theme_options' ) );
 	}
 
 	/**
@@ -2277,8 +2272,9 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * Organizers can't change or add templates or template parts, and the
-	 * editors aren't offered to, but they can reset a saved copy to the theme's.
+	 * Organizers can't save templates, template parts, Global Styles or
+	 * navigation menus, since they have no `edit_theme_options`. Each request
+	 * is refused by core's own capability check, not for another reason.
 	 */
 	public function test_templates_locked_for_organizers() {
 		$this->with_groups_site_theme( array( $this, 'assert_templates_locked' ) );
@@ -2288,60 +2284,63 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	 * The assertions for `test_templates_locked_for_organizers()`.
 	 */
 	public function assert_templates_locked(): void {
-		// A front page saved before the lock, which the organizer can reset.
-		$custom_id = self::factory()->post->create(
-			array(
-				'post_type'    => 'wp_template',
-				'post_name'    => 'front-page',
-				'post_status'  => 'publish',
-				'post_content' => '<!-- wp:site-title /-->',
-			)
-		);
-		wp_set_object_terms( $custom_id, 'groups-site', 'wp_theme' );
-		$this->assertSame( 'custom', get_block_template( 'groups-site//front-page' )->source );
+		$styles_id = \WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
 
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		foreach ( array( 'editor', 'lead_organizer' ) as $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 
-		// What `revision.php` checks before it restores a revision.
-		$this->assertFalse( current_user_can( 'edit_post', $custom_id ) );
+			// An unregistered role would have no caps at all, and fail below
+			// for the wrong reason.
+			$this->assertTrue( current_user_can( 'edit_others_posts' ), "$role is registered" );
 
-		$writes = array(
-			'save template'   => array( 'POST', '/wp/v2/templates/groups-site//page' ),
-			'save saved copy' => array( 'PUT', '/wp/v2/templates/groups-site//front-page' ),
-			'add template'    => array( 'POST', '/wp/v2/templates' ),
-			'save part'       => array( 'POST', '/wp/v2/template-parts/groups-site//footer' ),
-			'add part'        => array( 'POST', '/wp/v2/template-parts' ),
-			'autosave'        => array( 'POST', '/wp/v2/templates/groups-site//page/autosaves' ),
-		);
+			$requests = array(
+				'header'     => $this->rest_request( 'POST', '/wp/v2/template-parts/groups-site//header', array( 'content' => '<!-- wp:site-title /-->' ) ),
+				'footer'     => $this->rest_request( 'POST', '/wp/v2/template-parts/groups-site//footer', array( 'content' => '<!-- wp:site-title /-->' ) ),
+				'front page' => $this->rest_request( 'POST', '/wp/v2/templates/groups-site//front-page', array( 'content' => '<!-- wp:site-title /-->' ) ),
+				'new part'   => $this->rest_request(
+					'POST',
+					'/wp/v2/template-parts',
+					array(
+						'slug'    => 'sidebar',
+						'content' => '<!-- wp:site-title /-->',
+					)
+				),
+			);
 
-		foreach ( $writes as $label => list( $method, $route ) ) {
-			$request = new \WP_REST_Request( $method, $route );
-			$request->set_param( 'slug', 'sidebar' );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+			foreach ( $requests as $label => $request ) {
+				$response = rest_do_request( $request );
 
-			$response = rest_do_request( $request );
+				$this->assertSame( 403, $response->get_status(), "$role: $label" );
+				$this->assertSame( 'rest_cannot_manage_templates', $response->get_data()['code'], "$role: $label" );
+			}
 
-			$this->assertSame( 403, $response->get_status(), $label );
-			$this->assertSame( 'groups_locked_template', $response->get_data()['code'], $label );
+			$response = rest_do_request( $this->rest_request( 'POST', "/wp/v2/global-styles/$styles_id", array( 'styles' => array( 'color' => array( 'background' => '#000000' ) ) ) ) );
+
+			$this->assertSame( 403, $response->get_status(), "$role: global styles" );
+			$this->assertSame( 'rest_cannot_edit', $response->get_data()['code'], "$role: global styles" );
+
+			$response = rest_do_request(
+				$this->rest_request(
+					'POST',
+					'/wp/v2/navigation',
+					array(
+						'title'  => 'Menu',
+						'status' => 'publish',
+					)
+				)
+			);
+
+			$this->assertSame( 403, $response->get_status(), "$role: navigation" );
+			$this->assertSame( 'rest_cannot_create', $response->get_data()['code'], "$role: navigation" );
 		}
 
-		$this->assertSame( 'theme', get_block_template( 'groups-site//page' )->source );
-		$this->assertSame( 'theme', get_block_template( 'groups-site//footer', 'wp_template_part' )->source );
-
-		// The editors hide template editing when the `Allow` header leaves out saves.
-		$request  = new \WP_REST_Request( 'OPTIONS', '/wp/v2/templates/groups-site//page' );
-		$response = rest_send_allow_header( rest_do_request( $request ), rest_get_server(), $request );
-		$this->assertSame( 'GET, DELETE', $response->get_headers()['Allow'] );
-
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/templates/groups-site//front-page' );
-		$request->set_param( 'source', 'theme' );
-
-		$this->assertSame( 200, rest_do_request( $request )->get_status(), 'reset' );
+		$this->assertSame( 'theme', get_block_template( 'groups-site//header', 'wp_template_part' )->source );
 		$this->assertSame( 'theme', get_block_template( 'groups-site//front-page' )->source );
 	}
 
 	/**
-	 * Network admins can still change templates.
+	 * Network admins can still change templates, template parts and Global
+	 * Styles, so the routes refused above do work.
 	 */
 	public function test_templates_editable_by_network_admins() {
 		$this->with_groups_site_theme( array( $this, 'assert_templates_editable' ) );
@@ -2355,64 +2354,34 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		$this->make_network_admin( $super_id );
 		wp_set_current_user( $super_id );
 
-		foreach ( array( '/wp/v2/templates/groups-site//page', '/wp/v2/template-parts/groups-site//header' ) as $route ) {
-			$request = new \WP_REST_Request( 'POST', $route );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+		$styles_id = \WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
 
-			$this->assertSame( 200, rest_do_request( $request )->get_status(), $route );
+		$requests = array(
+			'header'        => $this->rest_request( 'POST', '/wp/v2/template-parts/groups-site//header', array( 'content' => '<!-- wp:site-title /-->' ) ),
+			'front page'    => $this->rest_request( 'POST', '/wp/v2/templates/groups-site//front-page', array( 'content' => '<!-- wp:site-title /-->' ) ),
+			'global styles' => $this->rest_request( 'POST', "/wp/v2/global-styles/$styles_id", array( 'styles' => array( 'color' => array( 'background' => '#000000' ) ) ) ),
+		);
+
+		foreach ( $requests as $label => $request ) {
+			$this->assertSame( 200, rest_do_request( $request )->get_status(), $label );
 		}
 	}
 
 	/**
-	 * Gutenberg's Template Activation experiment, which site admins can turn on,
-	 * moves template saves to `created-templates`. Organizers can't save there either.
+	 * Build a REST request with its parameters.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  REST route.
+	 * @param array  $params Request parameters.
+	 * @return \WP_REST_Request
 	 */
-	public function test_created_templates_locked_for_organizers() {
-		global $wp_rest_server;
+	protected function rest_request( string $method, string $route, array $params ): \WP_REST_Request {
+		$request = new \WP_REST_Request( $method, $route );
 
-		// What the experiment does to the post type.
-		$original = (array) get_post_type_object( 'wp_template' );
-		register_post_type(
-			'wp_template', // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Re-registers the core type as the experiment does.
-			array_merge(
-				$original,
-				array(
-					'rest_base'                       => 'created-templates',
-					'rest_controller_class'           => 'WP_REST_Posts_Controller',
-					'autosave_rest_controller_class'  => null,
-					'revisions_rest_controller_class' => null,
-					// Drop the controllers an earlier test cached.
-					'rest_controller'                 => null,
-					'autosave_rest_controller'        => null,
-					'revisions_rest_controller'       => null,
-				)
-			)
-		);
-		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Rebuilds the routes for the changed post type.
-
-		try {
-			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-			$request = new \WP_REST_Request( 'POST', '/wp/v2/created-templates' );
-			$request->set_param( 'slug', 'front-page' );
-			$request->set_param( 'status', 'publish' );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
-
-			$response = rest_do_request( $request );
-
-			$this->assertSame( 403, $response->get_status() );
-			$this->assertSame( 'groups_locked_template', $response->get_data()['code'] );
-
-			// The posts controller ignores `source`, so it isn't a reset here.
-			$saved_id = self::factory()->post->create( array( 'post_type' => 'wp_template' ) );
-			$request  = new \WP_REST_Request( 'POST', "/wp/v2/created-templates/$saved_id" );
-			$request->set_param( 'source', 'theme' );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
-
-			$this->assertSame( 403, rest_do_request( $request )->get_status(), 'reset' );
-		} finally {
-			register_post_type( 'wp_template', $original ); // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.Reserved -- Restores the core type.
-			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Don't leak the changed routes into the next test.
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
 		}
+
+		return $request;
 	}
 }

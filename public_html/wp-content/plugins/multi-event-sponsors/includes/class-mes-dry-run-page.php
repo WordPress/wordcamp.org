@@ -171,7 +171,7 @@ class MES_Dry_Run_Page {
 	 * Turn one summary value into the lines shown for it.
 	 *
 	 * Counts and flags are one line. A list value is a line per entry: `camps_skipped_no_author`
-	 * lists camp post IDs, shown with the camp's title, and `regions_skipped` maps region IDs to names.
+	 * lists camp post IDs, shown with the camp's title, and `camps_added` maps camp IDs to names.
 	 *
 	 * @param mixed $value
 	 *

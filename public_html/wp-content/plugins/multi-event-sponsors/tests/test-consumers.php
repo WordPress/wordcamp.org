@@ -36,7 +36,7 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A camp targeted ONLY via a group (no legacy region anywhere).
+	 * A camp targeted through a sponsor group.
 	 *
 	 * @return array [ $wordcamp_id, $sponsor_id, $level_id, $group_id ]
 	 */

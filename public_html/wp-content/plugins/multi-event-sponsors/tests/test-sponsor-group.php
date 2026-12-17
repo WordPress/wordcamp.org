@@ -163,9 +163,9 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
 		$post_key    = wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' );
 		$real        = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$region      = self::factory()->term->create( array( 'taxonomy' => MES_Region::TAXONOMY_SLUG ) );
+		$category    = self::factory()->term->create( array( 'taxonomy' => 'category' ) );
 
-		$_POST[ $post_key ] = array( (string) $real, '999999', (string) $region );
+		$_POST[ $post_key ] = array( (string) $real, '999999', (string) $category );
 
 		$group = new MES_Sponsor_Group();
 		$group->save_group_picker( MES_Sponsor_Group::WCPT_FIELD, '', $wordcamp_id );
@@ -732,5 +732,51 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		update_post_meta( $wordcamp_id, '_site_id', 123 );
 
 		$this->assertStringNotContainsString( 'push-mes-sponsors', $this->render_picker_for( $wordcamp_id ) );
+	}
+
+	/**
+	 * Regions are gone: no taxonomy, so no Regions screen.
+	 */
+	public function test_regions_taxonomy_is_not_registered() {
+		$this->assertFalse( taxonomy_exists( 'mes-regions' ) );
+	}
+
+	/**
+	 * The sponsor screen has no Regional Sponsorships box.
+	 */
+	public function test_regional_sponsorships_box_is_not_added() {
+		global $wp_meta_boxes;
+
+		$wp_meta_boxes = array();
+
+		set_current_screen( MES_Sponsor::POST_TYPE_SLUG );
+
+		( new MES_Sponsor() )->add_meta_boxes();
+
+		$registered = $wp_meta_boxes[ MES_Sponsor::POST_TYPE_SLUG ]['normal']['default'] ?? array();
+
+		$this->assertArrayNotHasKey( 'mes_regional_sponsorships', $registered );
+	}
+
+	/**
+	 * Saving a sponsor leaves the region levels stored before the cleanup exactly as they were.
+	 */
+	public function test_saving_a_sponsor_leaves_its_regional_levels_alone() {
+		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
+		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 4242 => 7 ) );
+
+		$submitted = array( 'mes_regional_sponsorships' => array( 4242 => 9 ) );
+
+		$this->invoke( new MES_Sponsor(), 'save_post_meta', array( $sponsor_id, $submitted ) );
+
+		$this->assertSame( array( 4242 => 7 ), get_post_meta( $sponsor_id, 'mes_regional_sponsorships', true ) );
+	}
+
+	/**
+	 * Neither sponsors nor sponsorship levels carry a region taxonomy.
+	 */
+	public function test_mes_post_types_have_no_region_taxonomy() {
+		$this->assertNotContains( 'mes-regions', get_object_taxonomies( MES_Sponsor::POST_TYPE_SLUG ) );
+		$this->assertNotContains( 'mes-regions', get_object_taxonomies( MES_Sponsorship_Level::POST_TYPE_SLUG ) );
 	}
 }

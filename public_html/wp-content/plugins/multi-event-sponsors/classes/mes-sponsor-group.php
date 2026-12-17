@@ -2,14 +2,14 @@
 /*
  * Register the Sponsor Groups taxonomy and manage camp-side group membership.
  *
- * A group is a curated set of WordCamps a sponsor can target — e.g. a region,
- * "Flagships", or "Top 5 WPCC". Generalizes the legacy single-region model:
- * a camp can belong to multiple groups, and a sponsor maps each group to a
- * sponsorship level (see MES_Sponsor::get_group_sponsorships()).
+ * A group is a curated set of WordCamps a sponsor can target — e.g. "All Events",
+ * "Flagships", or "Top 5 WPCC". A camp can belong to multiple groups, and a
+ * sponsor maps each group to a sponsorship level (see
+ * MES_Sponsor::get_group_sponsorships()). A camp's sponsors come from its groups.
  *
- * Camp-side membership is stored as post meta on the WordCamp post (like the
- * legacy region), NOT as assigned terms — the WordCamp post lives on the
- * central site while the taxonomy belongs to the mes post type.
+ * Camp-side membership is stored as post meta on the WordCamp post, NOT as
+ * assigned terms — the WordCamp post lives on the central site while the
+ * taxonomy belongs to the mes post type.
  */
 
 class MES_Sponsor_Group {
@@ -18,8 +18,7 @@ class MES_Sponsor_Group {
 	public const WCPT_FIELD    = 'Multi-Event Sponsor Groups';
 
 	/**
-	 * Term meta holding a group's camera kit wrangler address, the group-side counterpart of the
-	 * `mes_region_camera_wranglers` option.
+	 * Term meta holding a group's camera kit wrangler address.
 	 */
 	public const CAMERA_WRANGLER_META = 'mes_camera_wrangler_email';
 
@@ -232,9 +231,7 @@ class MES_Sponsor_Group {
 	/**
 	 * The camera kit wrangler addresses for a WordCamp, from the groups it's in.
 	 *
-	 * The region's wrangler lives in the `mes_region_camera_wranglers` option and is read by
-	 * `MES_Region::get_camera_wranger_from_region()`; this is the same thing for groups, so a
-	 * group-only camp's reminders reach someone.
+	 * Organizer reminders sent to the camera kit wrangler go to these addresses.
 	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
@@ -270,7 +267,7 @@ class MES_Sponsor_Group {
 	 * Save the camera kit wrangler posted from the group's add or edit screen.
 	 *
 	 * A valid address is stored, an empty field clears it, and anything else leaves the stored
-	 * value alone, the same rules `MES_Region::save_meta_fields()` applies.
+	 * value alone.
 	 *
 	 * @param int $term_id
 	 */

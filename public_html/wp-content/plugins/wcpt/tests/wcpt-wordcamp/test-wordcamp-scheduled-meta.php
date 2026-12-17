@@ -116,8 +116,8 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A scheduled camp whose groups are gone goes back to Needs Schedule when a wrangler saves it,
-	 * the way a camp with no region and no group always has.
+	 * A scheduled camp that a wrangler saves with no group picked goes back to Needs Schedule, the
+	 * way a camp with no region and no group always has. For a wrangler, only the posted groups count.
 	 *
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
 	 */
@@ -127,7 +127,6 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 
 		$this->assertSame( 'wcpt-scheduled', $this->schedule() );
 
-		delete_post_meta( $this->camp, MES_Sponsor_Group::CAMP_META_KEY );
 		unset( $_POST['wcpt_multi-event_sponsor_groups'] );
 
 		$this->assertSame( 'wcpt-needs-schedule', $this->schedule() );

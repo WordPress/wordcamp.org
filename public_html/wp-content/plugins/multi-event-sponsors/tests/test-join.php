@@ -16,14 +16,14 @@ class Test_MES_Join extends WP_UnitTestCase {
 		parent::set_up();
 
 		// The join reads the groups from $_POST, when the request is saving the camp.
-		unset( $_POST['post_ID'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
+		unset( $_POST['post_ID'], $_POST['action'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
 	}
 
 	/**
 	 * Leave no request state or subroles behind.
 	 */
 	public function tear_down() {
-		unset( $_POST['post_ID'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
+		unset( $_POST['post_ID'], $_POST['action'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
 
 		$GLOBALS['wcorg_subroles'] = array();
 
@@ -300,5 +300,38 @@ class Test_MES_Join extends WP_UnitTestCase {
 
 		$this->assertSame( array(), $mes->get_wordcamp_me_sponsors( $not_a_list ) );
 		$this->assertSame( array(), $mes->get_wordcamp_me_sponsors( $no_group ) );
+	}
+
+	/**
+	 * Deselecting every group on the WordCamp screen posts no groups field at all. That save stores
+	 * no groups, so while it runs the camp has none either.
+	 */
+	public function test_a_full_save_with_every_group_deselected_gives_no_sponsors() {
+		list( , $wordcamp_id ) = $this->make_group_pair();
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['action']  = 'editpost';
+		$_POST['post_ID'] = (string) $wordcamp_id;
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertSame( array(), $mes->get_wordcamp_me_sponsors( $wordcamp_id ) );
+	}
+
+	/**
+	 * Quick Edit has no groups field, and doesn't change the groups, so the stored ones count.
+	 */
+	public function test_quick_edit_keeps_the_stored_groups() {
+		list( $sponsor_id, $wordcamp_id ) = $this->make_group_pair();
+
+		$this->set_current_user_as_wrangler();
+
+		$_POST['action']  = 'inline-save';
+		$_POST['post_ID'] = (string) $wordcamp_id;
+
+		$mes = new Multi_Event_Sponsors();
+
+		$this->assertContains( $sponsor_id, wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
 	}
 }

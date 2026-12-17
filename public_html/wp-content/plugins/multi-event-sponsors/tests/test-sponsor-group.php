@@ -779,4 +779,29 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		$this->assertNotContains( 'mes-regions', get_object_taxonomies( MES_Sponsor::POST_TYPE_SLUG ) );
 		$this->assertNotContains( 'mes-regions', get_object_taxonomies( MES_Sponsorship_Level::POST_TYPE_SLUG ) );
 	}
+
+	/**
+	 * A group picked in the same save as the status change reaches its camera kit wrangler, like
+	 * its sponsors do.
+	 */
+	public function test_camera_wranglers_count_groups_posted_in_the_same_save() {
+		$this->set_current_user_as_wrangler();
+
+		$group_id = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
+		update_term_meta( $group_id, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'camera@example.com' );
+
+		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		$post_key    = wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' );
+
+		$_POST['post_ID']   = (string) $wordcamp_id;
+		$_POST[ $post_key ] = array( (string) $group_id );
+
+		try {
+			$addresses = MES_Sponsor_Group::get_camera_wranglers_for_camp( $wordcamp_id );
+		} finally {
+			unset( $_POST['post_ID'], $_POST[ $post_key ] );
+		}
+
+		$this->assertSame( array( 'camera@example.com' ), $addresses );
+	}
 }

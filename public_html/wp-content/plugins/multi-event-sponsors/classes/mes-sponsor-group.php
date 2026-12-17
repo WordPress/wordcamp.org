@@ -115,22 +115,30 @@ class MES_Sponsor_Group {
 	 * Status changes fire before `save_post`, so the "added to final schedule" reminders work
 	 * out their recipients before metabox_save() stores the groups picked in the same save.
 	 * While the request is saving this camp, and the current user can change its groups, the
-	 * posted groups are the camp's groups. Otherwise, the stored ones are.
+	 * groups it saves are the camp's groups: the posted ones, or none when the WordCamp screen
+	 * posts no groups field, which is what deselecting every group does. Otherwise, the stored
+	 * ones are, as for Quick Edit, which has no groups field.
 	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
-	 * @return int[] Unique, existing group term IDs when posted; the stored groups otherwise.
+	 * @return int[] Unique, existing group term IDs while saving; the stored groups otherwise.
 	 */
 	public static function get_camp_groups_including_posted( $wordcamp_id ) {
+		if ( ! class_exists( 'WordCamp_Admin' ) || ! function_exists( 'wcpt_key_to_str' ) ) {
+			return self::get_camp_groups( $wordcamp_id );
+		}
+
 		$post_key = wcpt_key_to_str( self::WCPT_FIELD, 'wcpt_' );
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- read-only; metabox_save() checks the nonce before anything is stored.
-		$saving = isset( $_POST['post_ID'], $_POST[ $post_key ] ) && absint( $_POST['post_ID'] ) === absint( $wordcamp_id );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- read-only; core checks the nonce on every request that saves a post (post.php, inline-save).
+		$this_camp = isset( $_POST['post_ID'] ) && absint( $_POST['post_ID'] ) === absint( $wordcamp_id );
+		$posted    = isset( $_POST[ $post_key ] );
+		$full_save = isset( $_POST['action'] ) && 'editpost' === sanitize_key( wp_unslash( $_POST['action'] ) );
 
-		if ( $saving && class_exists( 'WordCamp_Admin' ) && ! WordCamp_Admin::is_protected_field( self::WCPT_FIELD ) ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- as above.
-			return self::sanitize_group_ids( (array) wp_unslash( $_POST[ $post_key ] ) );
+		if ( $this_camp && ( $posted || $full_save ) && ! WordCamp_Admin::is_protected_field( self::WCPT_FIELD ) ) {
+			return $posted ? self::sanitize_group_ids( (array) wp_unslash( $_POST[ $post_key ] ) ) : array();
 		}
+		// phpcs:enable
 
 		return self::get_camp_groups( $wordcamp_id );
 	}
@@ -182,7 +190,7 @@ class MES_Sponsor_Group {
 	 * Count the WordCamps in each group: the active ones, and all of them.
 	 *
 	 * Active means one of WordCamp_Loader::get_active_wordcamp_statuses(). All means any status
-	 * but trash, so past and closed camps the migration gave groups to are included.
+	 * but trash, so past and closed camps with groups are included.
 	 *
 	 * @return array Group term ID => array{ active: int, all: int }. Groups without camps are left out.
 	 */
@@ -231,7 +239,8 @@ class MES_Sponsor_Group {
 	/**
 	 * The camera kit wrangler addresses for a WordCamp, from the groups it's in.
 	 *
-	 * Organizer reminders sent to the camera kit wrangler go to these addresses.
+	 * Organizer reminders sent to the camera kit wrangler go to these addresses. Groups picked in
+	 * the same save count, as they do for the camp's sponsors.
 	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
@@ -240,7 +249,7 @@ class MES_Sponsor_Group {
 	public static function get_camera_wranglers_for_camp( $wordcamp_id ) {
 		$addresses = array();
 
-		foreach ( self::get_camp_groups( $wordcamp_id ) as $group_id ) {
+		foreach ( self::get_camp_groups_including_posted( $wordcamp_id ) as $group_id ) {
 			$address = get_term_meta( $group_id, self::CAMERA_WRANGLER_META, true );
 
 			if ( is_email( $address ) ) {

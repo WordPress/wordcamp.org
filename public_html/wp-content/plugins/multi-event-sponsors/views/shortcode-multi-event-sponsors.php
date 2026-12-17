@@ -1,7 +1,14 @@
-<?php /** @var $sponsors_by_group  array */ ?>
-<?php /** @var $sponsors           array */ ?>
-<?php /** @var $groups             array */ ?>
-<?php /** @var $sponsorship_levels array */ ?>
+<?php
+/**
+ * The [multi-event-sponsors] shortcode: each sponsor group's sponsors, by level.
+ *
+ * @var array $sponsors_by_group  Group term ID => level post ID => sponsor post IDs.
+ * @var array $sponsors           Sponsor posts, by ID.
+ * @var array $groups             Sponsor group terms, by ID.
+ * @var array $sponsorship_levels Sponsorship level posts, by ID.
+ */
+
+?>
 
 <?php foreach ( $sponsors_by_group as $group_id => $levels ) : ?>
 

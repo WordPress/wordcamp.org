@@ -117,7 +117,6 @@ class Test_MES_Flagships extends WP_UnitTestCase {
 		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
 		update_post_meta( $sponsor_id, 'mes_group_sponsorships', array( $group_id => $level_id ) );
 
-
 		$mes = new Multi_Event_Sponsors();
 
 		$this->assertContains( $sponsor_id, wp_list_pluck( $mes->get_wordcamp_me_sponsors( $us ), 'ID' ) );

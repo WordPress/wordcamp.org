@@ -62,6 +62,7 @@ class Test_Group_Site_Provisioning extends Groups_TestCase {
 		$this->assertTrue( $organizer->has_cap( 'edit_others_posts' ) );
 		$this->assertTrue( $organizer->has_cap( 'edit_theme_options' ) );
 		$this->assertTrue( $organizer->has_cap( 'transfer_group_ownership' ) );
+		$this->assertSame( $organizer->user_email, get_option( 'admin_email' ) );
 
 		$members_page = get_page_by_path( 'members' );
 		$this->assertNotNull( $members_page );

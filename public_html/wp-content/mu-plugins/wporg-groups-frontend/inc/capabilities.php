@@ -221,9 +221,9 @@ function current_user_can_step_down(): bool {
 		return false;
 	}
 
-	$roles = wp_get_current_user()->roles;
+	$user = wp_get_current_user();
 
-	return in_array( 'editor', $roles, true ) && ! in_array( 'administrator', $roles, true );
+	return in_array( 'editor', $user->roles, true ) && ! Lead_Organizer\is_protected( $user );
 }
 
 /**

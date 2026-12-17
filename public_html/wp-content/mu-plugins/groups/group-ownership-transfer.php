@@ -953,7 +953,7 @@ function roll_back_execution( array $pending ): bool {
 	$new_owner_after = get_userdata( (int) $pending['to_user_id'] );
 
 	return Lead_Organizer\is_lead( $old_owner_after )
-		&& ! Lead_Organizer\is_lead( $new_owner_after )
+		&& $new_owner_after && ! Lead_Organizer\is_lead( $new_owner_after )
 		&& in_array( CANDIDATE_ROLE, $new_owner_after->roles, true );
 }
 

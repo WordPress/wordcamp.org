@@ -252,6 +252,9 @@ function create_group_site( string $title, string $slug, string $organizer_login
 
 	switch_to_blog( $site_id );
 
+	// `user_id` would have set this; without it, core leaves it empty.
+	update_option( 'admin_email', $organizer->user_email );
+
 	switch_theme( 'groups-site' );
 
 	update_option( 'siteurl', set_url_scheme( get_option( 'siteurl' ), 'https' ) );

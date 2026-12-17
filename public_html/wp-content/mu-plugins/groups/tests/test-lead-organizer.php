@@ -73,7 +73,7 @@ class Test_Lead_Organizer extends Groups_TestCase {
 		$oldest  = $this->add_member( 'administrator' );
 		$other   = $this->add_member( 'administrator' );
 		$editor  = $this->add_member( 'editor' );
-		$support = $this->add_member( 'administrator', array( 'user_email' => 'support@wordcamp.org' ) );
+		$support = $this->add_member( 'administrator', array( 'user_login' => 'wordcamp' ) );
 		$super   = $this->add_member( 'administrator' );
 
 		$GLOBALS['super_admins'] = array( get_userdata( $super )->user_login ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -93,6 +93,13 @@ class Test_Lead_Organizer extends Groups_TestCase {
 		$this->assertSame( array( 'administrator' ), $this->roles( $super ) );
 
 		$this->assertSame( 'already has a lead organizer', migrate_site( $this->site_id )['skipped'] );
+
+		// An organizer made administrator again is still demoted, with the lead kept.
+		( new \WP_User( $other, '', $this->site_id ) )->set_role( 'administrator' );
+		migrate_site( $this->site_id );
+
+		$this->assertSame( array( 'lead_organizer' ), $this->roles( $oldest ) );
+		$this->assertSame( array( 'editor' ), $this->roles( $other ) );
 	}
 
 	/**
@@ -109,7 +116,8 @@ class Test_Lead_Organizer extends Groups_TestCase {
 	}
 
 	/**
-	 * Ops hear about a lead who leaves the group without a transfer.
+	 * Ops hear about a lead who leaves the group without a transfer, but not
+	 * when the whole group is deleted.
 	 */
 	public function test_removing_the_lead_alerts_ops() {
 		$lead   = $this->add_member( 'lead_organizer' );
@@ -126,6 +134,9 @@ class Test_Lead_Organizer extends Groups_TestCase {
 
 		remove_user_from_blog( $editor, $this->site_id );
 		remove_user_from_blog( $lead, $this->site_id );
+
+		add_user_to_blog( $this->site_id, $lead, 'lead_organizer' );
+		wp_delete_site( $this->site_id );
 
 		restore_error_handler();
 

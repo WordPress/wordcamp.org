@@ -26,9 +26,6 @@ const ROLE = 'lead_organizer';
 /** Lets the lead hand the group to another organizer. */
 const TRANSFER_CAPABILITY = 'transfer_group_ownership';
 
-/** The ops account that stays an administrator on every group. */
-const SUPPORT_EMAIL = 'support@wordcamp.org';
-
 add_action( 'wp_roles_init', __NAMESPACE__ . '\register_role' );
 add_filter( 'editable_roles', __NAMESPACE__ . '\hide_from_role_pickers' );
 add_action( 'remove_user_from_blog', __NAMESPACE__ . '\alert_on_lead_removed', 10, 2 );
@@ -130,6 +127,11 @@ function is_protected( $user ): bool {
  * @param int $site_id The site they're removed from.
  */
 function alert_on_lead_removed( $user_id, $site_id ): void {
+	// Deleting the whole group removes everyone; nobody needs to step in.
+	if ( doing_action( 'wp_uninitialize_site' ) ) {
+		return;
+	}
+
 	$user = new WP_User( (int) $user_id, '', (int) $site_id );
 
 	if ( ! is_lead( $user ) ) {
@@ -147,21 +149,22 @@ function alert_on_lead_removed( $user_id, $site_id ): void {
 }
 
 /**
- * Accounts that keep `administrator` on a group: super admins and support.
+ * Accounts that keep `administrator` on a group: super admins and the
+ * `wordcamp` support user that `wcorg-wordcamp-user.php` adds to every site.
  *
  * @param WP_User $user User object.
  */
 function is_ops_account( WP_User $user ): bool {
-	return is_super_admin( $user->ID ) || SUPPORT_EMAIL === $user->user_email;
+	return is_super_admin( $user->ID ) || 'wordcamp' === $user->user_login;
 }
 
 /**
  * Move one group from organizer administrators to a single lead.
  *
- * The lead is `$lead_id` when given, else the organizer administrator with
- * the oldest account. Every other organizer administrator becomes an editor.
- * Ops accounts keep `administrator`. A group that already has a lead is
- * left alone.
+ * The lead is the group's existing lead if it has one, else `$lead_id` when
+ * given, else the organizer administrator with the oldest account. Every
+ * other organizer administrator becomes an editor. Ops accounts keep
+ * `administrator`. Safe to run again.
  *
  * @param int  $site_id Group site ID.
  * @param int  $lead_id Optional. The user to make lead.
@@ -176,11 +179,7 @@ function migrate_site( int $site_id, int $lead_id = 0, bool $dry_run = false ): 
 		'skipped' => '',
 	);
 
-	if ( get_lead_id( $site_id ) ) {
-		$result['skipped'] = 'already has a lead organizer';
-
-		return $result;
-	}
+	$existing_lead = get_lead_id( $site_id );
 
 	switch_to_blog( $site_id );
 
@@ -198,12 +197,14 @@ function migrate_site( int $site_id, int $lead_id = 0, bool $dry_run = false ): 
 		}
 	}
 
-	if ( $lead_id && ! is_user_member_of_blog( $lead_id, $site_id ) ) {
+	if ( $existing_lead && ( ! $admin_ids || ( $lead_id && $lead_id !== $existing_lead ) ) ) {
+		$result['skipped'] = 'already has a lead organizer';
+	} elseif ( $lead_id && ! is_user_member_of_blog( $lead_id, $site_id ) ) {
 		$result['skipped'] = "user $lead_id is not a member";
-	} elseif ( ! $lead_id && ! $admin_ids ) {
+	} elseif ( ! $existing_lead && ! $lead_id && ! $admin_ids ) {
 		$result['skipped'] = 'no organizer holds administrator';
 	} else {
-		$result['lead']    = $lead_id ?: $admin_ids[0];
+		$result['lead']    = $existing_lead ?: ( $lead_id ?: $admin_ids[0] );
 		$result['demoted'] = array_values( array_diff( $admin_ids, array( $result['lead'] ) ) );
 	}
 

@@ -217,4 +217,28 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 		$this->assertSame( array( 'region@example.com', 'group@example.com' ), array_values( $recipients ) );
 	}
 
+	/**
+	 * The shortcode lists a sponsor once, under its group, even when it still has a region level.
+	 */
+	public function test_shortcode_lists_each_sponsor_once() {
+		list( , $sponsor_id, $level_id ) = $this->make_group_only_setup();
+
+		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 4242 => $level_id ) );
+
+		$out = do_shortcode( '[multi-event-sponsors]' );
+
+		$this->assertSame( 1, substr_count( $out, get_permalink( $sponsor_id ) ) );
+	}
+
+	/**
+	 * The sponsor info the reminders use carries no regional levels.
+	 */
+	public function test_sponsor_info_has_no_regional_levels() {
+		list( , $sponsor_id ) = $this->make_group_only_setup();
+
+		$mes  = new Multi_Event_Sponsors();
+		$info = $mes->get_sponsor_info( array( get_post( $sponsor_id ) ) );
+
+		$this->assertArrayNotHasKey( 'sponsorship_levels', $info[ $sponsor_id ] );
+	}
 }

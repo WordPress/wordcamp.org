@@ -111,6 +111,32 @@ class MES_Sponsor_Group {
 	}
 
 	/**
+	 * Get a WordCamp's groups, counting the ones its screen is saving right now.
+	 *
+	 * Status changes fire before `save_post`, so the "added to final schedule" reminders work
+	 * out their recipients before metabox_save() stores the groups picked in the same save.
+	 * While the request is saving this camp, and the current user can change its groups, the
+	 * posted groups are the camp's groups. Otherwise, the stored ones are.
+	 *
+	 * @param int $wordcamp_id WordCamp post ID (on central).
+	 *
+	 * @return int[] Unique, existing group term IDs when posted; the stored groups otherwise.
+	 */
+	public static function get_camp_groups_including_posted( $wordcamp_id ) {
+		$post_key = wcpt_key_to_str( self::WCPT_FIELD, 'wcpt_' );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- read-only; metabox_save() checks the nonce before anything is stored.
+		$saving = isset( $_POST['post_ID'], $_POST[ $post_key ] ) && absint( $_POST['post_ID'] ) === absint( $wordcamp_id );
+
+		if ( $saving && class_exists( 'WordCamp_Admin' ) && ! WordCamp_Admin::is_protected_field( self::WCPT_FIELD ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- as above.
+			return self::sanitize_group_ids( (array) wp_unslash( $_POST[ $post_key ] ) );
+		}
+
+		return self::get_camp_groups( $wordcamp_id );
+	}
+
+	/**
 	 * Clean up a camp's saved group list.
 	 *
 	 * @param mixed $raw The stored meta value.

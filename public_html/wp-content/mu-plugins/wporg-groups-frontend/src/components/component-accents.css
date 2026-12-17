@@ -22,6 +22,15 @@
 }
 
 /**
+ * `Modal` focuses its frame on open so screen readers announce the dialog. The
+ * theme's global `*:focus-visible` outline then rings the whole dialog, which
+ * isn't a control; its buttons and fields keep their own focus rings.
+ */
+.wporg-groups-modal-accent.components-modal__frame:focus-visible {
+	outline: none;
+}
+
+/**
  * The block editor's inserter popover (`.block-editor-block-popover`,
  * position: absolute, z-index: 31) draws over the modal header when the
  * content scrolls, because the upstream header is z-index: 10 with no

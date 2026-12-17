@@ -68,8 +68,17 @@
 
 /* === Message members modal === */
 
+/*
+ * The header is a fixed 72px tall with the title centred in it, which already
+ * leaves space below the title, so the content adds none on top. Its 32px side
+ * padding lines the title up with the content.
+ */
+.wporg-groups-message-modal .components-modal__header {
+	padding-inline: 32px;
+}
+
 .wporg-groups-message-modal .components-modal__content {
-	padding: 24px 32px 32px;
+	padding: 0 32px 32px;
 }
 
 /* A fixed width, so a long sentence wraps instead of widening the modal. */
@@ -82,9 +91,14 @@
 	max-width: 100%;
 }
 
-/* The flex gap spaces the rows; a paragraph margin would double it. */
+/*
+ * Secondary-text size, so the sentence sits under the title rather than
+ * competing with it. The flex gap spaces the rows; a margin would double it.
+ */
 .wporg-groups-message-modal__form > p {
 	margin: 0;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
 }
 
 .wporg-groups-message-modal__actions {

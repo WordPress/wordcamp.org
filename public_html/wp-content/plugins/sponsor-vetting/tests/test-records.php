@@ -221,7 +221,7 @@ class Test_Records extends Database_TestCase {
 		$html = implode( '', array_map( static fn( array $entry ): string => get_log_entry_html( $entry, COMPANY_POST_TYPE ), get_log( $company_id ) ) );
 
 		$this->assertStringNotContainsString( '<script>', $html );
-		$this->assertStringContainsString( '<p><strong>Resolved.</strong> See <a href="https://acme.example/findings" target="_blank">the findings</a> and <a href="https://acme.example/terms" rel="nofollow" target="_blank">https://acme.example/terms</a> alert(1)</p>', $html );
+		$this->assertStringContainsString( '<p><strong>Resolved.</strong> See <a href="https://acme.example/findings" target="_blank">the findings</a> and <a href="https://acme.example/terms" rel="nofollow" target="_blank">https://acme.example/terms</a> &lt;script&gt;alert(1)&lt;/script&gt;</p>', $html );
 		$this->assertStringContainsString( '<a class="sv-log-author" href="https://profiles.wordpress.org/jane-vetter/" target="_blank" rel="noopener noreferrer">Jane Vetter</a> added a note', $html );
 		$this->assertStringContainsString( 'System</strong> changed the status from <span class="sv-log-status sv-log-status-sv-needs-vetting">Needs Vetting</span> to <span class="sv-log-status sv-log-status-sv-in-progress">In Progress</span>', $html );
 		$this->assertStringContainsString( '<strong>Community Support</strong></p><div class="sv-log-text"><p>Please vet for WordCamp Narnia</p>', $html );

@@ -43,6 +43,9 @@ function render_markdown( string $markdown ): string {
 	$parser->use_code_shortcode  = false;
 	$parser->preserve_shortcodes = false;
 
+	// Only Markdown makes markup: raw HTML, such as a sponsor name in a system note, shows as typed.
+	$parser->no_markup = true;
+
 	// The parser leaves a lone paragraph unwrapped; WordPress normally adds the tags on display.
 	return wp_kses_post( wpautop( $parser->transform( $markdown ) ) );
 }

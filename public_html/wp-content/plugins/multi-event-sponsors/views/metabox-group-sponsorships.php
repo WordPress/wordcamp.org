@@ -54,7 +54,6 @@
 
 	<p class="description">
 		A sponsor is placed on every camp that belongs to a group with a level selected here.
-		Groups take precedence over the legacy region mapping.
 	</p>
 
 <?php endif; ?>

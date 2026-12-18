@@ -53,8 +53,16 @@ class Test_Group_Site_Provisioning extends Groups_TestCase {
 			$this->assertSame( 'google', \GatherPress\Core\Settings::get_instance()->get( 'map_platform' ) );
 		}
 
+		// The lead organizer, not an administrator: no wp-admin Settings,
+		// Plugins, Users or Site Editor, but ownership transfer.
 		$organizer = new \WP_User( self::$organizer_id );
-		$this->assertContains( 'administrator', $organizer->roles );
+		$this->assertSame( array( 'lead_organizer' ), $organizer->roles );
+		$this->assertFalse( $organizer->has_cap( 'manage_options' ) );
+		$this->assertFalse( $organizer->has_cap( 'list_users' ) );
+		$this->assertTrue( $organizer->has_cap( 'edit_others_posts' ) );
+		$this->assertFalse( $organizer->has_cap( 'edit_theme_options' ) );
+		$this->assertTrue( $organizer->has_cap( 'transfer_group_ownership' ) );
+		$this->assertSame( $organizer->user_email, get_option( 'admin_email' ) );
 
 		$members_page = get_page_by_path( 'members' );
 		$this->assertNotNull( $members_page );

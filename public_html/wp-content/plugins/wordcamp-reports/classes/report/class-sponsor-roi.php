@@ -7,6 +7,8 @@ namespace WordCamp\Reports\Report;
 defined( 'WPINC' ) || die();
 
 use DateTime;
+use DateTimeImmutable;
+use DateTimeZone;
 use Exception;
 use WordCamp\Reports\Utility\Date_Range;
 use WordCamp\Utilities\Currency_XRT_Client;
@@ -36,8 +38,9 @@ class Sponsor_ROI extends Base {
 	 * Bump when the shape or meaning of the cached rows changes, so rows cached by an older
 	 * version aren't served after a deploy. 2: tiers read on Central, names decoded (#2193).
 	 * 3: "measured" needs a minimum share checked in (#1946).
+	 * 4: flagship posts linked case by case (#1946).
 	 */
-	const CACHE_VERSION = 3;
+	const CACHE_VERSION = 4;
 
 	/**
 	 * The share of registered attendees that must be checked in for a camp's attendance
@@ -69,6 +72,36 @@ class Sponsor_ROI extends Base {
 	const COUNTRY_META = '_wcpt_sponsor_country';
 
 	/**
+	 * Meta on a Multi-Event Sponsor agreement (a `mes` post on central): the amounts entered for it.
+	 *
+	 * Written by `MES_Agreement_Amounts` in multi-event-sponsors; see its `sanitize_rows()` for the
+	 * row shape. Read here as raw meta, so the report doesn't depend on that plugin.
+	 *
+	 * @var string
+	 */
+	const AGREEMENT_AMOUNTS_META = '_mes_agreement_amounts';
+
+	/**
+	 * Meta on a camp's sponsor post: the agreement it was linked to case by case, for this report.
+	 *
+	 * Written by `wp mes link-sponsor` (`MES_Link_Sponsor` in multi-event-sponsors) for a post that
+	 * isn't a pushed copy, such as a flagship's own sponsor post. A pushed copy has `_mes_id`.
+	 *
+	 * @var string
+	 */
+	const LINKED_AGREEMENT_META = '_mes_roi_agreement_id';
+
+	/**
+	 * Network option holding a count of sponsor post links and unlinks.
+	 *
+	 * Written by `wp mes link-sponsor` (`MES_Link_Sponsor` in multi-event-sponsors). It's part of the
+	 * cache key, so a link or unlink shows the next time the report runs, not when the cache expires.
+	 *
+	 * @var string
+	 */
+	const LINKS_CHANGED_OPTION = 'mes_roi_links_changed';
+
+	/**
 	 * Report name.
 	 *
 	 * @var string
@@ -98,6 +131,7 @@ class Sponsor_ROI extends Base {
 		<ol>
 			<li>Retrieve the WordCamps whose start date falls within the specified date range (WordCamp Details report), skipping camps without a website.</li>
 			<li>On each camp site, list published Sponsor posts. For each sponsor, sum their Sponsor Invoice amounts — paid invoices only by default — grouped by currency, and normalize to USD at the event-date exchange rate.</li>
+			<li>Add the amounts entered on each Multi-Event Sponsor agreement whose dates overlap the date range, prorated by day and normalized to USD at each amount's start date. They are added to the agreement's portfolio, not to any one event.</li>
 			<li>Count the camp's reach: published attendee records (registered) and attendees marked as attended via CampTix check-in (checked in). When fewer than 25% of registered attendees (by default) were checked in, check-in probably wasn't really used there, so the camp is flagged 'attendance not measured' and both its check-ins and its spend are left out of cost per checked-in attendee rather than counted.</li>
 			<li>Roll the per-camp rows up into one portfolio per Multi-Event Sponsor agreement (sponsors without an agreement stay as single-camp rows) and compute cost per registered / checked-in attendee.</li>
 		</ol>
@@ -223,6 +257,7 @@ class Sponsor_ROI extends Base {
 		$cache_key_segments = array(
 			parent::get_cache_key(),
 			'v' . self::CACHE_VERSION,
+			'links-' . (int) get_site_option( self::LINKS_CHANGED_OPTION, 0 ),
 			$this->range->generate_cache_key_segment(),
 		);
 
@@ -385,8 +420,17 @@ class Sponsor_ROI extends Base {
 		);
 
 		if ( $this->mes_id ) {
-			$sponsor_query['meta_key']   = '_mes_id';
-			$sponsor_query['meta_value'] = $this->mes_id;
+			$sponsor_query['meta_query'] = array(
+				'relation' => 'OR',
+				array(
+					'key'   => '_mes_id',
+					'value' => $this->mes_id,
+				),
+				array(
+					'key'   => self::LINKED_AGREEMENT_META,
+					'value' => $this->mes_id,
+				),
+			);
 		}
 
 		$sponsors = get_posts( $sponsor_query );
@@ -401,6 +445,11 @@ class Sponsor_ROI extends Base {
 
 		foreach ( $sponsors as $sponsor ) {
 			$mes_id = absint( get_post_meta( $sponsor->ID, '_mes_id', true ) );
+
+			if ( ! $mes_id ) {
+				$mes_id = absint( get_post_meta( $sponsor->ID, self::LINKED_AGREEMENT_META, true ) );
+			}
+
 			$totals = $this->get_sponsor_invoice_totals( $sponsor->ID, $count_statuses );
 
 			$spend_usd = 0.0;
@@ -502,63 +551,290 @@ class Sponsor_ROI extends Base {
 	 * left out of `measured_spend_usd` too, so cost per checked-in attendee only
 	 * divides the spend of camps whose check-ins it counts.
 	 *
-	 * @param array $data The data to compile.
+	 * Agreement amounts (see get_agreement_totals()) add to their portfolio's
+	 * `spend_usd`, next to the camp invoices in `invoice_spend_usd`. They aren't billed
+	 * per camp, so for cost per checked-in attendee they're split by registered
+	 * attendees: only the measured camps' share (`measured_registered / registered`)
+	 * goes into `measured_spend_usd`. An agreement with amounts but no camp rows still
+	 * gets a portfolio, so the money doesn't go missing.
+	 *
+	 * A portfolio is named after its first sponsor post, unless the agreement totals name the
+	 * agreement: then the agreement's title wins, so a flagship's own post linked case by case
+	 * can't head the agreement's portfolio.
+	 *
+	 * A camp's reach is counted once per portfolio, even when it has more than one of the
+	 * agreement's sponsor posts (a pushed copy and a post linked case by case). Their spend is
+	 * added up.
+	 *
+	 * @param array $data             The data to compile.
+	 * @param array $agreement_totals Optional. From get_agreement_totals().
 	 *
 	 * @return array
 	 */
-	public function compile_report_data( array $data ) {
+	public function compile_report_data( array $data, array $agreement_totals = array() ) {
 		$portfolios = array();
+		$counted    = array(); // Camps whose reach a portfolio already has: portfolio key => wordcamp_id => true.
 
 		foreach ( $data as $row ) {
-			$key = $row['rollup_key'];
+			$key      = $row['rollup_key'];
+			$spend    = $row['spend_usd'] ?? 0.0; // Private field, absent in a public context.
+			$measured = ! empty( $row['attendance_measured'] );
 
 			if ( ! isset( $portfolios[ $key ] ) ) {
-				$portfolios[ $key ] = array(
-					'sponsor_name' => $row['sponsor_name'],
-					'mes_id'       => $row['mes_id'],
-					'camps'        => array(),
-					'tiers'        => array(),
-					'totals'       => array(
-						'spend_usd'          => 0.0,
-						'measured_spend_usd' => 0.0,
-						'registered'         => 0,
-						'attended'           => 0,
-						'camp_count'         => 0,
-						'unmeasured_camps'   => 0,
-					),
-					'ratios'       => array(
-						'cost_per_registered' => null,
-						'cost_per_attended'   => null,
-					),
-				);
+				$portfolios[ $key ] = self::empty_portfolio( $row['sponsor_name'], $row['mes_id'] );
 			}
 
 			$portfolios[ $key ]['camps'][]                      = $row;
 			$portfolios[ $key ]['tiers'][ $row['wordcamp_id'] ] = $row['tier'];
-			$portfolios[ $key ]['totals']['spend_usd']         += $row['spend_usd'] ?? 0.0; // Private field, absent in a public context.
-			$portfolios[ $key ]['totals']['registered']        += $row['registered'];
+			$portfolios[ $key ]['totals']['invoice_spend_usd'] += $spend;
+
+			if ( $measured ) {
+				$portfolios[ $key ]['totals']['measured_spend_usd'] += $spend;
+			}
+
+			if ( isset( $counted[ $key ][ $row['wordcamp_id'] ] ) ) {
+				continue;
+			}
+
+			$counted[ $key ][ $row['wordcamp_id'] ] = true;
+
+			$portfolios[ $key ]['totals']['registered'] += $row['registered'];
 			++$portfolios[ $key ]['totals']['camp_count'];
 
-			if ( ! empty( $row['attendance_measured'] ) ) {
-				$portfolios[ $key ]['totals']['attended']           += $row['attended'];
-				$portfolios[ $key ]['totals']['measured_spend_usd'] += $row['spend_usd'] ?? 0.0;
+			if ( $measured ) {
+				$portfolios[ $key ]['totals']['attended']            += $row['attended'];
+				$portfolios[ $key ]['totals']['measured_registered'] += $row['registered'];
 			} else {
 				++$portfolios[ $key ]['totals']['unmeasured_camps'];
 			}
 		}
 
-		foreach ( $portfolios as &$portfolio ) {
-			$spend          = $portfolio['totals']['spend_usd'];
-			$measured_spend = $portfolio['totals']['measured_spend_usd'];
-			$registered     = $portfolio['totals']['registered'];
-			$attended       = $portfolio['totals']['attended'];
+		foreach ( $agreement_totals as $mes_id => $agreement ) {
+			$key = (string) $mes_id;
 
-			$portfolio['ratios']['cost_per_registered'] = $registered > 0 ? $spend / $registered : null;
-			$portfolio['ratios']['cost_per_attended']   = $attended > 0 ? $measured_spend / $attended : null;
+			if ( ! isset( $portfolios[ $key ] ) ) {
+				$portfolios[ $key ] = self::empty_portfolio( $agreement['sponsor_name'], (int) $mes_id );
+			}
+
+			$portfolios[ $key ]['sponsor_name']                 = $agreement['sponsor_name'];
+			$portfolios[ $key ]['totals']['agreement_usd']      = (float) $agreement['amount_usd'];
+			$portfolios[ $key ]['totals']['agreement_prorated'] = (bool) $agreement['prorated'];
+			$portfolios[ $key ]['totals']['agreement_skipped']  = (int) ( $agreement['skipped'] ?? 0 );
+		}
+
+		foreach ( $portfolios as &$portfolio ) {
+			$totals     = &$portfolio['totals'];
+			$registered = $totals['registered'];
+			$attended   = $totals['attended'];
+
+			$totals['spend_usd'] = $totals['invoice_spend_usd'] + $totals['agreement_usd'];
+
+			if ( $registered > 0 ) {
+				$totals['measured_spend_usd'] += $totals['agreement_usd'] * $totals['measured_registered'] / $registered;
+			}
+
+			$portfolio['ratios']['cost_per_registered'] = $registered > 0 ? $totals['spend_usd'] / $registered : null;
+			$portfolio['ratios']['cost_per_attended']   = $attended > 0 ? $totals['measured_spend_usd'] / $attended : null;
+
+			unset( $totals );
 		}
 		unset( $portfolio );
 
 		return $portfolios;
+	}
+
+	/**
+	 * A portfolio with nothing counted yet.
+	 *
+	 * @param string $sponsor_name
+	 * @param int    $mes_id       0 for a sponsorship without an agreement.
+	 *
+	 * @return array
+	 */
+	protected static function empty_portfolio( $sponsor_name, $mes_id ) {
+		return array(
+			'sponsor_name' => $sponsor_name,
+			'mes_id'       => $mes_id,
+			'camps'        => array(),
+			'tiers'        => array(),
+			'totals'       => array(
+				'spend_usd'           => 0.0,
+				'invoice_spend_usd'   => 0.0,
+				'agreement_usd'       => 0.0,
+				'agreement_prorated'  => false,
+				'agreement_skipped'   => 0,
+				'measured_spend_usd'  => 0.0,
+				'registered'          => 0,
+				'measured_registered' => 0,
+				'attended'            => 0,
+				'camp_count'          => 0,
+				'unmeasured_camps'    => 0,
+			),
+			'ratios'       => array(
+				'cost_per_registered' => null,
+				'cost_per_attended'   => null,
+			),
+		);
+	}
+
+	/**
+	 * The amounts entered on each agreement, prorated to the date range and converted to USD.
+	 *
+	 * Global sponsorships aren't billed per camp, so these amounts belong to the agreement's
+	 * portfolio as a whole, never to one camp's row. They're read fresh on every run rather
+	 * than cached with the camp rows, so an edited amount shows up at once.
+	 *
+	 * A row whose dates reach outside the range counts only the days inside it. Each row is
+	 * converted at the rate on its start date. Rows saved with an error don't count, but they're
+	 * counted in `skipped`, so the report can say so instead of the money silently going missing.
+	 *
+	 * @return array {
+	 *     Keyed by `mes` post ID; empty in a public context. An agreement with no row in the
+	 *     range is left out, unless some of its rows have errors.
+	 *
+	 *     @type string $sponsor_name The agreement's title, decoded.
+	 *     @type float  $amount_usd
+	 *     @type bool   $prorated     True when any row counted only in part.
+	 *     @type int    $skipped      How many rows have errors and don't count.
+	 * }
+	 */
+	public function get_agreement_totals(): array {
+		if ( false !== ( $this->options['public'] ?? true ) || ! $this->range ) {
+			return array();
+		}
+
+		$switched = false;
+
+		if ( (int) WORDCAMP_ROOT_BLOG_ID !== get_current_blog_id() ) {
+			$switched = switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		}
+
+		$query = array(
+			'post_type'      => 'mes',
+			'post_status'    => 'any',
+			'posts_per_page' => -1,
+			'meta_key'       => self::AGREEMENT_AMOUNTS_META,
+		);
+
+		if ( $this->mes_id ) {
+			$query['include'] = array( $this->mes_id );
+		}
+
+		$agreements = array();
+
+		foreach ( get_posts( $query ) as $agreement ) {
+			$agreements[ $agreement->ID ] = array(
+				'sponsor_name' => self::decode( $agreement->post_title ),
+				'rows'         => get_post_meta( $agreement->ID, self::AGREEMENT_AMOUNTS_META, true ),
+			);
+		}
+
+		if ( $switched ) {
+			restore_current_blog();
+		}
+
+		$totals = array();
+
+		foreach ( $agreements as $mes_id => $agreement ) {
+			$amount_usd = 0.0;
+			$prorated   = false;
+			$counted    = false;
+			$skipped    = 0;
+
+			foreach ( (array) $agreement['rows'] as $row ) {
+				if ( ! self::is_valid_agreement_row( $row ) ) {
+					++$skipped;
+					continue;
+				}
+
+				$share = self::overlap_share( $row['start'], $row['end'], $this->range );
+
+				if ( $share <= 0 ) {
+					continue;
+				}
+
+				$counted     = true;
+				$prorated    = $prorated || $share < 1;
+				$amount_usd += $this->to_base_currency( (float) $row['amount'] * $share, $row['currency'], $row['start'] );
+			}
+
+			if ( $counted || $skipped ) {
+				$totals[ $mes_id ] = array(
+					'sponsor_name' => $agreement['sponsor_name'],
+					'amount_usd'   => $amount_usd,
+					'prorated'     => $prorated,
+					'skipped'      => $skipped,
+				);
+			}
+		}
+
+		return $totals;
+	}
+
+	/**
+	 * Check that a stored agreement row can count: no error, an amount, a currency and real dates.
+	 *
+	 * The plugin that saves the rows checks them too; this guards against anything else in the meta.
+	 *
+	 * @param mixed $row
+	 *
+	 * @return bool
+	 */
+	protected static function is_valid_agreement_row( $row ) {
+		if ( ! is_array( $row ) || '' !== ( $row['error'] ?? '' ) ) {
+			return false;
+		}
+
+		if ( ! is_numeric( $row['amount'] ?? null ) || (float) $row['amount'] <= 0 ) {
+			return false;
+		}
+
+		if ( ! is_string( $row['currency'] ?? null ) || '' === $row['currency'] ) {
+			return false;
+		}
+
+		foreach ( array( 'start', 'end' ) as $key ) {
+			$date = is_string( $row[ $key ] ?? null ) ? DateTimeImmutable::createFromFormat( '!Y-m-d', $row[ $key ] ) : false;
+
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $row[ $key ] ) {
+				return false;
+			}
+		}
+
+		return $row['end'] >= $row['start'];
+	}
+
+	/**
+	 * The share of a row's days that fall inside the date range, counting both ends.
+	 *
+	 * @param string     $start 'Y-m-d', the row's first day.
+	 * @param string     $end   'Y-m-d', the row's last day.
+	 * @param Date_Range $range The report's range. Its end is 23:59:59, so that day counts whole.
+	 *
+	 * @return float Between 0 and 1.
+	 */
+	protected static function overlap_share( string $start, string $end, Date_Range $range ): float {
+		$utc         = new DateTimeZone( 'UTC' );
+		$row_start   = DateTimeImmutable::createFromFormat( '!Y-m-d', $start, $utc );
+		$row_end     = DateTimeImmutable::createFromFormat( '!Y-m-d', $end, $utc );
+		$range_start = DateTimeImmutable::createFromFormat( '!Y-m-d', $range->start->format( 'Y-m-d' ), $utc );
+		$range_end   = DateTimeImmutable::createFromFormat( '!Y-m-d', $range->end->format( 'Y-m-d' ), $utc );
+
+		if ( ! $row_start || ! $row_end || $row_end < $row_start ) {
+			return 0.0;
+		}
+
+		$from = max( $row_start, $range_start );
+		$to   = min( $row_end, $range_end );
+
+		if ( $to < $from ) {
+			return 0.0;
+		}
+
+		$row_days     = $row_start->diff( $row_end )->days + 1;
+		$overlap_days = $from->diff( $to )->days + 1;
+
+		return min( 1.0, $overlap_days / $row_days );
 	}
 
 	/**
@@ -710,7 +986,8 @@ class Sponsor_ROI extends Base {
 	 * @return void
 	 */
 	public function render_html() {
-		$data = $this->get_data();
+		$data       = $this->get_data();
+		$agreements = $this->get_agreement_totals();
 
 		if ( ! empty( $this->error->get_error_messages() ) ) {
 			$this->render_error_html();
@@ -718,7 +995,7 @@ class Sponsor_ROI extends Base {
 			return;
 		}
 
-		$compiled = $this->compile_report_data( $data );
+		$compiled = $this->compile_report_data( $data, $agreements );
 
 		include get_views_dir_path() . 'html/sponsor-roi.php';
 	}

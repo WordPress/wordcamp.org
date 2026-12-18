@@ -107,24 +107,19 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * Editors ("Organizers") are granted `edit_theme_options` so they can use
-	 * the Site Editor to customize their group site — but nothing broader.
-	 * See the `promote_users` regression test in test-capabilities.php for
-	 * the capability that must NOT be granted this way.
+	 * Organizers, whether lead or not, get no Site Editor: every group uses the
+	 * Groups theme's templates and styles as they are. See the `promote_users`
+	 * regression test in test-capabilities.php for another capability they
+	 * must not get.
 	 */
-	public function test_editor_has_edit_theme_options() {
+	public function test_organizers_do_not_have_edit_theme_options() {
 		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$lead_id   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 
-		$this->assertTrue( user_can( $editor_id, 'edit_theme_options' ) );
-	}
-
-	/**
-	 * The `edit_theme_options` grant is scoped to editors only.
-	 */
-	public function test_subscriber_does_not_have_edit_theme_options() {
-		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-
-		$this->assertFalse( user_can( $subscriber_id, 'edit_theme_options' ) );
+		// An unregistered role would have no caps at all, and pass for the wrong reason.
+		$this->assertTrue( user_can( $lead_id, 'edit_others_posts' ), 'The lead role is registered.' );
+		$this->assertFalse( user_can( $editor_id, 'edit_theme_options' ) );
+		$this->assertFalse( user_can( $lead_id, 'edit_theme_options' ) );
 	}
 
 	/**
@@ -2277,85 +2272,116 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * Organizers can't save the shared header or footer, but can save other
-	 * template parts and reset the header to the theme's.
+	 * Organizers can't save templates, template parts, Global Styles or
+	 * navigation menus, since they have no `edit_theme_options`. Each request
+	 * is refused by core's own capability check, not for another reason.
 	 */
-	public function test_header_and_footer_parts_locked_for_organizers() {
-		$this->with_groups_site_theme( array( $this, 'assert_header_and_footer_parts_locked' ) );
+	public function test_templates_locked_for_organizers() {
+		$this->with_groups_site_theme( array( $this, 'assert_templates_locked' ) );
 	}
 
 	/**
-	 * The assertions for `test_header_and_footer_parts_locked_for_organizers()`.
+	 * The assertions for `test_templates_locked_for_organizers()`.
 	 */
-	public function assert_header_and_footer_parts_locked(): void {
-		// A header customized before the lock, which the organizer can reset.
-		$custom_id = self::factory()->post->create(
-			array(
-				'post_type'    => 'wp_template_part',
-				'post_name'    => 'header',
-				'post_status'  => 'publish',
-				'post_content' => '<!-- wp:site-title /-->',
-			)
-		);
-		wp_set_object_terms( $custom_id, 'groups-site', 'wp_theme' );
-		wp_set_object_terms( $custom_id, 'header', 'wp_template_part_area' );
-		$this->assertSame( 'custom', get_block_template( 'groups-site//header', 'wp_template_part' )->source );
+	public function assert_templates_locked(): void {
+		$styles_id = \WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
 
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		foreach ( array( 'editor', 'lead_organizer' ) as $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 
-		foreach ( array( 'header', 'footer' ) as $slug ) {
-			$request = new \WP_REST_Request( 'POST', "/wp/v2/template-parts/groups-site//$slug" );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
+			// An unregistered role would have no caps at all, and fail below
+			// for the wrong reason.
+			$this->assertTrue( current_user_can( 'edit_others_posts' ), "$role is registered" );
 
-			$response = rest_do_request( $request );
+			$requests = array(
+				'header'     => $this->rest_request( 'POST', '/wp/v2/template-parts/groups-site//header', array( 'content' => '<!-- wp:site-title /-->' ) ),
+				'footer'     => $this->rest_request( 'POST', '/wp/v2/template-parts/groups-site//footer', array( 'content' => '<!-- wp:site-title /-->' ) ),
+				'front page' => $this->rest_request( 'POST', '/wp/v2/templates/groups-site//front-page', array( 'content' => '<!-- wp:site-title /-->' ) ),
+				'new part'   => $this->rest_request(
+					'POST',
+					'/wp/v2/template-parts',
+					array(
+						'slug'    => 'sidebar',
+						'content' => '<!-- wp:site-title /-->',
+					)
+				),
+			);
 
-			$this->assertSame( 403, $response->get_status(), $slug );
-			$this->assertSame( 'groups_locked_template_part', $response->get_data()['code'], $slug );
+			foreach ( $requests as $label => $request ) {
+				$response = rest_do_request( $request );
+
+				$this->assertSame( 403, $response->get_status(), "$role: $label" );
+				$this->assertSame( 'rest_cannot_manage_templates', $response->get_data()['code'], "$role: $label" );
+			}
+
+			$response = rest_do_request( $this->rest_request( 'POST', "/wp/v2/global-styles/$styles_id", array( 'styles' => array( 'color' => array( 'background' => '#000000' ) ) ) ) );
+
+			$this->assertSame( 403, $response->get_status(), "$role: global styles" );
+			$this->assertSame( 'rest_cannot_edit', $response->get_data()['code'], "$role: global styles" );
+
+			$response = rest_do_request(
+				$this->rest_request(
+					'POST',
+					'/wp/v2/navigation',
+					array(
+						'title'  => 'Menu',
+						'status' => 'publish',
+					)
+				)
+			);
+
+			$this->assertSame( 403, $response->get_status(), "$role: navigation" );
+			$this->assertSame( 'rest_cannot_create', $response->get_data()['code'], "$role: navigation" );
 		}
 
-		// Core sanitizes a new part's slug when it saves it, so `HEADER` and
-		// `Footer` would replace the shared parts too.
-		foreach ( array( 'header', 'HEADER', 'Footer' ) as $slug ) {
-			$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts' );
-			$request->set_param( 'slug', $slug );
-			$request->set_param( 'content', '<!-- wp:site-title /-->' );
-
-			$this->assertSame( 403, rest_do_request( $request )->get_status(), "new $slug" );
-		}
-
-		$this->assertSame( 'theme', get_block_template( 'groups-site//footer', 'wp_template_part' )->source );
-
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts' );
-		$request->set_param( 'slug', 'sidebar' );
-		$request->set_param( 'content', '<!-- wp:site-title /-->' );
-
-		$this->assertSame( 201, rest_do_request( $request )->get_status(), 'other part' );
-
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts/groups-site//header' );
-		$request->set_param( 'source', 'theme' );
-
-		$this->assertSame( 200, rest_do_request( $request )->get_status(), 'reset' );
 		$this->assertSame( 'theme', get_block_template( 'groups-site//header', 'wp_template_part' )->source );
+		$this->assertSame( 'theme', get_block_template( 'groups-site//front-page' )->source );
 	}
 
 	/**
-	 * Network admins can still change the shared header.
+	 * Network admins can still change templates, template parts and Global
+	 * Styles, so the routes refused above do work.
 	 */
-	public function test_header_part_editable_by_network_admins() {
-		$this->with_groups_site_theme( array( $this, 'assert_header_part_editable' ) );
+	public function test_templates_editable_by_network_admins() {
+		$this->with_groups_site_theme( array( $this, 'assert_templates_editable' ) );
 	}
 
 	/**
-	 * The assertions for `test_header_part_editable_by_network_admins()`.
+	 * The assertions for `test_templates_editable_by_network_admins()`.
 	 */
-	public function assert_header_part_editable(): void {
+	public function assert_templates_editable(): void {
 		$super_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$this->make_network_admin( $super_id );
 		wp_set_current_user( $super_id );
 
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/template-parts/groups-site//header' );
-		$request->set_param( 'content', '<!-- wp:site-title /-->' );
+		$styles_id = \WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
 
-		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$requests = array(
+			'header'        => $this->rest_request( 'POST', '/wp/v2/template-parts/groups-site//header', array( 'content' => '<!-- wp:site-title /-->' ) ),
+			'front page'    => $this->rest_request( 'POST', '/wp/v2/templates/groups-site//front-page', array( 'content' => '<!-- wp:site-title /-->' ) ),
+			'global styles' => $this->rest_request( 'POST', "/wp/v2/global-styles/$styles_id", array( 'styles' => array( 'color' => array( 'background' => '#000000' ) ) ) ),
+		);
+
+		foreach ( $requests as $label => $request ) {
+			$this->assertSame( 200, rest_do_request( $request )->get_status(), $label );
+		}
+	}
+
+	/**
+	 * Build a REST request with its parameters.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  REST route.
+	 * @param array  $params Request parameters.
+	 * @return \WP_REST_Request
+	 */
+	protected function rest_request( string $method, string $route, array $params ): \WP_REST_Request {
+		$request = new \WP_REST_Request( $method, $route );
+
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+
+		return $request;
 	}
 }

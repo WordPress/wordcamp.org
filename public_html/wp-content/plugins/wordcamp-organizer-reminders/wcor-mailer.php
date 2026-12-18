@@ -401,7 +401,7 @@ class WCOR_Mailer {
 			empty( $wordcamp_meta['Twitter'][0] ) ? 'N/A' : esc_url( 'https://twitter.com/' . $wordcamp_meta['Twitter'][0] ),
 			empty( $wordcamp_meta['WordCamp Hashtag'][0] ) ? 'N/A' : esc_url( 'https://twitter.com/hashtag/' . $wordcamp_meta['WordCamp Hashtag'][0] ),
 			empty( $wordcamp_meta['Number of Anticipated Attendees'][0] ) ? '' : absint( $wordcamp_meta['Number of Anticipated Attendees'][0] ),
-			$this->get_mes_audience_label( $wordcamp->ID, $wordcamp_meta['Multi-Event Sponsor Region'][0] ?? '' ),
+			$this->get_mes_audience_label( $wordcamp->ID ),
 			$event_subtype_name,
 
 			// The organizing team
@@ -474,7 +474,7 @@ class WCOR_Mailer {
 		global $multi_event_sponsors;
 
 		// Newest sponsor first, as the email has always listed them. Each sponsor carries its
-		// resolved level for this camp, whether it came from a group or the legacy region.
+		// resolved level for this camp, from the camp's groups.
 		$sponsors     = $multi_event_sponsors->get_wordcamp_me_sponsors( $wordcamp_id );
 		$sponsor_info = $multi_event_sponsors->get_sponsor_info( $sponsors );
 
@@ -509,24 +509,14 @@ class WCOR_Mailer {
 	/**
 	 * Human-readable label for the audience a camp's Multi-Event Sponsors target.
 	 *
-	 * The legacy region name when one is set; otherwise the camp's sponsor-group
-	 * names (comma-separated), so group-only camps don't render an empty
-	 * [multi_event_sponsor_region] placeholder.
+	 * The camp's sponsor-group names, comma-separated, for the [multi_event_sponsor_region]
+	 * placeholder. The placeholder keeps its old name because saved reminders use it.
 	 *
-	 * @param int        $wordcamp_id
-	 * @param int|string $region_id   The camp's legacy region term ID ('' if none).
+	 * @param int $wordcamp_id
 	 *
 	 * @return string
 	 */
-	protected function get_mes_audience_label( $wordcamp_id, $region_id ) {
-		if ( $region_id ) {
-			$region = get_term( $region_id, MES_Region::TAXONOMY_SLUG );
-
-			if ( $region && ! is_wp_error( $region ) ) {
-				return $region->name;
-			}
-		}
-
+	protected function get_mes_audience_label( $wordcamp_id ) {
 		if ( ! class_exists( 'MES_Sponsor_Group' ) ) {
 			return '';
 		}
@@ -640,10 +630,6 @@ class WCOR_Mailer {
 		}
 
 		if ( in_array( 'wcor_send_camera_wrangler', $send_where ) ) {
-			$region_id    = get_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', true );
-			$recipients[] = MES_Region::get_camera_wranger_from_region( $region_id );
-
-			// A camp in sponsor groups may have no region, so its groups' wranglers count too.
 			if ( class_exists( 'MES_Sponsor_Group' ) ) {
 				$recipients = array_merge( $recipients, MES_Sponsor_Group::get_camera_wranglers_for_camp( $wordcamp_id ) );
 			}

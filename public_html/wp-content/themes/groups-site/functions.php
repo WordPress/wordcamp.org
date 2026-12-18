@@ -300,6 +300,113 @@ function hero_image_sizes( $sizes ) {
 add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\hero_image_sizes' );
 
 /**
+ * Give the front page hero's image block its class, wherever the template was saved.
+ *
+ * Front-page templates saved in the Site Editor before #2350 have the hero's
+ * featured image block without `groups-site-home-hero-image`. From #1957 on,
+ * the block sits in the `groups-site-hero-card` group; in the layout before
+ * that (#1915) it had `groups-site-hero-media` itself. The class is added
+ * here, so `render_home_hero_image()` and `hero_image_sizes()` find the hero
+ * in all of them.
+ *
+ * Matched by the parent, not by being outside a query loop: core's post
+ * template doesn't pass `queryId` to its inner blocks, so the event cards'
+ * images look the same as the hero's from inside the block.
+ *
+ * @param array          $parsed_block The block being rendered.
+ * @param array          $source_block The block before any filter changed it.
+ * @param \WP_Block|null $parent_block The block it's inside, if any.
+ * @return array
+ */
+function name_the_home_hero_image( array $parsed_block, array $source_block, $parent_block = null ): array {
+	if ( 'core/post-featured-image' !== ( $parsed_block['blockName'] ?? '' ) ) {
+		return $parsed_block;
+	}
+
+	$classes = array_filter( explode( ' ', $parsed_block['attrs']['className'] ?? '' ) );
+
+	if ( in_array( 'groups-site-home-hero-image', $classes, true ) ) {
+		return $parsed_block;
+	}
+
+	$parent_classes = $parent_block instanceof \WP_Block
+		? explode( ' ', $parent_block->parsed_block['attrs']['className'] ?? '' )
+		: array();
+
+	$is_hero = in_array( 'groups-site-hero-card', $parent_classes, true )
+		|| ( in_array( 'groups-site-hero-media', $classes, true ) && is_front_page() );
+
+	if ( $is_hero ) {
+		$classes[]                          = 'groups-site-home-hero-image';
+		$parsed_block['attrs']['className'] = implode( ' ', $classes );
+	}
+
+	return $parsed_block;
+}
+add_filter( 'render_block_data', __NAMESPACE__ . '\name_the_home_hero_image', 10, 3 );
+
+/**
+ * Draw the group's cover image in the front page hero.
+ *
+ * The hero's `core/post-featured-image` block would show the featured image
+ * of whatever post is current, but group sites have no static Home page:
+ * the front page lists posts, so that's the latest news post's image. The
+ * cover is set on the settings screen instead, and
+ * `WordCamp\Groups\Frontend\REST\get_cover_image_id()` says which image
+ * it is. Without one the block prints nothing, and the stylesheet drops the
+ * media column.
+ *
+ * The hero is the block with the `groups-site-home-hero-image` class, which
+ * `name_the_home_hero_image()` adds in templates saved without it.
+ *
+ * @param string $content The rendered block.
+ * @param array  $block   The parsed block.
+ * @return string
+ */
+function render_home_hero_image( string $content, array $block ): string {
+	$classes = explode( ' ', $block['attrs']['className'] ?? '' );
+	$is_hero = in_array( 'groups-site-home-hero-image', $classes, true );
+
+	if ( ! $is_hero || ! function_exists( 'WordCamp\Groups\Frontend\REST\get_cover_image_id' ) ) {
+		return $content;
+	}
+
+	$attributes = array(
+		// Set here: `hero_image_sizes()` only sees the block while core renders it.
+		'sizes' => HERO_IMAGE_SIZES['groups-site-home-hero-image'],
+		'style' => 'width:100%;height:100%;object-fit:cover;',
+	);
+
+	/*
+	 * Core has already rendered the block's own image, and spent the page's
+	 * `fetchpriority="high"` on it when it's the first large image. Keep its
+	 * loading hints on the image drawn instead, so the hero isn't left without them.
+	 */
+	$processor = new \WP_HTML_Tag_Processor( $content );
+
+	if ( $processor->next_tag( 'img' ) ) {
+		$fetchpriority = $processor->get_attribute( 'fetchpriority' );
+		$loading       = $processor->get_attribute( 'loading' );
+
+		$attributes['fetchpriority'] = is_string( $fetchpriority ) ? $fetchpriority : false;
+		$attributes['loading']       = is_string( $loading ) ? $loading : false;
+	}
+
+	$cover_id = \WordCamp\Groups\Frontend\REST\get_cover_image_id();
+	$image    = $cover_id ? wp_get_attachment_image( $cover_id, 'large', false, $attributes ) : '';
+
+	if ( ! $image ) {
+		return '';
+	}
+
+	return sprintf(
+		'<figure class="wp-block-post-featured-image groups-site-home-hero-image" style="aspect-ratio:16/9;">%s</figure>',
+		$image
+	);
+}
+add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\render_home_hero_image', 10, 2 );
+
+/**
  * Prime the featured-image cache for the theme's event card grids.
  *
  * `core/post-template` primes it itself — but only after

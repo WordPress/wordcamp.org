@@ -160,7 +160,8 @@ class CampTix_Addon_Tshirt_Field extends CampTix_Addon {
 				}
 
 				foreach ( $attendees as $attendee ) {
-					if ( empty( $attendee->tix_questions[ $question->ID ] ) ) {
+					// A size question holds one value.
+					if ( empty( $attendee->tix_questions[ $question->ID ] ) || ! is_scalar( $attendee->tix_questions[ $question->ID ] ) ) {
 						continue;
 					}
 

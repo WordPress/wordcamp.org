@@ -60,9 +60,20 @@ function handle_error( $err_no, $err_msg, $file, $line ) {
 		return false;
 	}
 
-	// Checks to see if the error-throwing expression is prepended with the @ control operator.
-	// See https://secure.php.net/manual/en/function.set-error-handler.php.
-	if ( 0 === error_reporting() ) {
+	/*
+	 * Checks to see if the error-throwing expression is prepended with the @ control operator.
+	 *
+	 * Before PHP 8, `error_reporting()` returned `0` inside it. Since PHP 8, it keeps only the fatal bits of the
+	 * configured level, because `@` no longer silences fatal errors. So an error is silenced when no other bits are
+	 * left and its own type isn't among them. Unlike `error_reporting() & $err_no`, this still reports the types the
+	 * configured level leaves out, like the notices and deprecations `wp_debug_mode()` drops when `WP_DEBUG` is off.
+	 *
+	 * See https://www.php.net/manual/en/language.operators.errorcontrol.php.
+	 */
+	$fatal_types = E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR | E_PARSE;
+	$level       = error_reporting();
+
+	if ( 0 === ( $level & ~$fatal_types ) && 0 === ( $level & $err_no ) ) {
 		return false;
 	}
 

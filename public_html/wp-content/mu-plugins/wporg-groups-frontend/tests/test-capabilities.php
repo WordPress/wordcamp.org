@@ -22,11 +22,12 @@ class Test_Groups_Capabilities extends Groups_TestCase {
 	 */
 	public function data_manage_events_roles(): array {
 		return array(
-			'administrator manages events' => array( 'administrator', true ),
-			'editor manages events'        => array( 'editor', true ),
-			'author manages events'        => array( 'author', true ),
-			'contributor cannot'           => array( 'contributor', false ),
-			'subscriber cannot'            => array( 'subscriber', false ),
+			'lead organizer manages events' => array( 'lead_organizer', true ),
+			'administrator manages events'  => array( 'administrator', true ),
+			'editor manages events'         => array( 'editor', true ),
+			'author manages events'         => array( 'author', true ),
+			'contributor cannot'            => array( 'contributor', false ),
+			'subscriber cannot'             => array( 'subscriber', false ),
 		);
 	}
 
@@ -54,10 +55,11 @@ class Test_Groups_Capabilities extends Groups_TestCase {
 	 */
 	public function data_manage_group_settings_roles(): array {
 		return array(
-			'administrator manages settings' => array( 'administrator', true ),
-			'editor manages settings'        => array( 'editor', true ),
-			'author cannot'                  => array( 'author', false ),
-			'subscriber cannot'              => array( 'subscriber', false ),
+			'lead organizer manages settings' => array( 'lead_organizer', true ),
+			'administrator manages settings'  => array( 'administrator', true ),
+			'editor manages settings'         => array( 'editor', true ),
+			'author cannot'                   => array( 'author', false ),
+			'subscriber cannot'               => array( 'subscriber', false ),
 		);
 	}
 
@@ -182,17 +184,18 @@ class Test_Groups_Capabilities extends Groups_TestCase {
 	 */
 	public function data_switch_own_role_roles(): array {
 		return array(
-			'subscriber switches'    => array( 'subscriber', true ),
-			'author switches'        => array( 'author', true ),
-			'editor switches'        => array( 'editor', true ),
-			'administrator does not' => array( 'administrator', false ),
+			'subscriber switches'     => array( 'subscriber', true ),
+			'author switches'         => array( 'author', true ),
+			'editor switches'         => array( 'editor', true ),
+			'lead organizer does not' => array( 'lead_organizer', false ),
+			'administrator does not'  => array( 'administrator', false ),
 		);
 	}
 
 	/**
-	 * Every tier but administrator can move itself between the three
-	 * switchable roles; see `current_user_can_switch_own_role()` for why
-	 * administrators are held back.
+	 * Every tier but the lead and administrators can move itself between the
+	 * three switchable roles; see `current_user_can_switch_own_role()` for why
+	 * they're held back.
 	 *
 	 * @dataProvider data_switch_own_role_roles
 	 */

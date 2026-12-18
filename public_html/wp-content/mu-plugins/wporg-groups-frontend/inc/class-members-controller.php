@@ -14,6 +14,7 @@ use WordCamp\Groups\Frontend\Attendance_Record;
 use WordCamp\Groups\Frontend\Leave_Cleanup;
 use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
+use WordCamp\Groups\Lead_Organizer;
 use const WordCamp\Groups\Frontend\Capabilities\EVENT_MANAGER_ROLES;
 use const WordCamp\Groups\Frontend\Capabilities\ORGANIZER_ROLES;
 
@@ -55,11 +56,12 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	 * @var array<string, string>
 	 */
 	const ROLE_LABELS = array(
-		'administrator' => 'Organizer',
-		'editor'        => 'Organizer',
-		'author'        => 'Event Organizer',
-		'contributor'   => 'Member',
-		'subscriber'    => 'Member',
+		Lead_Organizer\ROLE => 'Lead Organizer',
+		'administrator'     => 'Organizer',
+		'editor'            => 'Organizer',
+		'author'            => 'Event Organizer',
+		'contributor'       => 'Member',
+		'subscriber'        => 'Member',
 	);
 
 	/**
@@ -509,7 +511,9 @@ class Members_Controller extends \WP_REST_Users_Controller {
 		if ( $user && array_intersect( $user->roles, ORGANIZER_ROLES ) ) {
 			return new \WP_Error(
 				'cannot_leave',
-				__( 'Organizers cannot leave the group. Step down to Member first.', 'wordcamporg' ),
+				Lead_Organizer\is_lead( $user )
+					? __( 'The lead organizer cannot leave the group. Transfer ownership first.', 'wordcamporg' )
+					: __( 'Organizers cannot leave the group. Step down to Member first.', 'wordcamporg' ),
 				array( 'status' => 403 )
 			);
 		}
@@ -628,12 +632,8 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
-		if ( in_array( 'administrator', $user->roles, true ) ) {
-			return new \WP_Error(
-				'cannot_manage_administrator',
-				__( 'Site administrators must be managed in wp-admin.', 'wordcamporg' ),
-				array( 'status' => 403 )
-			);
+		if ( Lead_Organizer\is_protected( $user ) ) {
+			return $this->protected_member_error( $user );
 		}
 
 		if ( get_current_user_id() === $user_id ) {
@@ -810,12 +810,8 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
-		if ( in_array( 'administrator', wp_get_current_user()->roles, true ) ) {
-			return new \WP_Error(
-				'cannot_manage_administrator',
-				__( 'Site administrators must be managed in wp-admin.', 'wordcamporg' ),
-				array( 'status' => 403 )
-			);
+		if ( Lead_Organizer\is_protected( wp_get_current_user() ) ) {
+			return $this->protected_member_error( wp_get_current_user() );
 		}
 
 		// Catch-all, so the endpoint can never be more permissive than the
@@ -867,6 +863,22 @@ class Members_Controller extends \WP_REST_Users_Controller {
 		$user->set_role( $role );
 
 		return rest_ensure_response( $this->prepare_member( get_userdata( $user->ID ) ) );
+	}
+
+	/**
+	 * Why a protected member's role can't be changed here.
+	 *
+	 * @param \WP_User $user The lead or an administrator.
+	 * @return \WP_Error
+	 */
+	private function protected_member_error( \WP_User $user ): \WP_Error {
+		return new \WP_Error(
+			'cannot_manage_protected_member',
+			Lead_Organizer\is_lead( $user )
+				? __( 'The lead organizer changes only through an ownership transfer.', 'wordcamporg' )
+				: __( 'Site administrators must be managed in wp-admin.', 'wordcamporg' ),
+			array( 'status' => 403 )
+		);
 	}
 
 	/**

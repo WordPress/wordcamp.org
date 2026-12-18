@@ -1060,7 +1060,7 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 				array( 'tix_action' => 'checkout' ),
 				array(
 					'tix_action'        => 'attendee_info',
-					'tix_coupon'        => '',
+					'tix_coupon'        => 'SAVE10',
 					'tix_coupon_submit' => '1',
 				),
 				true,
@@ -1094,6 +1094,44 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 					'tix_coupon_submit' => '1',
 				),
 				false,
+			),
+			'coupon fields in the query string'          => array(
+				array(
+					'tix_action'        => 'attendee_info',
+					'tix_coupon'        => 'SAVE10',
+					'tix_coupon_submit' => '1',
+				),
+				array(),
+				true,
+			),
+			'coupon code in the form, submit in the URL' => array(
+				array(
+					'tix_action'        => 'attendee_info',
+					'tix_coupon_submit' => '1',
+				),
+				array( 'tix_coupon' => 'SAVE10' ),
+				true,
+			),
+			'coupon submit in the form, code in the URL' => array(
+				array(
+					'tix_action' => 'attendee_info',
+					'tix_coupon' => 'SAVE10',
+				),
+				array( 'tix_coupon_submit' => '1' ),
+				true,
+			),
+			'register with an applied coupon'            => array(
+				array( 'tix_action' => 'attendee_info' ),
+				array( 'tix_coupon' => 'SAVE10' ),
+				true,
+			),
+			'coupon apply with no code'                  => array(
+				array( 'tix_action' => 'attendee_info' ),
+				array(
+					'tix_coupon'        => '',
+					'tix_coupon_submit' => '1',
+				),
+				true,
 			),
 			'editing a ticket'                           => array(
 				array( 'tix_action' => 'edit_attendee' ),

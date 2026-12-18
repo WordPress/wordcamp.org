@@ -3,12 +3,8 @@
 /*
  * Register the Multi-Event Sponsors custom post type and manage all of its functionality
  *
- * The use of custom post types and taxonomies for the regions and sponsorships levels is a little questionable,
- * since neither fits perfectly. In an abstract sense, they're taxonomies, but they map between terms for a given post,
- * rather than mapping terms to posts directly. Also, the sponsorship levels have extra meta data associated with them.
- *
- * So, a custom taxonomy is used for regions, and a custom post type is used for sponsorship levels, and then meta data
- * is used on each sponsor post to map each region to a sponsorship level.
+ * Sponsorship levels are a custom post type, because they carry extra meta data. Each sponsor post maps the sponsor
+ * groups it targets to a sponsorship level, in its `mes_group_sponsorships` meta (see MES_Sponsor_Group).
  */
 
 class MES_Sponsor {
@@ -22,29 +18,11 @@ class MES_Sponsor {
 	/**
 	 * Get a sponsor's group → sponsorship-level map, for deciding where it sponsors.
 	 *
-	 * Empty while the sponsor-groups flag is off; see MES_Sponsor_Group::get_camp_groups(). Use
-	 * get_stored_group_sponsorships() for the saved value itself.
-	 *
 	 * @param int $sponsor_id
 	 *
 	 * @return array { group_term_id (int) => sponsorship_level_post_id (int) }
 	 */
 	public static function get_group_sponsorships( $sponsor_id ) {
-		if ( ! MES_Sponsor_Group::is_enabled() ) {
-			return array();
-		}
-
-		return self::get_stored_group_sponsorships( $sponsor_id );
-	}
-
-	/**
-	 * Get a sponsor's saved group → sponsorship-level map, whether or not the flag is on.
-	 *
-	 * @param int $sponsor_id
-	 *
-	 * @return array { group_term_id (int) => sponsorship_level_post_id (int) }
-	 */
-	public static function get_stored_group_sponsorships( $sponsor_id ) {
 		$map = get_post_meta( $sponsor_id, 'mes_group_sponsorships', true );
 
 		return is_array( $map ) ? $map : array();
@@ -102,7 +80,6 @@ class MES_Sponsor {
 			'query_var'       => true,
 			'menu_icon'       => 'dashicons-heart',
 			'supports'        => array( 'title', 'editor', 'author', 'excerpt', 'revisions', 'thumbnail' ),
-			'taxonomies'      => array( MES_Region::TAXONOMY_SLUG ),
 		);
 
 		register_post_type( self::POST_TYPE_SLUG, $post_type_params );
@@ -142,7 +119,7 @@ class MES_Sponsor {
 	 *
 	 * Copies its title, content and meta to the camp copies organizers haven't edited. A draft is a
 	 * brand the working group is staging (#1208), so it's also added, as a draft copy, to the active
-	 * camps in its regions or groups that don't have it yet, the way `wp mes propagate` adds a new
+	 * camps in its groups that don't have it yet, the way `wp mes propagate` adds a new
 	 * sponsor. A published sponsor is only updated, as before.
 	 *
 	 * With `dryRun`, nothing is written: the response says what a push would do, so the editor can
@@ -343,28 +320,13 @@ class MES_Sponsor {
 	 */
 	public function add_meta_boxes() {
 		add_meta_box(
-			'mes_regional_sponsorships',
-			__( 'Regional Sponsorships', 'wordcamporg' ),
+			'mes_group_sponsorships',
+			__( 'Group Sponsorships', 'wordcamporg' ),
 			array( $this, 'markup_meta_boxes' ),
 			self::POST_TYPE_SLUG,
 			'normal',
 			'default'
 		);
-
-		/*
-		 * Offered only once the group UI is switched on, so merging the model
-		 * adds nothing to this screen. See MES_Sponsor_Group::is_enabled().
-		 */
-		if ( MES_Sponsor_Group::is_enabled() ) {
-			add_meta_box(
-				'mes_group_sponsorships',
-				__( 'Group Sponsorships', 'wordcamporg' ),
-				array( $this, 'markup_meta_boxes' ),
-				self::POST_TYPE_SLUG,
-				'normal',
-				'default'
-			);
-		}
 
 		add_meta_box(
 			'mes_contact_information',
@@ -394,16 +356,6 @@ class MES_Sponsor {
 		/** @var $view string */
 
 		switch ( $box['id'] ) {
-			case 'mes_regional_sponsorships':
-				$regions               = get_terms( MES_Region::TAXONOMY_SLUG, array( 'hide_empty' => false ) );
-				$sponsorship_levels    = get_posts( array(
-					'post_type'   => MES_Sponsorship_Level::POST_TYPE_SLUG,
-					'numberposts' => - 1,
-				) );
-				$regional_sponsorships = $this->populate_default_regional_sponsorships( get_post_meta( $post->ID, 'mes_regional_sponsorships', true ), $regions );
-				$view                  = 'metabox-regional-sponsorships.php';
-				break;
-
 			case 'mes_group_sponsorships':
 				$groups             = get_terms(
 					array(
@@ -506,28 +458,6 @@ class MES_Sponsor {
 	}
 
 	/**
-	 * Populate the regional sponsorships array with default values.
-	 *
-	 * This helps to avoid any PHP notices from trying to access undefined indices.
-	 *
-	 * @param array $regional_sponsorships
-	 * @param array $regions
-	 *
-	 * @return array
-	 */
-	protected function populate_default_regional_sponsorships( $regional_sponsorships, $regions ) {
-		$region_ids = wp_list_pluck( $regions, 'term_id' );
-
-		foreach ( $region_ids as $region_id ) {
-			if ( empty ( $regional_sponsorships[ $region_id ] ) ) {
-				$regional_sponsorships[ $region_id ] = 'null';
-			}
-		}
-
-		return $regional_sponsorships;
-	}
-
-	/**
 	 * Save the post data
 	 *
 	 * @param int     $post_id
@@ -558,13 +488,7 @@ class MES_Sponsor {
 	 * @param array $new_values
 	 */
 	protected function save_post_meta( $post_id, $new_values ) {
-		if ( isset( $new_values['mes_regional_sponsorships'] ) ) {
-			array_walk( $new_values['mes_regional_sponsorships'], 'absint' );
-			update_post_meta( $post_id, 'mes_regional_sponsorships', $new_values['mes_regional_sponsorships'] );
-		}
-
-		// Gated like the metabox itself, so a forged request can't write the map while the UI is off.
-		if ( MES_Sponsor_Group::is_enabled() && isset( $new_values['mes_group_sponsorships'] ) && is_array( $new_values['mes_group_sponsorships'] ) ) {
+		if ( isset( $new_values['mes_group_sponsorships'] ) && is_array( $new_values['mes_group_sponsorships'] ) ) {
 			$clean = array();
 
 			foreach ( $new_values['mes_group_sponsorships'] as $group_id => $level_id ) {

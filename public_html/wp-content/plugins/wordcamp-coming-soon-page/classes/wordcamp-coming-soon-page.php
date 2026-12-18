@@ -14,7 +14,9 @@ class WordCamp_Coming_Soon_Page {
 		add_action( 'wp_head',                    array( $this, 'render_dynamic_styles'           )        );
 		add_filter( 'template_include',           array( $this, 'override_theme_template'         )        );
 		add_action( 'template_redirect',          array( $this, 'disable_jetpacks_open_graph'     )        );
-		add_action( 'template_redirect',          array( $this, 'disable_feeds' ) );
+		// `wp` fires on every front end entry point, including those that skip `template_redirect`.
+		add_action( 'wp',                         array( $this, 'disable_feeds' ), 0 );
+		add_action( 'wp',                         array( $this, 'reset_main_query' ), 0 );
 		add_filter( 'rest_request_before_callbacks', array( $this, 'disable_rest_endpoints'       ), 99, 3 );
 		// Again after the callbacks, since `before_callbacks` only sets a response and a
 		// later filter on the same request can replace it. `PHP_INT_MAX` so nothing runs after it.
@@ -195,8 +197,8 @@ class WordCamp_Coming_Soon_Page {
 	 *
 	 * Core dispatches feed requests in `wp-includes/template-loader.php` and returns before the
 	 * `template_include` filter runs, so `override_theme_template()` never fires for them and posts
-	 * stay readable at `/feed/`, `/comments/feed/`, etc. `template_redirect` does fire for feeds, so
-	 * refuse them here, and strip the feed discovery links from the Coming Soon page so the blocked
+	 * stay readable at `/feed/`, `/comments/feed/`, etc. The `wp` action fires for every front end
+	 * request that runs the main query, so refuse them there, and strip the feed discovery links from the Coming Soon page so the blocked
 	 * feeds aren't advertised. Gated like the page and REST locks, so logged-in editors keep access.
 	 *
 	 * @see https://github.com/WordPress/wordcamp.org/issues/600
@@ -215,6 +217,40 @@ class WordCamp_Coming_Soon_Page {
 		}
 
 		remove_action( 'wp_head', 'feed_links', 2 );
+	}
+
+	/**
+	 * Show the placeholder the same way for every front end request.
+	 *
+	 * The placeholder does not depend on the URL, so the main query is reset before
+	 * the template, the body classes and the status are chosen. `robots.txt` and the
+	 * favicon keep their own handlers.
+	 */
+	public function reset_main_query() {
+		global $wp, $wp_query;
+
+		if ( ! $this->override_theme_template || is_robots() || is_favicon() ) {
+			return;
+		}
+
+		if ( is_404() ) {
+			// Core's `/login`, `/admin` and `/dashboard` shortcuts only run on a 404.
+			wp_redirect_admin_locations();
+
+			// Core sends these with a 404, which the placeholder no longer is.
+			foreach ( array_keys( wp_get_nocache_headers() ) as $header ) {
+				header_remove( $header );
+			}
+		}
+
+		$wp_query->init();
+		status_header( 200 );
+
+		// Super Cache only caches a page whose query has a type, and the reset leaves none.
+		// Only the home page is let through, so what is cached can't show which other URLs exist.
+		if ( empty( $wp->query_vars ) ) {
+			add_filter( 'wpsc_only_cache_known_pages', '__return_zero' );
+		}
 	}
 
 	/**

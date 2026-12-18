@@ -11,15 +11,6 @@ defined( 'WPINC' ) || die();
  */
 class Test_MES_Consumers extends WP_UnitTestCase {
 	/**
-	 * Groups only count while the flag is on. Tests of the flag-off state switch it back off.
-	 */
-	public function set_up() {
-		parent::set_up();
-
-		add_filter( 'mes_sponsor_groups_enabled', '__return_true' );
-	}
-
-	/**
 	 * Invoke a protected/private method for testing.
 	 *
 	 * @param object $object The object to invoke the method on.
@@ -45,7 +36,7 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A camp targeted ONLY via a group (no legacy region anywhere).
+	 * A camp targeted through a sponsor group.
 	 *
 	 * @return array [ $wordcamp_id, $sponsor_id, $level_id, $group_id ]
 	 */
@@ -87,25 +78,6 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 	}
 
 	/**
-	 * While the flag is off, the shortcode gets no group sections to list.
-	 *
-	 * Asserts on the data the view is given rather than the rendered output: the view is loaded with
-	 * `require_once`, so only the first render in a process prints anything.
-	 */
-	public function test_shortcode_has_no_group_section_while_disabled() {
-		list( , $sponsor_id ) = $this->make_group_only_setup();
-
-		$mes      = new Multi_Event_Sponsors();
-		$sponsors = array( $sponsor_id => get_post( $sponsor_id ) );
-
-		$this->assertNotEmpty( $this->invoke( $mes, 'group_sponsors_by_group_and_level', array( $sponsors ) ) );
-
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false', 20 );
-
-		$this->assertSame( array(), $this->invoke( $mes, 'group_sponsors_by_group_and_level', array( $sponsors ) ) );
-	}
-
-	/**
 	 * Mailer mes info resolves level for group only camp.
 	 */
 	public function test_mailer_mes_info_resolves_level_for_group_only_camp() {
@@ -116,36 +88,6 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Company: Groupy Sponsor Co', $info );
 		$this->assertStringContainsString( 'Sponsorship Level: Champion', $info );
 		$this->assertStringContainsString( 'Grace Hopper, grace@example.com', $info );
-	}
-
-	/**
-	 * Mailer audience label prefers region falls back to groups.
-	 */
-	public function test_mailer_audience_label_prefers_region_falls_back_to_groups() {
-		list( $wordcamp_id ) = $this->make_group_only_setup();
-
-		$mailer = $this->bare_mailer();
-
-		// Group-only camp: comma-joined group names.
-		$this->assertSame( 'Global Program', $this->invoke( $mailer, 'get_mes_audience_label', array( $wordcamp_id, '' ) ) );
-
-		// With a region set, the region name wins (legacy behavior preserved).
-		$region_id = self::factory()->term->create( array(
-			'taxonomy' => MES_Region::TAXONOMY_SLUG, 'name' => 'Europe',
-		) );
-
-		$this->assertSame( 'Europe', $this->invoke( $mailer, 'get_mes_audience_label', array( $wordcamp_id, $region_id ) ) );
-	}
-
-	/**
-	 * While the flag is off, the mailer doesn't name a camp's groups.
-	 */
-	public function test_mailer_audience_label_ignores_groups_while_disabled() {
-		list( $wordcamp_id ) = $this->make_group_only_setup();
-
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false', 20 );
-
-		$this->assertSame( '', $this->invoke( $this->bare_mailer(), 'get_mes_audience_label', array( $wordcamp_id, '' ) ) );
 	}
 
 	/**
@@ -237,36 +179,85 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A camp with a region and groups reaches both wranglers, once each.
+	 * The shortcode lists a sponsor once, under its group, even when it still has a region level.
 	 */
-	public function test_mailer_camera_wrangler_recipients_cover_region_and_groups_without_repeats() {
-		list( $wordcamp_id, , , $group_id ) = $this->make_group_only_setup();
+	public function test_shortcode_lists_each_sponsor_once() {
+		list( , $sponsor_id, $level_id ) = $this->make_group_only_setup();
 
-		$other_group = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$region_id   = self::factory()->term->create( array( 'taxonomy' => MES_Region::TAXONOMY_SLUG ) );
+		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 4242 => $level_id ) );
 
-		update_post_meta( $wordcamp_id, 'mes_sponsor_groups', array( $group_id, $other_group ) );
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', $region_id );
-		update_option( 'mes_region_camera_wranglers', array( $region_id => 'region@example.com' ) );
-		update_term_meta( $group_id, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'group@example.com' );
-		update_term_meta( $other_group, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'region@example.com' );
+		$out = do_shortcode( '[multi-event-sponsors]' );
 
-		$recipients = $this->invoke( $this->bare_mailer(), 'get_recipients', array( $wordcamp_id, $this->make_camera_wrangler_email() ) );
-
-		$this->assertSame( array( 'region@example.com', 'group@example.com' ), array_values( $recipients ) );
+		$this->assertSame( 1, substr_count( $out, get_permalink( $sponsor_id ) ) );
 	}
 
 	/**
-	 * While the flag is off, a group's camera kit wrangler isn't a recipient.
+	 * The sponsor info the reminders use carries no regional levels.
 	 */
-	public function test_mailer_camera_wrangler_from_groups_is_ignored_while_disabled() {
+	public function test_sponsor_info_has_no_regional_levels() {
+		list( , $sponsor_id ) = $this->make_group_only_setup();
+
+		$mes  = new Multi_Event_Sponsors();
+		$info = $mes->get_sponsor_info( array( get_post( $sponsor_id ) ) );
+
+		$this->assertArrayNotHasKey( 'sponsorship_levels', $info[ $sponsor_id ] );
+	}
+
+	/**
+	 * A region's camera kit wrangler no longer gets the camp's reminders: only its groups' do.
+	 */
+	public function test_mailer_camera_wranglers_ignore_the_region_wrangler() {
 		list( $wordcamp_id, , , $group_id ) = $this->make_group_only_setup();
 
-		update_term_meta( $group_id, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'camera@example.com' );
-		add_filter( 'mes_sponsor_groups_enabled', '__return_false', 20 );
+		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 4242 );
+		update_option( 'mes_region_camera_wranglers', array( 4242 => 'region@example.com' ) );
+		update_term_meta( $group_id, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'group@example.com' );
 
 		$recipients = $this->invoke( $this->bare_mailer(), 'get_recipients', array( $wordcamp_id, $this->make_camera_wrangler_email() ) );
 
-		$this->assertSame( array(), array_values( $recipients ) );
+		$this->assertSame( array( 'group@example.com' ), array_values( $recipients ) );
+	}
+
+	/**
+	 * The [multi_event_sponsor_region] placeholder names the camp's groups, from the camp alone.
+	 */
+	public function test_mailer_audience_label_takes_only_the_camp() {
+		list( $wordcamp_id ) = $this->make_group_only_setup();
+
+		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 4242 );
+
+		$this->assertSame( 'Global Program', $this->invoke( $this->bare_mailer(), 'get_mes_audience_label', array( $wordcamp_id ) ) );
+	}
+
+	/**
+	 * Groups picked in the same save as the status change still bring the camp's sponsors into the email.
+	 *
+	 * The "added to final schedule" reminder works out its recipients before the groups are stored.
+	 */
+	public function test_mailer_mes_recipients_include_groups_posted_in_the_same_save() {
+		list( $wordcamp_id, , , $group_id ) = $this->make_group_only_setup();
+
+		delete_post_meta( $wordcamp_id, MES_Sponsor_Group::CAMP_META_KEY );
+
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+
+		// The capability comes from a subrole: wcorg-subroles filters ad-hoc grants of it back out.
+		$GLOBALS['wcorg_subroles'] = array( $user_id => array( 'wordcamp_wrangler' ) );
+		wp_set_current_user( $user_id );
+
+		$email_id = self::factory()->post->create();
+		add_post_meta( $email_id, 'wcor_send_where', 'wcor_send_mes' );
+
+		$_POST['post_ID'] = (string) $wordcamp_id;
+		$_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] = array( (string) $group_id );
+
+		try {
+			$recipients = $this->invoke( $this->bare_mailer(), 'get_recipients', array( $wordcamp_id, $email_id ) );
+		} finally {
+			unset( $_POST['post_ID'], $_POST[ wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' ) ] );
+			$GLOBALS['wcorg_subroles'] = array();
+		}
+
+		$this->assertContains( 'grace@example.com', $recipients );
 	}
 }

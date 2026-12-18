@@ -2,7 +2,7 @@
  * Blueberry accents for `@wordpress/components`.
  *
  * `@wordpress/components` colors its primary buttons and focus rings from
- * these four variables. Leave them unset and it uses its own blues, a shade
+ * these variables. Leave them unset and it uses its own blues, a shade
  * off ours on hover and active. Setting them is the supported way to recolor
  * it — the alternative is overriding every component's rules by hand.
  *
@@ -19,6 +19,20 @@
 	--wp-components-color-accent-darker-10: var(--wp--preset--color--deep-blueberry, #213fd4);
 	--wp-components-color-accent-darker-20: var(--wp--preset--color--dark-blueberry, #1d35b4);
 	--wp-components-color-accent-inverted: var(--wp--preset--color--white, #fff);
+
+	/* Form controls such as the checkbox still read the older admin variables. */
+	--wp-admin-theme-color: var(--wp--preset--color--blueberry-1, #3858e9);
+	--wp-admin-theme-color-darker-10: var(--wp--preset--color--deep-blueberry, #213fd4);
+	--wp-admin-theme-color-darker-20: var(--wp--preset--color--dark-blueberry, #1d35b4);
+}
+
+/**
+ * `Modal` focuses its frame on open so screen readers announce the dialog. The
+ * theme's global `*:focus-visible` outline then rings the whole dialog, which
+ * isn't a control; its buttons and fields keep their own focus rings.
+ */
+.wporg-groups-modal-accent.components-modal__frame:focus-visible {
+	outline: none;
 }
 
 /**

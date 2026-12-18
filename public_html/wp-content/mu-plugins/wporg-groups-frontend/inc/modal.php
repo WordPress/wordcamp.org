@@ -104,7 +104,6 @@ function localize_block_script( string $content, array $block ): string {
 
 	$config = array(
 		'restNamespace'   => 'wporg-groups/v1',
-		'siteEditorUrl'   => admin_url( 'site-editor.php' ),
 		'minimumEventDate' => wp_date( 'Y-m-d' ),
 		'createEventFragment' => CREATE_EVENT_FRAGMENT,
 		// Shown under the featured image picker (#2257). The media library

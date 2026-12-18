@@ -110,7 +110,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * Full happy-path: initiate -> accept -> approve/execute.
 	 */
 	public function test_full_happy_path_swaps_roles() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -131,8 +131,8 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		$this->assertNull( get_pending_transfer( $this->group_site_id ) );
 
 		$this->assertContains( 'editor', get_userdata( $owner_id )->roles );
-		$this->assertNotContains( 'administrator', get_userdata( $owner_id )->roles );
-		$this->assertContains( 'administrator', get_userdata( $candidate_id )->roles );
+		$this->assertNotContains( 'lead_organizer', get_userdata( $owner_id )->roles );
+		$this->assertContains( 'lead_organizer', get_userdata( $candidate_id )->roles );
 
 		$history = get_transfer_history( $this->group_site_id );
 		$this->assertCount( 1, $history );
@@ -140,10 +140,10 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	}
 
 	/**
-	 * Only the site's own administrator, or a super admin, may initiate.
+	 * Only the group's lead organizer, or a super admin, may initiate.
 	 */
 	public function test_only_owner_or_super_admin_can_initiate() {
-		$owner_id  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id  = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id  = $this->create_network_admin();
 
@@ -163,7 +163,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * candidate must still accept and a network admin must still approve.
 	 */
 	public function test_network_admin_can_initiate_on_owners_behalf() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -182,7 +182,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * Supporters, see `test-group-capabilities.php`) can approve.
 	 */
 	public function test_only_groups_managers_can_approve() {
-		$owner_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 
 		wp_set_current_user( $owner_id );
 		$this->assertFalse( current_user_can_approve() );
@@ -197,8 +197,8 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * user, and the current owner transferring to themselves.
 	 */
 	public function test_validate_candidate_rejects_ineligible_targets() {
-		$owner_id      = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		$other_admin   = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id      = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
+		$other_admin   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$author_id     = self::factory()->user->create( array( 'role' => 'author' ) );
 		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 
@@ -208,7 +208,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 
 		$admin_result = validate_candidate( $other_admin, $owner_id, $this->group_site_id );
 		$this->assertWPError( $admin_result );
-		$this->assertSame( 'candidate_already_administrator', $admin_result->get_error_code() );
+		$this->assertSame( 'candidate_already_lead', $admin_result->get_error_code() );
 
 		$author_result = validate_candidate( $author_id, $owner_id, $this->group_site_id );
 		$this->assertWPError( $author_result );
@@ -232,7 +232,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * A second initiate request is refused while one is already pending.
 	 */
 	public function test_cannot_initiate_while_one_already_pending() {
-		$owner_id      = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id      = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id  = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$second_editor = self::factory()->user->create( array( 'role' => 'editor' ) );
 
@@ -249,7 +249,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * than racing the read-then-write against site meta.
 	 */
 	public function test_concurrent_transition_is_refused_while_locked() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		$lock_key = 'transfer_' . $this->group_site_id;
@@ -270,7 +270,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * Only the nominated candidate can accept or decline.
 	 */
 	public function test_only_the_candidate_can_accept_or_decline() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 		$bystander_id = self::factory()->user->create( array( 'role' => 'editor' ) );
@@ -292,7 +292,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * A decline clears the pending record and records it in history.
 	 */
 	public function test_decline_finalizes_as_declined() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -308,7 +308,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * else, including the nominated candidate, cannot.
 	 */
 	public function test_only_initiating_audience_can_cancel() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -328,7 +328,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * A network admin can reject at either pending stage, with a reason recorded.
 	 */
 	public function test_reject_finalizes_with_reason() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -344,7 +344,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		$this->assertSame( 'Suspicious request', $history[0]['reason'] );
 
 		// Roles are untouched by a rejection.
-		$this->assertContains( 'administrator', get_userdata( $owner_id )->roles );
+		$this->assertContains( 'lead_organizer', get_userdata( $owner_id )->roles );
 		$this->assertContains( 'editor', get_userdata( $candidate_id )->roles );
 	}
 
@@ -355,7 +355,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * nobody else checking. Approval by anyone else still works afterwards.
 	 */
 	public function test_parties_cannot_approve_their_own_transfer() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -373,8 +373,8 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 			$this->assertWPError( $result, "The $party should not be able to approve." );
 			$this->assertSame( 'self_approval', $result->get_error_code() );
 			$this->assertSame( STATUS_PENDING_APPROVAL, get_pending_transfer( $this->group_site_id )['status'] );
-			$this->assertContains( 'administrator', get_userdata( $owner_id )->roles );
-			$this->assertNotContains( 'administrator', get_userdata( $candidate_id )->roles );
+			$this->assertContains( 'lead_organizer', get_userdata( $owner_id )->roles );
+			$this->assertNotContains( 'lead_organizer', get_userdata( $candidate_id )->roles );
 		}
 
 		$this->assertTrue( execute_transfer( $this->group_site_id, $admin_id ) );
@@ -386,7 +386,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * page left open would otherwise promote a candidate nobody reviewed.
 	 */
 	public function test_a_replaced_nomination_cannot_be_decided() {
-		$owner_id   = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$shown_id   = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$swapped_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id   = $this->create_network_admin();
@@ -409,19 +409,19 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		}
 
 		$this->assertSame( $swapped_id, get_pending_transfer( $this->group_site_id )['to_user_id'] );
-		$this->assertNotContains( 'administrator', get_userdata( $swapped_id )->roles );
+		$this->assertNotContains( 'lead_organizer', get_userdata( $swapped_id )->roles );
 
 		$current = get_nomination_key( get_pending_transfer( $this->group_site_id ) );
 
 		$this->assertTrue( execute_transfer( $this->group_site_id, $admin_id, $current ) );
-		$this->assertContains( 'administrator', get_userdata( $swapped_id )->roles );
+		$this->assertContains( 'lead_organizer', get_userdata( $swapped_id )->roles );
 	}
 
 	/**
 	 * `execute_transfer()` refuses to run before the candidate has accepted.
 	 */
 	public function test_cannot_execute_before_acceptance() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -436,10 +436,10 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * `execute_transfer()` re-validates the candidate immediately before
 	 * mutating roles -- if they were removed from the group between
 	 * acceptance and approval, execution must refuse rather than silently
-	 * re-adding them to the site as a full administrator.
+	 * re-adding them to the site as its lead.
 	 */
 	public function test_cannot_execute_if_candidate_no_longer_a_member() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -459,8 +459,8 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * Same, but for the old owner having already been demoted by someone
 	 * else in the meantime.
 	 */
-	public function test_cannot_execute_if_owner_no_longer_administrator() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+	public function test_cannot_execute_if_owner_no_longer_lead() {
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -472,18 +472,18 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 
 		$result = execute_transfer( $this->group_site_id, self::factory()->user->create() );
 		$this->assertWPError( $result );
-		$this->assertSame( 'transfer_owner_no_longer_administrator', $result->get_error_code() );
+		$this->assertSame( 'transfer_owner_no_longer_lead', $result->get_error_code() );
 
 		// The candidate must not have been promoted despite the rejection.
-		$this->assertNotContains( 'administrator', get_userdata( $candidate_id )->roles );
+		$this->assertNotContains( 'lead_organizer', get_userdata( $candidate_id )->roles );
 	}
 
 	/**
 	 * `execute_transfer()` promotes the new owner before demoting the old
-	 * one, so the site is never briefly without an administrator.
+	 * one, so the site is never briefly without a lead.
 	 */
 	public function test_promotes_new_owner_before_demoting_old_owner() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -509,12 +509,12 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 
 		$this->assertTrue( $result );
 		$this->assertCount( 2, $order );
-		$this->assertSame( array( $candidate_id, 'administrator' ), $order[0] );
+		$this->assertSame( array( $candidate_id, 'lead_organizer' ), $order[0] );
 		$this->assertSame( array( $owner_id, 'editor' ), $order[1] );
 	}
 
 	/**
-	 * If the post-swap state isn't exactly one administrator, `execute_transfer()`
+	 * If the post-swap state isn't exactly one lead, `execute_transfer()`
 	 * reports a `WP_Error` and a Slack-relayed warning instead of false success.
 	 *
 	 * Simulated by corrupting the old owner's stored roles, from a `set_user_role`
@@ -524,7 +524,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	public function test_execute_transfer_reports_inconsistent_state() {
 		global $wpdb;
 
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -540,7 +540,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 					$meta_key,
 					array(
 						'editor'        => true,
-						'administrator' => true,
+						'lead_organizer' => true,
 					)
 				);
 			}
@@ -576,7 +576,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * History is capped at `HISTORY_LIMIT`, newest first.
 	 */
 	public function test_history_is_capped_and_newest_first() {
-		$owner_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 
 		for ( $i = 0; $i < HISTORY_LIMIT + 5; $i++ ) {
 			$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
@@ -607,7 +607,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		);
 
 		try {
-			$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+			$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 			$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 			initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -651,7 +651,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * from under the admin about to approve it.
 	 */
 	public function test_decline_is_refused_once_the_transfer_has_been_accepted() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -673,10 +673,10 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	/**
 	 * If the promotion doesn't land, the demotion must not run either -- in a
 	 * single-owner group, demoting on the assumption that `set_role()` worked
-	 * is what leaves the site with zero administrators.
+	 * is what leaves the site with no lead.
 	 */
 	public function test_failed_promotion_does_not_demote_the_old_owner() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -687,7 +687,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		// plugin's `set_user_role` handler, a failed write -- by putting the
 		// candidate straight back on `editor` as the promotion completes.
 		$undo = static function ( $user_id, $role ) use ( $candidate_id ) {
-			if ( $candidate_id === $user_id && 'administrator' === $role ) {
+			if ( $candidate_id === $user_id && 'lead_organizer' === $role ) {
 				update_user_meta( $user_id, self::capabilities_meta_key(), array( 'editor' => true ) );
 			}
 		};
@@ -716,18 +716,18 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		$this->assertNotEmpty( $this->captured_warnings );
 
 		$this->assertSame( array(), $demotions, 'The old owner must not be touched once the promotion is known to have failed.' );
-		$this->assertContains( 'administrator', get_userdata( $owner_id )->roles );
+		$this->assertContains( 'lead_organizer', get_userdata( $owner_id )->roles );
 		$this->assertNotNull( get_pending_transfer( $this->group_site_id ), 'The transfer stays pending so it can simply be retried.' );
 	}
 
 	/**
 	 * A demotion that leaves the old owner with no roles at all is a failure,
-	 * not a success: "not an administrator any more" is satisfied by a user
+	 * not a success: "not the lead any more" is satisfied by a user
 	 * locked out of the group entirely. Both parties are put back as they
 	 * were, so the decision can be retried rather than needing hand-repair.
 	 */
 	public function test_demotion_that_lands_nowhere_is_rolled_back() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -757,10 +757,10 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 		$this->assertNotEmpty( $this->captured_warnings );
 
 		// Rolled back: the group has exactly the owner it started with, and
-		// the candidate wasn't left holding `administrator`, which would have
-		// made every retry fail on `candidate_already_administrator`.
-		$this->assertContains( 'administrator', get_userdata( $owner_id )->roles );
-		$this->assertNotContains( 'administrator', get_userdata( $candidate_id )->roles );
+		// the candidate wasn't left holding `lead_organizer`, which would have
+		// made every retry fail on `candidate_already_lead`.
+		$this->assertContains( 'lead_organizer', get_userdata( $owner_id )->roles );
+		$this->assertNotContains( 'lead_organizer', get_userdata( $candidate_id )->roles );
 		$this->assertContains( 'editor', get_userdata( $candidate_id )->roles );
 		$this->assertNotNull( get_pending_transfer( $this->group_site_id ) );
 	}
@@ -771,7 +771,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * approvals screen with a live Approve button next to it.
 	 */
 	public function test_archived_and_spammed_groups_are_excluded_from_listings() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -834,7 +834,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * decision that everyone has been told was already made.
 	 */
 	public function test_a_decision_that_cannot_be_saved_is_reported() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -867,7 +867,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * `reject_transfer()` don't re-check who is asking.
 	 */
 	public function test_handle_decision_requires_the_groups_capability() {
-		$owner_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 
 		wp_set_current_user( $owner_id );
 		$this->assertFalse( current_user_can_approve(), 'Precondition: a group owner is not a network admin.' );
@@ -885,7 +885,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * on its own to approve a transfer from a cross-site request.
 	 */
 	public function test_handle_decision_requires_a_valid_nonce() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -903,8 +903,8 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 			$this->assertNotNull( get_pending_transfer( $this->group_site_id ), 'No decision may be applied without a valid nonce.' );
 		}
 
-		$this->assertContains( 'administrator', get_userdata( $owner_id )->roles );
-		$this->assertNotContains( 'administrator', get_userdata( $candidate_id )->roles );
+		$this->assertContains( 'lead_organizer', get_userdata( $owner_id )->roles );
+		$this->assertNotContains( 'lead_organizer', get_userdata( $candidate_id )->roles );
 	}
 
 	/**
@@ -912,7 +912,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * falling through to the reject branch of the ternary that picks between them.
 	 */
 	public function test_handle_decision_rejects_an_unknown_decision() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -936,7 +936,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * anything if the only screen that rejects transfers never asks.
 	 */
 	public function test_reject_form_collects_a_reason() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -968,7 +968,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * every decision made on the screen would be refused.
 	 */
 	public function test_decision_forms_carry_the_nomination_shown() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -992,7 +992,7 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	 * entry the notification reads from.
 	 */
 	public function test_a_rejection_reason_is_recorded() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 

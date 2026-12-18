@@ -17,6 +17,7 @@ namespace WordCamp\Groups\Site_Provisioning;
 use WordCamp\Groups\Action_Log;
 use WordCamp\Groups\Capabilities;
 use WordCamp\Groups\Frontend\Site_Language;
+use WordCamp\Groups\Lead_Organizer;
 use WordCamp\Logger;
 use WP_Error;
 
@@ -238,7 +239,6 @@ function create_group_site( string $title, string $slug, string $organizer_login
 			'path'       => $path,
 			'title'      => $title,
 			'network_id' => GROUPS_NETWORK_ID,
-			'user_id'    => $organizer->ID,
 		)
 	);
 
@@ -247,7 +247,13 @@ function create_group_site( string $title, string $slug, string $organizer_login
 		return $site_id;
 	}
 
+	// Not `wp_insert_site()`'s `user_id`, which would make them an administrator.
+	add_user_to_blog( $site_id, $organizer->ID, Lead_Organizer\ROLE );
+
 	switch_to_blog( $site_id );
+
+	// `user_id` would have set this; without it, core leaves it empty.
+	update_option( 'admin_email', $organizer->user_email );
 
 	switch_theme( 'groups-site' );
 

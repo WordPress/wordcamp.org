@@ -249,8 +249,8 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
    row, dropped low inside a rounded colour mat (generous air above, flush
    with the bottom edge, centred horizontally). The mat's colour lives on
    `groups-site-hero-frame` as a plain block `backgroundColor` rather than a
-   CSS rule, so a group owner can retint it from the Site Editor's colour
-   panel without touching code. */
+   CSS rule, so a network admin can retint it from the Site Editor's colour
+   panel without touching code. Organizers have no Site Editor. */
 
 .groups-site-hero-content .wp-block-site-title {
 	text-wrap: balance;

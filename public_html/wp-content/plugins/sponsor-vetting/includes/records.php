@@ -512,13 +512,19 @@ function get_log_status_html( string $post_type, string $status ): string {
 }
 
 /**
- * Builds a note's text, with its line breaks kept and its links made clickable.
+ * Builds a note's text from its Markdown, with bare URLs made clickable and links opening in a new tab.
  *
  * @param string $text The note.
  * @return string HTML.
  */
 function get_log_text_html( string $text ): string {
-	return '<div class="sv-log-text">' . get_clickable_html( trim( $text ) ) . '</div>';
+	$allowed = wp_kses_allowed_html( 'post' );
+
+	// An image would load from wherever the note points, such as a page the vetting agent read, for every vetter.
+	unset( $allowed['img'] );
+
+	// Only Markdown makes markup: raw HTML, such as a sponsor name in a system note, shows as typed.
+	return '<div class="sv-log-text">' . links_add_target( make_clickable( wp_kses( render_markdown( trim( $text ), true ), $allowed ) ) ) . '</div>';
 }
 
 /**

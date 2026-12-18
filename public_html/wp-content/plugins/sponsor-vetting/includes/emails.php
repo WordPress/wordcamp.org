@@ -17,12 +17,13 @@ use WordPressdotorg\MU_Plugins\Utilities\FreeScout;
 defined( 'WPINC' ) || die();
 
 /**
- * Renders a reviewer's Markdown findings as HTML for an email.
+ * Renders a reviewer's Markdown, such as findings or a note, as HTML.
  *
- * @param string $markdown The findings.
+ * @param string $markdown  The Markdown.
+ * @param bool   $no_markup Whether raw HTML shows as typed, so that only Markdown makes markup.
  * @return string
  */
-function render_markdown( string $markdown ): string {
+function render_markdown( string $markdown, bool $no_markup = false ): string {
 	if ( ! class_exists( 'WPCom_GHF_Markdown_Parser' ) ) {
 		$library = WP_PLUGIN_DIR . '/jetpack/_inc/lib/markdown';
 
@@ -39,12 +40,13 @@ function render_markdown( string $markdown ): string {
 
 	$parser = new \WPCom_GHF_Markdown_Parser();
 
-	// Shortcodes mean nothing in an email.
+	// Shortcodes mean nothing in an email or a note.
 	$parser->use_code_shortcode  = false;
 	$parser->preserve_shortcodes = false;
+	$parser->no_markup           = $no_markup;
 
 	// The parser leaves a lone paragraph unwrapped; WordPress normally adds the tags on display.
-	return style_tables( wp_kses_post( wpautop( $parser->transform( $markdown ) ) ) );
+	return wp_kses_post( wpautop( $parser->transform( $markdown ) ) );
 }
 
 /**
@@ -131,7 +133,7 @@ function build_compliance_email( int $company_id, int $sponsorship_id ): array|\
 
 	$details = '';
 	foreach ( array_filter( $findings ) as $label => $markdown ) {
-		$details .= '<p><strong>' . $label . ':</strong></p>' . render_markdown( $markdown );
+		$details .= '<p><strong>' . $label . ':</strong></p>' . style_tables( render_markdown( $markdown ) );
 	}
 
 	// The wording is Legal's, carried over from the Zap: change it only with them.

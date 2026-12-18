@@ -186,9 +186,9 @@ class Test_Records extends Database_TestCase {
 
 	/**
 	 * A company's log says who did what for a note, a status change, and what the Airtable import added, with
-	 * what vetters wrote escaped and its links clickable.
+	 * what vetters wrote rendered from Markdown, sanitized, and its links opening in a new tab.
 	 */
-	public function test_log_shows_each_kind_of_entry_escaped(): void {
+	public function test_log_shows_each_kind_of_entry_sanitized(): void {
 		$company_id = self::factory()->post->create(
 			array(
 				'post_type'   => COMPANY_POST_TYPE,
@@ -216,15 +216,16 @@ class Test_Records extends Database_TestCase {
 		);
 
 		wp_set_current_user( $vetter_id );
-		add_note( $company_id, '<script>alert(1)</script> See https://acme.example/findings' );
+		add_note( $company_id, '**Resolved.** See [the findings](https://acme.example/findings) and https://acme.example/terms <script>alert(1)</script> ![pixel](https://tracker.example/p.png)' );
 
 		$html = implode( '', array_map( static fn( array $entry ): string => get_log_entry_html( $entry, COMPANY_POST_TYPE ), get_log( $company_id ) ) );
 
 		$this->assertStringNotContainsString( '<script>', $html );
-		$this->assertStringContainsString( '&lt;script&gt;alert(1)&lt;/script&gt; See <a href="https://acme.example/findings" rel="nofollow" target="_blank">https://acme.example/findings</a>', $html );
+		$this->assertStringNotContainsString( 'tracker.example', $html );
+		$this->assertStringContainsString( '<p><strong>Resolved.</strong> See <a href="https://acme.example/findings" target="_blank">the findings</a> and <a href="https://acme.example/terms" rel="nofollow" target="_blank">https://acme.example/terms</a> &lt;script&gt;alert(1)&lt;/script&gt; </p>', $html );
 		$this->assertStringContainsString( '<a class="sv-log-author" href="https://profiles.wordpress.org/jane-vetter/" target="_blank" rel="noopener noreferrer">Jane Vetter</a> added a note', $html );
 		$this->assertStringContainsString( 'System</strong> changed the status from <span class="sv-log-status sv-log-status-sv-needs-vetting">Needs Vetting</span> to <span class="sv-log-status sv-log-status-sv-in-progress">In Progress</span>', $html );
-		$this->assertStringContainsString( '<strong>Community Support</strong></p><div class="sv-log-text">Please vet for WordCamp Narnia</div>', $html );
+		$this->assertStringContainsString( '<strong>Community Support</strong></p><div class="sv-log-text"><p>Please vet for WordCamp Narnia</p>', $html );
 		$this->assertStringContainsString( '<tr><th scope="row">Current event name</th><td>WordCamp Narnia</td></tr><tr><th scope="row">Private notes</th><td>first line' . "\n" . 'Update: they agreed</td></tr>', $html );
 	}
 }

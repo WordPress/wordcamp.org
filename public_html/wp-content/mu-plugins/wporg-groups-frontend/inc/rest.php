@@ -216,6 +216,12 @@ function register_routes(): void {
 					'required' => false,
 					'default'  => array(),
 				),
+				'guests'        => array(
+					'type'              => 'integer',
+					'required'          => false,
+					'default'           => 0,
+					'sanitize_callback' => 'absint',
+				),
 				'recurrence_id' => array(
 					'type'              => 'string',
 					'required'          => false,
@@ -720,7 +726,11 @@ function save_rsvp( WP_REST_Request $request ) {
 		);
 	}
 
-	$record     = $rsvp->save( $user_id, $status );
+	// Guests only apply while attending; GatherPress caps the count at the
+	// event's guest limit and counts them against the capacity.
+	$guests = 'attending' === $status ? absint( $request->get_param( 'guests' ) ) : 0;
+
+	$record     = $rsvp->save( $user_id, $status, 0, $guests );
 	$comment_id = (int) ( $record['comment_id'] ?? 0 );
 
 	if ( ! $comment_id ) {
@@ -742,6 +752,7 @@ function save_rsvp( WP_REST_Request $request ) {
 		array(
 			'success'           => true,
 			'status'            => $record['status'] ?? 'no_status',
+			'guests'            => (int) ( $record['guests'] ?? 0 ),
 			'responses'         => $rsvp->responses(),
 			// Empty for everyone the link isn't for, on exactly the terms the
 			// online-event block renders it with. Sent so an RSVP made without
@@ -957,6 +968,14 @@ function event_args_schema(): array {
 			'minimum'           => 0,
 			'sanitize_callback' => 'absint',
 		),
+		// The most guests each attendee may bring, 0 for none (#2394). No
+		// `default`, like the capacity: an absent parameter leaves it alone.
+		'guest_limit'       => array(
+			'type'              => 'integer',
+			'required'          => false,
+			'minimum'           => 0,
+			'sanitize_callback' => 'absint',
+		),
 		// When RSVPs open and close, in seconds before the start (#2397).
 		// Null clears the setting; an absent parameter leaves it alone.
 		'rsvp_opens_before'  => array(
@@ -1096,6 +1115,22 @@ function maybe_save_capacity( int $event_id, WP_REST_Request $request ): void {
 }
 
 /**
+ * Write the event's guest limit, if the request carried one.
+ *
+ * @param int             $event_id Saved event post ID.
+ * @param WP_REST_Request $request  The create/update/draft request.
+ */
+function maybe_save_guest_limit( int $event_id, WP_REST_Request $request ): void {
+	$guest_limit = $request->get_param( 'guest_limit' );
+
+	if ( null === $guest_limit ) {
+		return;
+	}
+
+	update_post_meta( $event_id, 'gatherpress_guest_limit', absint( $guest_limit ) );
+}
+
+/**
  * Read an existing event's values into the event form's fields.
  *
  * @param int $event_id The event post ID.
@@ -1173,6 +1208,9 @@ function get_existing_event_fields( int $event_id ): array {
 	// Carried into a new event started from this one too: a group's venue
 	// holds the same number of people next month.
 	$fields['capacity'] = (int) get_post_meta( $event_id, 'gatherpress_capacity', true );
+
+	// So is the guest limit (#2394).
+	$fields['guest_limit'] = (int) get_post_meta( $event_id, 'gatherpress_guest_limit', true );
 
 	// So is when RSVPs open and close, which is set relative to the start.
 	$fields = array_merge( $fields, RSVP_Window\get_settings( $event_id ) );
@@ -1540,6 +1578,7 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
+	maybe_save_guest_limit( $saved_id, $request );
 	RSVP_Window\save_settings( $saved_id, $request );
 
 	// Featured image.
@@ -1809,6 +1848,7 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 	maybe_save_hosts( $saved_id, $request );
 	maybe_save_speakers( $saved_id, $request );
 	maybe_save_capacity( $saved_id, $request );
+	maybe_save_guest_limit( $saved_id, $request );
 	RSVP_Window\save_settings( $saved_id, $request );
 
 	// Featured image — only if the current user is actually allowed to see

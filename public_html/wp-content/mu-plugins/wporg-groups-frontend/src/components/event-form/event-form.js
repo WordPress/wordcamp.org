@@ -67,6 +67,7 @@ const EMPTY_FORM = {
 	hosts: [],
 	speakers: [],
 	capacity: '',
+	guest_limit: '',
 	rsvp_opens: fromSeconds( null ),
 	rsvp_closes: fromSeconds( null ),
 	rsvp_organizer: true,
@@ -224,6 +225,7 @@ function EventForm(
 					speakers: res.fields.speakers || [],
 					// 0 is "no limit", shown as an empty field.
 					capacity: res.fields.capacity ? String( res.fields.capacity ) : '',
+					guest_limit: res.fields.guest_limit ? String( res.fields.guest_limit ) : '',
 					rsvp_opens: fromSeconds( res.fields.rsvp_opens_before ),
 					rsvp_closes: fromSeconds( res.fields.rsvp_closes_before ),
 					// Only a new event or a draft is published by this form.
@@ -461,6 +463,17 @@ function EventForm(
 				step="1"
 				value={ form.capacity }
 				onChange={ ( v ) => updateField( 'capacity', v ) }
+				__nextHasNoMarginBottom
+			/>
+
+			<TextControl
+				label={ __( 'Guest limit', 'wordcamporg' ) }
+				help={ __( 'The most guests each attendee may bring. Leave empty for no guests.', 'wordcamporg' ) }
+				type="number"
+				min="0"
+				step="1"
+				value={ form.guest_limit }
+				onChange={ ( v ) => updateField( 'guest_limit', v ) }
 				__nextHasNoMarginBottom
 			/>
 

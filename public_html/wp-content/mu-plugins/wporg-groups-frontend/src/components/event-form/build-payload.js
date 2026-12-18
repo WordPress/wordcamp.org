@@ -36,6 +36,8 @@ export default function buildEventPayload( { form, description, featuredImageId,
 		speakers: ( form.speakers || [] ).map( ( speaker ) => speaker.id ),
 		// Empty means no limit, which GatherPress stores as 0.
 		capacity: Math.max( 0, parseInt( form.capacity, 10 ) || 0 ),
+		// Empty means no guests allowed, also stored as 0.
+		guest_limit: Math.max( 0, parseInt( form.guest_limit, 10 ) || 0 ),
 		// Seconds before the start, or null to clear.
 		rsvp_opens_before: toSeconds( form.rsvp_opens ),
 		rsvp_closes_before: toSeconds( form.rsvp_closes ),

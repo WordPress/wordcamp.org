@@ -21,6 +21,11 @@
 	line-height: 1.4;
 }
 
+.wporg-event-attendees__guests {
+	font-size: 13px;
+	color: #656a71;
+}
+
 .wporg-event-attendees__toggle {
 	width: fit-content;
 	cursor: pointer;

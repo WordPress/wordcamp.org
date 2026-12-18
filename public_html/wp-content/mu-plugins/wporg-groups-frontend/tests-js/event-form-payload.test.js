@@ -69,6 +69,12 @@ describe( 'buildEventPayload', () => {
 		expect( build( { form: { ...form, capacity: '-3' } } ).capacity ).toBe( 0 );
 	} );
 
+	test( 'sends the guest limit as a number, and an empty one as no guests', () => {
+		expect( build( { form: { ...form, guest_limit: '3' } } ).guest_limit ).toBe( 3 );
+		expect( build( { form: { ...form, guest_limit: '' } } ).guest_limit ).toBe( 0 );
+		expect( build( { form: { ...form, guest_limit: '-2' } } ).guest_limit ).toBe( 0 );
+	} );
+
 	test( 'sends when RSVPs open and close in seconds, and an empty one as null', () => {
 		expect( build().rsvp_opens_before ).toBe( 14 * 24 * 60 * 60 );
 		expect( build().rsvp_closes_before ).toBeNull();

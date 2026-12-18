@@ -42,6 +42,46 @@ function bootstrap(): void {
 	add_filter( 'get_user_metadata', __NAMESPACE__ . '\scope_opt_in_read_to_current_group', 10, 4 );
 	add_filter( 'update_user_metadata', __NAMESPACE__ . '\scope_opt_in_write_to_current_group', 10, 4 );
 	add_filter( 'gatherpress_email_recipient_consent', __NAMESPACE__ . '\reminders_follow_group_preference', 10, 3 );
+	add_filter( 'gettext_gatherpress', __NAMESPACE__ . '\rename_email_rsvp_text', 10, 2 );
+	add_filter( 'gettext_with_context_gatherpress', __NAMESPACE__ . '\rename_email_rsvp_subject', 10, 3 );
+}
+
+/**
+ * Say "attend" rather than "RSVP" in GatherPress's event emails.
+ *
+ * @param string $translation Translated text.
+ * @param string $text        Original text.
+ * @return string
+ */
+function rename_email_rsvp_text( $translation, $text ) {
+	switch ( $text ) {
+		case 'RSVP Now':
+			return __( 'Attend', 'wordcamporg' );
+		case 'View or change your RSVP':
+			return __( 'View or change your attendance', 'wordcamporg' );
+		case 'A spot has opened up and your RSVP for %s is now confirmed.':
+			/* translators: %s: Event title. */
+			return __( 'A spot has opened up, so you are now attending %s.', 'wordcamporg' );
+	}
+
+	return $translation;
+}
+
+/**
+ * Say "attend" rather than "RSVP" in GatherPress's waiting list promotion subject.
+ *
+ * @param string $translation Translated text.
+ * @param string $text        Original text.
+ * @param string $context     Context.
+ * @return string
+ */
+function rename_email_rsvp_subject( $translation, $text, $context ) {
+	if ( 'Your RSVP for %s is confirmed' === $text && 'Waiting list promotion email subject' === $context ) {
+		/* translators: %s: Event title. */
+		return __( 'You are now attending %s', 'wordcamporg' );
+	}
+
+	return $translation;
 }
 
 /**

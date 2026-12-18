@@ -42,7 +42,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 <figure <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 	<div class="wporg-event-flyer-qr__code" aria-hidden="true"></div>
 	<figcaption class="wporg-event-flyer-qr__caption">
-		<span class="wporg-event-flyer-qr__label"><?php esc_html_e( 'Scan to RSVP, or visit', 'wordcamporg' ); ?></span>
+		<span class="wporg-event-flyer-qr__label"><?php esc_html_e( 'Scan to attend, or visit', 'wordcamporg' ); ?></span>
 		<span class="wporg-event-flyer-qr__url"><?php echo esc_html( $display_url ); ?></span>
 	</figcaption>
 </figure>

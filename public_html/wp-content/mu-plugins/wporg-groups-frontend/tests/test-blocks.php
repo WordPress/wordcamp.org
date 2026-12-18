@@ -326,7 +326,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$this->assertStringContainsString( 'class="wp-block-button is-hidden"', $output, 'The RSVP button still shows for somebody who is attending.' );
 		$this->assertStringContainsString( 'class="wporg-event-rsvp__status"', $output );
-		$this->assertMatchesRegularExpression( '/data-wp-text="state.statusTitle">You&#039;re attending</', $output );
+		$this->assertMatchesRegularExpression( '/data-wp-text="state.statusTitle">You&#039;re going</', $output );
 
 		$cancel_position = strpos( $output, 'data-wp-on--click="actions.requestCancel"' );
 		$modal_position  = strpos( $output, 'class="wporg-event-rsvp__modal"' );
@@ -1878,7 +1878,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
 
 		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $output );
-		$this->assertStringNotContainsString( 'RSVP', wp_strip_all_tags( $output ) );
+		$this->assertStringNotContainsString( 'Be the first', wp_strip_all_tags( $output ) );
 	}
 
 	/**

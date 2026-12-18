@@ -644,7 +644,7 @@ class Test_Groups_Notifications extends Groups_TestCase {
 			sprintf( 'Your event has been published: %s', get_the_title( $event_id ) ),
 			$mail['subject']
 		);
-		$this->assertStringNotContainsString( 'RSVP Now', $mail['message'] );
+		$this->assertDoesNotMatchRegularExpression( '#>\s*Attend\s*</a>#', $mail['message'] );
 		$this->assertStringContainsString(
 			get_the_title( $event_id ),
 			$mail['message'],
@@ -677,7 +677,8 @@ class Test_Groups_Notifications extends Groups_TestCase {
 			sprintf( 'New event in %1$s: %2$s', get_bloginfo( 'name' ), get_the_title( $event_id ) ),
 			$mail['subject']
 		);
-		$this->assertStringContainsString( 'RSVP Now', $mail['message'] );
+		$this->assertMatchesRegularExpression( '#>\s*Attend\s*</a>#', $mail['message'] );
+		$this->assertStringNotContainsString( 'RSVP Now', $mail['message'] );
 	}
 
 	/**

@@ -494,7 +494,7 @@ function resolve_event( WP_REST_Request $request ) {
 	$event = new Event( $event_id );
 
 	if ( ! ( new Rsvp( $event_id ) )->is_enabled() ) {
-		return new WP_Error( 'wporg_groups_rsvp_unavailable', 'RSVP is not available for this event.', array( 'status' => 400 ) );
+		return new WP_Error( 'wporg_groups_rsvp_unavailable', 'Registration is not available for this event.', array( 'status' => 400 ) );
 	}
 
 	return $event;
@@ -637,7 +637,7 @@ function update_check_in( WP_REST_Request $request ) {
 	$offered = wp_list_pluck( build_list( $event, $event_id )['attendees'], 'commentId' );
 
 	if ( ! $comment instanceof WP_Comment || ! in_array( $comment_id, $offered, true ) ) {
-		return new WP_Error( 'wporg_groups_invalid_rsvp', 'Invalid RSVP.', array( 'status' => 404 ) );
+		return new WP_Error( 'wporg_groups_invalid_rsvp', 'This person is not on the attendee list.', array( 'status' => 404 ) );
 	}
 
 	set_checked_in( $comment, (bool) $request->get_param( 'checked_in' ) );

@@ -139,12 +139,12 @@ function get_unavailable_message( int $event_id ): string {
 		case NOT_YET:
 			return sprintf(
 				/* translators: %s: date and time RSVPs open. */
-				__( 'RSVPs open on %s.', 'wordcamporg' ),
+				__( 'Registration opens on %s.', 'wordcamporg' ),
 				get_opens_label( $event_id )
 			);
 
 		case CLOSED:
-			return __( 'RSVPs for this event are closed.', 'wordcamporg' );
+			return __( 'Registration for this event is closed.', 'wordcamporg' );
 	}
 
 	return '';
@@ -240,7 +240,7 @@ function validate_settings( int $event_id, WP_REST_Request $request ) {
 	if ( null !== $opens && null !== $closes && $opens <= $closes ) {
 		return new WP_Error(
 			'wporg_groups_invalid_rsvp_window',
-			__( 'RSVPs have to open before they close.', 'wordcamporg' ),
+			__( 'Registration has to open before it closes.', 'wordcamporg' ),
 			array( 'status' => 400 )
 		);
 	}

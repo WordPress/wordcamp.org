@@ -10,7 +10,7 @@
 
 ## Events and RSVPs
 
-- "Join & RSVP" calls `/members/join` first, so non-members never reach `save_rsvp()`: use the button (#2337).
+- "Join & attend" calls `/members/join` first, so non-members never reach `save_rsvp()`: use the button (#2337).
 - RSVP rules hold on every writer: `/event/{id}/rsvp`, `/gatherpress/v1/event/rsvp`, `/gpre/v1/event/{recurrence_id}/rsvp` (no membership check, saves the current user), Meetup `import_rsvps()`, walk-in check-in, organizer auto-RSVP. `waiting_list` promotes to attending (#2465); a guard checking the request's `user_id` while saving the current user is bypassable (#2474). Drive real routes with `rest_do_request()`.
 - Send a mismatched `recurrence_id`, then none on a series: gates read the request's date, series lists merge every date (#2273).
 - Waiting-list fixtures need `gatherpress_capacity` set; without it GatherPress promotes `waiting_list` to attending on the next read. Check-in states are exclusive: adding `Check_In` clears GatherPress's `No_Show` (set from wp-admin) (#2560).

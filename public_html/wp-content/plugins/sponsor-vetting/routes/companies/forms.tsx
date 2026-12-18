@@ -52,7 +52,7 @@ const NOTE = {
 	id: 'note',
 	type: 'text',
 	label: __( 'Add a note', 'wordcamporg' ),
-	description: __( 'Private: only vetters see notes. Added when you save.', 'wordcamporg' ),
+	description: __( 'Private: only vetters see notes. Added when you save. Markdown works.', 'wordcamporg' ),
 	Edit: { control: 'textarea', rows: 3 },
 } as const;
 

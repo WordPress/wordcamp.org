@@ -226,9 +226,30 @@
 		margin: 0;
 	}
 
+	// A note's Markdown, rendered.
 	.sv-log-text {
 		margin-top: var(--wpds-dimension-gap-xs);
-		white-space: pre-wrap;
+
+		> * {
+			margin: 0;
+		}
+
+		> * + * {
+			margin-top: var(--wpds-dimension-gap-sm);
+		}
+
+		ul,
+		ol {
+			padding-inline-start: var(--wpds-dimension-padding-2xl);
+		}
+
+		ul {
+			list-style: disc;
+		}
+
+		ol {
+			list-style: decimal;
+		}
 	}
 
 	.sv-log-status {

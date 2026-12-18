@@ -512,13 +512,13 @@ function get_log_status_html( string $post_type, string $status ): string {
 }
 
 /**
- * Builds a note's text, with its line breaks kept and its links made clickable.
+ * Builds a note's text from its Markdown, with bare URLs made clickable and links opening in a new tab.
  *
  * @param string $text The note.
  * @return string HTML.
  */
 function get_log_text_html( string $text ): string {
-	return '<div class="sv-log-text">' . get_clickable_html( trim( $text ) ) . '</div>';
+	return '<div class="sv-log-text">' . links_add_target( make_clickable( render_markdown( trim( $text ) ) ) ) . '</div>';
 }
 
 /**

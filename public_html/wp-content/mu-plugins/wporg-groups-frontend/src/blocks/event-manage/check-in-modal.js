@@ -49,6 +49,28 @@ function attendeeNote( attendee ) {
 	return undefined;
 }
 
+/**
+ * The checkbox label for an attendee, with their guest count when they have one.
+ *
+ * @param {Object} attendee Attendee row from the API.
+ * @return {string} Label text.
+ */
+function attendeeLabel( attendee ) {
+	const name   = attendee.login ? `${ attendee.name } (@${ attendee.login })` : attendee.name;
+	const guests = Number( attendee.guests ) || 0;
+
+	if ( guests < 1 ) {
+		return name;
+	}
+
+	return sprintf(
+		/* translators: 1: attendee name, 2: guest count label. */
+		'%1$s (%2$s)',
+		name,
+		sprintf( _n( '+%s guest', '+%s guests', guests, 'wordcamporg' ), guests )
+	);
+}
+
 export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	const [ list, setList ] = useState( null );
 	const [ loadError, setLoadError ] = useState( '' );
@@ -337,9 +359,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 										className: 'wporg-groups-check-in-modal__avatar',
 									} ),
 								h( CheckboxControl, {
-									label: attendee.login
-										? `${ attendee.name } (@${ attendee.login })`
-										: attendee.name,
+									label: attendeeLabel( attendee ),
 									help: attendeeNote( attendee ),
 									checked: attendee.checkedIn,
 									disabled: checkingInEveryone || pending.includes( attendee.commentId ),

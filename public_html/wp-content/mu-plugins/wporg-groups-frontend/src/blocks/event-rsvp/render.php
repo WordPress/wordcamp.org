@@ -71,21 +71,29 @@ $count     = (int) ( $attending['count'] ?? 0 );
 
 $waiting_count = (int) ( $responses['waiting_list']['count'] ?? 0 );
 $capacity      = (int) get_post_meta( $event_post_id, 'gatherpress_capacity', true );
+$guest_limit   = (int) get_post_meta( $event_post_id, 'gatherpress_guest_limit', true );
 
 // A past event reports who attended, counted the way the attendee list counts
 // them, so the card and the list show the same number (#2501). Its waiting
 // list and capacity no longer mean anything, and "Full" would be RSVP talk.
 if ( $is_past ) {
 	$records       = get_attended_records( $event_post_id, $records );
-	$count         = count( $records );
+	$count         = array_sum(
+		array_map(
+			static fn( array $record ): int => 1 + (int) ( $record['guests'] ?? 0 ),
+			$records
+		)
+	);
 	$waiting_count = 0;
 	$capacity      = 0;
 }
 
 $current_status = 'no_status';
+$current_guests = 0;
 if ( $is_login ) {
 	$user_rsvp      = $rsvp->get( get_current_user_id() );
 	$current_status = $user_rsvp['status'] ?? 'no_status';
+	$current_guests = 'attending' === $current_status ? (int) ( $user_rsvp['guests'] ?? 0 ) : 0;
 }
 
 // The names on the waiting list are for the people running the event, like
@@ -143,6 +151,7 @@ $to_attendee = static function ( array $record ) use ( $can_view_answers, $quest
 		'name'    => $record['name'] ?? '',
 		'photo'   => $record['photo'] ?? '',
 		'profile' => $record['profile'] ?? '',
+		'guests'  => (int) ( $record['guests'] ?? 0 ),
 		'bio'     => $bio,
 		'answers' => $can_view_answers
 			? get_labelled_answers( (int) ( $record['commentId'] ?? 0 ), $questions )
@@ -157,7 +166,7 @@ $waiting_attendees = array_map( $to_attendee, $waiting_records );
 // rendered as a "+N" pill, and the modal lists every attendee. Five avatars
 // fit on one line at any card width — more would wrap onto a second row.
 $max_avatars      = 5;
-$overflow_count   = max( 0, $count - $max_avatars );
+$overflow_count   = max( 0, count( $attendees ) - $max_avatars );
 $event_title      = get_the_title( $event_post_id );
 $is_attending     = 'attending' === $current_status;
 $is_waiting       = 'waiting_list' === $current_status;
@@ -236,6 +245,10 @@ $context = array(
 	'attendingCount'    => $count,
 	'waitingCount'      => $waiting_count,
 	'capacity'          => $capacity,
+	'guestLimit'        => $guest_limit,
+	'currentUserGuests' => $current_guests,
+	'guestFormatOne'    => __( '+%s guest', 'wordcamporg' ),
+	'guestFormatMany'   => __( '+%s guests', 'wordcamporg' ),
 	'maxAvatars'        => $max_avatars,
 	'eventTitle'        => $event_title,
 	'loginUrl'          => wp_login_url( get_permalink( $event_post_id ) ),
@@ -299,6 +312,11 @@ $print_attendee_row = static function ( array $attendee ): void {
 		/>
 		<div class="wporg-event-rsvp__attendee-info">
 			<span class="wporg-event-rsvp__attendee-name"><?php echo esc_html( $attendee['name'] ); ?></span>
+			<?php if ( ! empty( $attendee['guests'] ) ) : ?>
+				<span class="wporg-event-rsvp__attendee-guests">
+					<?php echo esc_html( sprintf( _n( '+%s guest', '+%s guests', $attendee['guests'], 'wordcamporg' ), number_format_i18n( $attendee['guests'] ) ) ); ?>
+				</span>
+			<?php endif; ?>
 			<?php if ( ! empty( $attendee['bio'] ) ) : ?>
 				<span class="wporg-event-rsvp__attendee-bio"><?php echo esc_html( $attendee['bio'] ); ?></span>
 			<?php endif; ?>
@@ -549,6 +567,37 @@ $wrapper_attributes = get_block_wrapper_attributes(
 							<?php echo esc_html( $status_text ); ?>
 						</p>
 
+						<?php if ( $guest_limit > 0 && ! $is_banned && ! $is_waiting ) : ?>
+							<?php $guests_id = 'wporg-event-rsvp-guests-' . $event_post_id; ?>
+							<div class="wporg-event-rsvp__guests">
+								<label class="wporg-event-rsvp__question-label" for="<?php echo esc_attr( $guests_id ); ?>">
+									<?php esc_html_e( 'Guests', 'wordcamporg' ); ?>
+								</label>
+								<input
+									type="number"
+									id="<?php echo esc_attr( $guests_id ); ?>"
+									class="wporg-event-rsvp__guests-input"
+									min="0"
+									max="<?php echo (int) $guest_limit; ?>"
+									step="1"
+									inputmode="numeric"
+									value="<?php echo (int) $current_guests; ?>"
+									aria-describedby="<?php echo esc_attr( $guests_id . '-hint' ); ?>"
+								/>
+								<span class="wporg-event-rsvp__guests-hint" id="<?php echo esc_attr( $guests_id . '-hint' ); ?>">
+									<?php
+									echo esc_html(
+										sprintf(
+											/* translators: %s: maximum number of guests per RSVP. */
+											_n( 'You can bring up to %s guest.', 'You can bring up to %s guests.', $guest_limit, 'wordcamporg' ),
+											number_format_i18n( $guest_limit )
+										)
+									);
+									?>
+								</span>
+							</div>
+						<?php endif; ?>
+
 						<?php if ( $questions ) : ?>
 							<?php $error_id = 'wporg-event-rsvp-questions-error-' . $event_post_id; ?>
 							<?php // Stays visible while attending: an organizer can add a required question after people have signed up, and correcting an answer shouldn't mean cancelling the RSVP. ?>
@@ -586,7 +635,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 						<?php endif; ?>
 
 						<div class="wporg-event-rsvp__modal-buttons">
-							<?php if ( $questions ) : ?>
+							<?php if ( $questions || ( $guest_limit > 0 && ! $is_waiting ) ) : ?>
 								<button
 									type="button"
 									class="wporg-event-rsvp__save-answers wp-element-button<?php echo $has_response ? '' : ' is-hidden'; ?>"
@@ -595,7 +644,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 									data-wp-bind--disabled="context.rsvpLoading"
 									data-wp-bind--aria-busy="context.rsvpLoading"
 								>
-									<?php esc_html_e( 'Save answers', 'wordcamporg' ); ?>
+									<?php echo esc_html( $questions ? __( 'Save answers', 'wordcamporg' ) : __( 'Save guests', 'wordcamporg' ) ); ?>
 								</button>
 							<?php endif; ?>
 

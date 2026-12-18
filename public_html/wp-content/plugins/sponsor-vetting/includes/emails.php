@@ -19,10 +19,11 @@ defined( 'WPINC' ) || die();
 /**
  * Renders a reviewer's Markdown, such as findings or a note, as HTML.
  *
- * @param string $markdown The Markdown.
+ * @param string $markdown  The Markdown.
+ * @param bool   $no_markup Whether raw HTML shows as typed, so that only Markdown makes markup.
  * @return string
  */
-function render_markdown( string $markdown ): string {
+function render_markdown( string $markdown, bool $no_markup = false ): string {
 	if ( ! class_exists( 'WPCom_GHF_Markdown_Parser' ) ) {
 		$library = WP_PLUGIN_DIR . '/jetpack/_inc/lib/markdown';
 
@@ -42,9 +43,7 @@ function render_markdown( string $markdown ): string {
 	// Shortcodes mean nothing in an email or a note.
 	$parser->use_code_shortcode  = false;
 	$parser->preserve_shortcodes = false;
-
-	// Only Markdown makes markup: raw HTML, such as a sponsor name in a system note, shows as typed.
-	$parser->no_markup = true;
+	$parser->no_markup           = $no_markup;
 
 	// The parser leaves a lone paragraph unwrapped; WordPress normally adds the tags on display.
 	return wp_kses_post( wpautop( $parser->transform( $markdown ) ) );

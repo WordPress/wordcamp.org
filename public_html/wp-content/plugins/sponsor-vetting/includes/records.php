@@ -523,7 +523,8 @@ function get_log_text_html( string $text ): string {
 	// An image would load from wherever the note points, such as a page the vetting agent read, for every vetter.
 	unset( $allowed['img'] );
 
-	return '<div class="sv-log-text">' . links_add_target( make_clickable( wp_kses( render_markdown( trim( $text ) ), $allowed ) ) ) . '</div>';
+	// Only Markdown makes markup: raw HTML, such as a sponsor name in a system note, shows as typed.
+	return '<div class="sv-log-text">' . links_add_target( make_clickable( wp_kses( render_markdown( trim( $text ), true ), $allowed ) ) ) . '</div>';
 }
 
 /**

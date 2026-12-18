@@ -51,8 +51,8 @@ function getStatusField< Item extends { status: string } >( record: Saved, label
 const NOTE = {
 	id: 'note',
 	type: 'text',
-	label: __( 'Add a note', 'wordcamporg' ),
-	description: __( 'Private: only vetters see notes. Added when you save. Markdown works.', 'wordcamporg' ),
+	label: 'Add a note',
+	description: 'Private: only vetters see notes. Added when you save. Markdown works.',
 	Edit: { control: 'textarea', rows: 3 },
 } as const;
 

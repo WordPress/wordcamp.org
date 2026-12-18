@@ -4,7 +4,9 @@
  * Each toggle saves straight away, updating the list first and rolling the
  * row back if the save fails, since this is used at the door with people
  * waiting. Walk-ins are added by their WordPress.org username, and those
- * without an account are only counted (#2138).
+ * without an account are only counted (#2138). "Check in everyone" ticks
+ * every attending RSVP at once, so at a big event the organizer only
+ * unticks the few who didn't come (#2468).
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -17,7 +19,35 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies.
  */
-import { checkInPath, filterAttendees, stepWalkInCount, withCheckIn } from './check-in-helpers';
+import {
+	checkInPath,
+	countLeftToCheckIn,
+	filterAttendees,
+	stepWalkInCount,
+	withCheckIn,
+} from './check-in-helpers';
+
+/**
+ * The note under an attendee's name: why they're set apart, if they are.
+ *
+ * A no-show marked in wp-admin is skipped by "Check in everyone", so it says
+ * so. Ticking the row by hand clears the mark, as GatherPress keeps one
+ * state per RSVP.
+ *
+ * @param {Object} attendee Attendee row.
+ * @return {string|undefined} The note, or nothing.
+ */
+function attendeeNote( attendee ) {
+	if ( 'waiting_list' === attendee.status ) {
+		return __( 'Waiting list', 'wordcamporg' );
+	}
+
+	if ( attendee.noShow && ! attendee.checkedIn ) {
+		return __( 'No-show', 'wordcamporg' );
+	}
+
+	return undefined;
+}
 
 export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	const [ list, setList ] = useState( null );
@@ -28,6 +58,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	const [ walkIn, setWalkIn ] = useState( '' );
 	const [ addingWalkIn, setAddingWalkIn ] = useState( false );
 	const [ savingWalkIns, setSavingWalkIns ] = useState( false );
+	const [ checkingInEveryone, setCheckingInEveryone ] = useState( false );
 
 	// The latest list, for rolling a failed toggle back against whatever
 	// other toggles have landed since it started.
@@ -79,6 +110,45 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 				inFlight.current--;
 				setPending( ( current ) => current.filter( ( id ) => id !== attendee.commentId ) );
 			} );
+	};
+
+	// Not optimistic, unlike a single toggle: it waits for the server's list,
+	// and the rows can't be changed meanwhile, so no toggle can cross it.
+	const checkInEveryone = () => {
+		setNotice( null );
+		setCheckingInEveryone( true );
+
+		apiFetch( {
+			path: checkInPath( eventId, '/all', recurrenceId ),
+			method: 'POST',
+		} )
+			.then( ( response ) => {
+				// Counted by the server, so check-ins made elsewhere
+				// meanwhile aren't counted as this click's.
+				const added = response.checkedInNow;
+
+				setList( response );
+				setNotice( {
+					status: 'success',
+					message: sprintf(
+						/* translators: %d: number of people checked in. */
+						_n(
+							'Checked in %d person. Untick anyone who didn’t come.',
+							'Checked in %d people. Untick anyone who didn’t come.',
+							added,
+							'wordcamporg'
+						),
+						added
+					),
+				} );
+			} )
+			.catch( ( error ) => {
+				setNotice( {
+					status: 'error',
+					message: error?.message || __( 'Could not check everyone in. Please try again.', 'wordcamporg' ),
+				} );
+			} )
+			.finally( () => setCheckingInEveryone( false ) );
 	};
 
 	const addWalkIn = ( event ) => {
@@ -209,10 +279,39 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		}
 
 		const visible = filterAttendees( list.attendees, filter );
+		const leftToCheckIn = countLeftToCheckIn( list.attendees );
 
 		return h(
 			'div',
 			{ className: 'wporg-groups-check-in-modal__list' },
+			( leftToCheckIn > 0 || checkingInEveryone ) &&
+				h(
+					'div',
+					{ className: 'wporg-groups-check-in-modal__everyone' },
+					h(
+						Button,
+						{
+							variant: 'secondary',
+							onClick: checkInEveryone,
+							// Wait for single toggles to land first, so the
+							// server's list can't overwrite one still saving.
+							disabled: checkingInEveryone || pending.length > 0,
+							accessibleWhenDisabled: true,
+							isBusy: checkingInEveryone,
+							'aria-describedby': 'wporg-groups-check-in-everyone-help',
+							__next40pxDefaultSize: true,
+						},
+						__( 'Check in everyone', 'wordcamporg' )
+					),
+					h(
+						'span',
+						{
+							id: 'wporg-groups-check-in-everyone-help',
+							className: 'wporg-groups-check-in-modal__everyone-help',
+						},
+						__( 'Everyone who RSVP’d yes. Then untick anyone who didn’t come.', 'wordcamporg' )
+					)
+				),
 			h( TextControl, {
 				label: __( 'Find an attendee', 'wordcamporg' ),
 				type: 'search',
@@ -241,12 +340,9 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 									label: attendee.login
 										? `${ attendee.name } (@${ attendee.login })`
 										: attendee.name,
-									help:
-										'waiting_list' === attendee.status
-											? __( 'Waiting list', 'wordcamporg' )
-											: undefined,
+									help: attendeeNote( attendee ),
 									checked: attendee.checkedIn,
-									disabled: pending.includes( attendee.commentId ),
+									disabled: checkingInEveryone || pending.includes( attendee.commentId ),
 									onChange: ( checked ) => toggle( attendee, checked ),
 									__nextHasNoMarginBottom: true,
 								} )

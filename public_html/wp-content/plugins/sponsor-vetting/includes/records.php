@@ -518,7 +518,12 @@ function get_log_status_html( string $post_type, string $status ): string {
  * @return string HTML.
  */
 function get_log_text_html( string $text ): string {
-	return '<div class="sv-log-text">' . links_add_target( make_clickable( render_markdown( trim( $text ) ) ) ) . '</div>';
+	$allowed = wp_kses_allowed_html( 'post' );
+
+	// An image would load from wherever the note points, such as a page the vetting agent read, for every vetter.
+	unset( $allowed['img'] );
+
+	return '<div class="sv-log-text">' . links_add_target( make_clickable( wp_kses( render_markdown( trim( $text ) ), $allowed ) ) ) . '</div>';
 }
 
 /**

@@ -452,7 +452,7 @@ final class Rest_API {
 		if ( 'cancelled' === ( $occurrence->status ?? '' ) && self::is_rsvp_write( $request ) ) {
 			return new WP_Error(
 				'wporg_groups_invalid_recurrence',
-				__( 'This occurrence is not available for RSVP.', 'wordcamporg' ),
+				__( 'This date is not open for registration.', 'wordcamporg' ),
 				array( 'status' => 400 )
 			);
 		}

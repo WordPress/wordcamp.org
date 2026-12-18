@@ -33,9 +33,9 @@ function createContext() {
 		isMember: true,
 		isRsvpClosed: false,
 		labels: {
-			rsvpError: 'Your RSVP could not be updated. Please try again.',
+			rsvpError: 'Your attendance could not be updated. Please try again.',
 			rsvpSuccessAttending: 'You are now attending this event.',
-			rsvpSuccessNotAttending: 'Your RSVP has been canceled.',
+			rsvpSuccessNotAttending: 'You are no longer attending this event.',
 		},
 		modalOpen: false,
 		rsvpLoading: false,
@@ -334,7 +334,7 @@ describe( 'event RSVP accessibility', () => {
 
 		expect( mockContext.currentUserStatus ).toBe( 'no_status' );
 		expect( mockContext.attendingCount ).toBe( 0 );
-		expect( mockContext.rsvpNotice ).toBe( 'Your RSVP could not be updated. Please try again.' );
+		expect( mockContext.rsvpNotice ).toBe( 'Your attendance could not be updated. Please try again.' );
 	} );
 } );
 
@@ -575,7 +575,7 @@ describe( 'event RSVP custom registration questions', () => {
 
 		await actions.toggleRsvp();
 
-		expect( mockContext.rsvpNotice ).toBe( 'Your RSVP could not be updated. Please try again.' );
+		expect( mockContext.rsvpNotice ).toBe( 'Your attendance could not be updated. Please try again.' );
 		expect( mockContext.questionsError ).toBe( '' );
 	} );
 } );
@@ -595,7 +595,7 @@ describe( 'event RSVP custom registration questions', () => {
  */
 describe( 'event RSVP count label', () => {
 	const countFormats = {
-		countZero: 'Be the first to RSVP',
+		countZero: 'Be the first to attend',
 		countSingular: '%s going',
 		countPlural: '%s going',
 		countYouFirst: 'First one in',
@@ -613,7 +613,7 @@ describe( 'event RSVP count label', () => {
 	} );
 
 	test.each( [
-		[ 'nobody yet', 0, 'no_status', 'Be the first to RSVP' ],
+		[ 'nobody yet', 0, 'no_status', 'Be the first to attend' ],
 		[ 'one other person', 1, 'no_status', '1 going' ],
 		[ 'several other people', 14, 'no_status', '14 going' ],
 		[ 'you, alone', 1, 'attending', 'First one in' ],
@@ -913,7 +913,7 @@ describe( 'event RSVP waiting list', () => {
 	test( 'cancelling on a full event asks first, and only withdraws once confirmed', async () => {
 		const { actions } = loadStore();
 		mockContext.currentUserStatus = 'attending';
-		mockContext.labels.rsvpSuccessNotAttending = 'Your RSVP has been canceled.';
+		mockContext.labels.rsvpSuccessNotAttending = 'You are no longer attending this event.';
 
 		await actions.requestCancel();
 
@@ -989,11 +989,11 @@ describe( 'event RSVP window', () => {
 		mockContext.rsvpApi = '/wp-json/wporg-groups/v1/event/12/rsvp';
 		mockContext.labels = {
 			...mockContext.labels,
-			rsvp: 'RSVP',
-			rsvpNotOpen: 'RSVPs not open yet',
-			rsvpClosed: 'RSVPs closed',
+			rsvp: 'Attend',
+			rsvpNotOpen: 'Registration not open yet',
+			rsvpClosed: 'Registration closed',
 			attending: 'Attending',
-			cancelRsvp: 'Cancel RSVP',
+			cancelRsvp: 'Not going',
 		};
 		mockElement = null;
 		mockStoreConfig = null;
@@ -1007,9 +1007,9 @@ describe( 'event RSVP window', () => {
 	test( 'says RSVPs are not open yet and disables the button', () => {
 		const { state } = loadStore();
 		mockContext.rsvpWindow = 'not_yet';
-		mockContext.rsvpUnavailable = 'RSVPs open on Nov 30, 2026 at 6:00 PM IST.';
+		mockContext.rsvpUnavailable = 'Registration opens on Nov 30, 2026 at 6:00 PM IST.';
 
-		expect( state.rsvpButtonLabel ).toBe( 'RSVPs not open yet' );
+		expect( state.rsvpButtonLabel ).toBe( 'Registration not open yet' );
 		expect( state.isButtonDisabled ).toBe( true );
 		expect( state.isUnavailable ).toBe( true );
 	} );
@@ -1017,27 +1017,27 @@ describe( 'event RSVP window', () => {
 	test( 'does not send a new RSVP once RSVPs are closed', async () => {
 		const { actions, state } = loadStore();
 		mockContext.rsvpWindow = 'closed';
-		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+		mockContext.rsvpUnavailable = 'Registration for this event is closed.';
 
 		await actions.toggleRsvp();
 
 		expect( global.fetch ).not.toHaveBeenCalled();
-		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+		expect( state.rsvpButtonLabel ).toBe( 'Registration closed' );
 	} );
 
 	test( 'keeps an attendee able to cancel after RSVPs close', () => {
 		const { state } = loadStore();
 		mockContext.currentUserStatus = 'attending';
 		mockContext.rsvpWindow = 'closed';
-		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+		mockContext.rsvpUnavailable = 'Registration for this event is closed.';
 
 		expect( state.hasResponse ).toBe( true );
-		expect( state.cancelLabel ).toBe( 'Cancel RSVP' );
+		expect( state.cancelLabel ).toBe( 'Not going' );
 		expect( state.isUnavailable ).toBe( false );
 
 		mockContext.currentUserStatus = 'not_attending';
 
-		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+		expect( state.rsvpButtonLabel ).toBe( 'Registration closed' );
 		expect( state.isButtonDisabled ).toBe( true );
 	} );
 
@@ -1051,16 +1051,16 @@ describe( 'event RSVP window', () => {
 				status: 400,
 				json: async () => ( {
 					code: 'wporg_groups_rsvp_closed',
-					message: 'RSVPs for this event are closed.',
+					message: 'Registration for this event is closed.',
 				} ),
 			} );
 
 		await actions.toggleRsvp();
 
 		expect( mockContext.currentUserStatus ).toBe( 'no_status' );
-		expect( mockContext.rsvpNotice ).toBe( 'RSVPs for this event are closed.' );
+		expect( mockContext.rsvpNotice ).toBe( 'Registration for this event is closed.' );
 		expect( mockContext.modalOpen ).toBe( false );
-		expect( state.rsvpButtonLabel ).toBe( 'RSVPs closed' );
+		expect( state.rsvpButtonLabel ).toBe( 'Registration closed' );
 	} );
 } );
 
@@ -1071,11 +1071,11 @@ describe( 'event RSVP window opening while the page is open', () => {
 		mockContext = createContext();
 		mockContext.labels = {
 			...mockContext.labels,
-			rsvp: 'RSVP',
-			rsvpNotOpen: 'RSVPs not open yet',
+			rsvp: 'Attend',
+			rsvpNotOpen: 'Registration not open yet',
 		};
 		mockContext.rsvpWindow = 'not_yet';
-		mockContext.rsvpUnavailable = 'RSVPs open on Dec 1, 2026 at 11:00 AM UTC.';
+		mockContext.rsvpUnavailable = 'Registration opens on Dec 1, 2026 at 11:00 AM UTC.';
 		mockContext.rsvpOpensAt = Date.parse( '2026-12-01T11:00:00Z' );
 	} );
 
@@ -1108,7 +1108,7 @@ describe( 'event RSVP window opening while the page is open', () => {
 
 	test( 'does nothing once RSVPs are open or closed', () => {
 		mockContext.rsvpWindow = 'closed';
-		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+		mockContext.rsvpUnavailable = 'Registration for this event is closed.';
 		const { callbacks, state } = loadStore();
 
 		expect( callbacks.openWhenRsvpsOpen() ).toBeUndefined();

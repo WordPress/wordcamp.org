@@ -204,7 +204,7 @@ function describe_join( int $user_id ): string {
 
 		case SOURCE_RSVP:
 			/* translators: %s: Date. */
-			return sprintf( __( 'Joined %s by RSVPing', 'wordcamporg' ), $date );
+			return sprintf( __( 'Joined %s by signing up for an event', 'wordcamporg' ), $date );
 
 		case SOURCE_IMPORT:
 			/* translators: %s: Date. */

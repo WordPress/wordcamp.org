@@ -63,7 +63,7 @@ test.describe( 'export tab', () => {
 		const dialog = await openExportTab( page );
 
 		const columnsField = dialog.getByLabel( 'Which columns should be exported?' );
-		for ( const label of [ 'Event title', 'RSVP status' ] ) {
+		for ( const label of [ 'Event title', 'Attendance status' ] ) {
 			await columnsField.fill( label );
 			await columnsField.press( 'Enter' );
 		}

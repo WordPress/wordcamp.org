@@ -82,7 +82,7 @@ if ( $renders_role_switcher ) {
 	$switcher_roles = array(
 		'subscriber' => array(
 			'label'       => __( 'Member', 'wordcamporg' ),
-			'description' => __( 'Join and leave, RSVP, set email preferences.', 'wordcamporg' ),
+			'description' => __( 'Join and leave, attend events, set email preferences.', 'wordcamporg' ),
 		),
 		'author'     => array(
 			'label'       => __( 'Event Organizer', 'wordcamporg' ),

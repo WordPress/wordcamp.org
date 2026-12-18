@@ -467,7 +467,7 @@ function EventForm(
 
 			<TextControl
 				label={ __( 'Attendee limit', 'wordcamporg' ) }
-				help={ __( 'Leave empty for no limit. Once the event is full, new RSVPs go on a waiting list.', 'wordcamporg' ) }
+				help={ __( 'Leave empty for no limit. Once the event is full, new attendees go on a waiting list.', 'wordcamporg' ) }
 				type="number"
 				min="1"
 				step="1"

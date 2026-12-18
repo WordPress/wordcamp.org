@@ -233,7 +233,7 @@ class Test_Groups_Member_Joined extends Groups_TestCase {
 
 		$expected = array(
 			Member_Joined\SOURCE_JOIN   => "Joined $date",
-			Member_Joined\SOURCE_RSVP   => "Joined $date by RSVPing",
+			Member_Joined\SOURCE_RSVP   => "Joined $date by signing up for an event",
 			Member_Joined\SOURCE_IMPORT => "Imported from Meetup $date",
 			Member_Joined\SOURCE_ADDED  => "Added $date",
 		);
@@ -279,7 +279,7 @@ class Test_Groups_Member_Joined extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/group-members /-->' );
 
 		$this->assertStringContainsString( 'wporg-group-members__joined', $output );
-		$this->assertStringContainsString( 'by RSVPing', $output );
+		$this->assertStringContainsString( 'by signing up for an event', $output );
 	}
 
 	/**

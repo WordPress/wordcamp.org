@@ -383,6 +383,7 @@ describe( 'event RSVP custom registration questions', () => {
 					<button class="wp-block-button__link wp-element-button" type="button">RSVP</button>
 				</div>
 				<div class="wporg-event-rsvp__modal">
+					<input class="wporg-event-rsvp__guests-input" type="number" />
 					<fieldset class="wporg-event-rsvp__questions">
 						<input class="wporg-event-rsvp__question-input" data-question-id="diet" required />
 						<input class="wporg-event-rsvp__question-input" data-question-id="company" />
@@ -395,6 +396,7 @@ describe( 'event RSVP custom registration questions', () => {
 		return {
 			company: document.querySelector( '[data-question-id="company"]' ),
 			diet: document.querySelector( '[data-question-id="diet"]' ),
+			guests: document.querySelector( '.wporg-event-rsvp__guests-input' ),
 			rsvp: document.querySelector( '.wp-block-button button' ),
 		};
 	}
@@ -482,10 +484,40 @@ describe( 'event RSVP custom registration questions', () => {
 		expect( JSON.parse( options.body ) ).toEqual( {
 			status: 'attending',
 			answers: { company: 'Automattic', diet: 'Vegetarian' },
+			guests: 0,
 		} );
 		expect( mockContext.currentUserStatus ).toBe( 'attending' );
 		expect( mockContext.rsvpNoticeSuccess ).toBe( true );
 		expect( mockContext.modalOpen ).toBe( false );
+	} );
+
+	test( 'sends the guest count from the modal, capped at the event limit', async () => {
+		const { actions } = loadStore();
+		const { diet, guests, rsvp } = renderModalWithQuestions();
+		mockElement = rsvp;
+		mockContext.guestLimit = 2;
+		diet.value = 'Vegetarian';
+		guests.value = '5';
+
+		mockRsvpSuccess();
+
+		await actions.toggleRsvp();
+
+		expect( JSON.parse( global.fetch.mock.calls[ 1 ][ 1 ].body ).guests ).toBe( 2 );
+	} );
+
+	test( 'sends no guests when the event has no guest limit', async () => {
+		const { actions } = loadStore();
+		const { diet, guests, rsvp } = renderModalWithQuestions();
+		mockElement = rsvp;
+		diet.value = 'Vegetarian';
+		guests.value = '3';
+
+		mockRsvpSuccess();
+
+		await actions.toggleRsvp();
+
+		expect( JSON.parse( global.fetch.mock.calls[ 1 ][ 1 ].body ).guests ).toBe( 0 );
 	} );
 
 	test( 'sends blank optional answers so the server can tell cleared from absent', async () => {

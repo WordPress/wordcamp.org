@@ -568,6 +568,7 @@ function build_list( Event $event, int $event_id ): array {
 			'login'     => $user ? $user->user_login : '',
 			'photo'     => (string) ( $record['photo'] ?? '' ),
 			'status'    => (string) ( $record['status'] ?? '' ),
+			'guests'    => (int) ( $record['guests'] ?? 0 ),
 			'checkedIn' => $checked_in,
 		);
 	}

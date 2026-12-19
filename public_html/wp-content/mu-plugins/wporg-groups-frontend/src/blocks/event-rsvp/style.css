@@ -374,6 +374,28 @@
 	flex-wrap: wrap;
 }
 
+/* === Guests === */
+
+.wporg-event-rsvp__guests {
+	flex: 1 0 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.wporg-event-rsvp__guests-input {
+	width: 100%;
+	padding: 8px 12px;
+	font-size: 14px;
+	border: 1px solid #d9d9d9;
+	border-radius: 2px;
+}
+
+.wporg-event-rsvp__guests-hint {
+	font-size: 13px;
+	color: #656a71;
+}
+
 /* === Custom registration questions === */
 
 .wporg-event-rsvp__questions {
@@ -513,6 +535,11 @@
 	font-size: 15px;
 	font-weight: 600;
 	color: #1a1919;
+}
+
+.wporg-event-rsvp__attendee-guests {
+	font-size: 13px;
+	color: #656a71;
 }
 
 .wporg-event-rsvp__attendee-bio {

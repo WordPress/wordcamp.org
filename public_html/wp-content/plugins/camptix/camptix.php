@@ -1044,6 +1044,23 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Whether a submitted answer to a question counts as filled in.
+	 *
+	 * Unlike `empty()`, this treats the text "0" as an answer.
+	 *
+	 * @param mixed $answer A cleaned answer: a string, or an array of values for checkboxes.
+	 *
+	 * @return bool
+	 */
+	protected function is_question_answered( $answer ) {
+		if ( is_array( $answer ) ) {
+			return ! empty( $answer );
+		}
+
+		return null !== $answer && '' !== (string) $answer;
+	}
+
+	/**
 	 * Takes a ticket id and returns a sorted array of questions.
 	 *
 	 * @param int $ticket_id
@@ -2808,16 +2825,16 @@ class CampTix_Plugin {
 								$maybe_include = $condition['value'] != $answer;
 								break;
 							case 'contains':
-								$maybe_include = ! empty( $condition['value'] ) && strpos( $answer, $condition['value'] ) !== false;
+								$maybe_include = '' !== (string) $condition['value'] && strpos( $answer, $condition['value'] ) !== false;
 								break;
 							case 'does not contain':
-								$maybe_include = ! empty( $condition['value'] ) && strpos( $answer, $condition['value'] ) === false;
+								$maybe_include = '' !== (string) $condition['value'] && strpos( $answer, $condition['value'] ) === false;
 								break;
 							case 'starts with':
-								$maybe_include = ! empty( $condition['value'] ) && strpos( $answer, $condition['value'] ) === 0;
+								$maybe_include = '' !== (string) $condition['value'] && strpos( $answer, $condition['value'] ) === 0;
 								break;
 							case 'does not start with':
-								$maybe_include = ! empty( $condition['value'] ) && strpos( $answer, $condition['value'] ) !== 0;
+								$maybe_include = '' !== (string) $condition['value'] && strpos( $answer, $condition['value'] ) !== 0;
 								break;
 							default:
 						}
@@ -5633,7 +5650,7 @@ class CampTix_Plugin {
 
 				// @todo maybe check $user_values against $type and $question_values
 
-				if ( $question->tix_required && empty( $new_answers[ $question->ID ] ) ) {
+				if ( $question->tix_required && ! $this->is_question_answered( $new_answers[ $question->ID ] ?? null ) ) {
 					$errors[] = __( 'Please fill in all required fields.', 'wordcamporg' );
 				}
 			}
@@ -7098,7 +7115,7 @@ class CampTix_Plugin {
 						$answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) );
 					}
 
-					if ( $question->tix_required && empty( $answers[ $question->ID ] ) ) {
+					if ( $question->tix_required && ! $this->is_question_answered( $answers[ $question->ID ] ?? null ) ) {
 						$this->error_flags['required_fields'] = true;
 						break;
 					}

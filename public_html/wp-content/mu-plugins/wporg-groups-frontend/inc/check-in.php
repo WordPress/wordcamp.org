@@ -12,7 +12,9 @@
  *
  *   - **Check-ins** are GatherPress's own `Check_In` flag on the RSVP
  *     comment, so the wp-admin RSVPs screen and this page show and change
- *     the same thing (#2213). GatherPress drops the flag with the RSVP.
+ *     the same thing (#2213). GatherPress drops the flag with the RSVP, and
+ *     `clear_on_rsvp_left()` drops it when the RSVP changes to not
+ *     attending, as the person then leaves the list and can't be unticked.
  *   - **Which dates use check-in** lives in one `wporg_groups_check_in_scopes`
  *     post meta on the event: the recurrence ids (or `''` for a plain event)
  *     with at least one check-in. Consumers deciding what "attended" means
@@ -35,6 +37,10 @@
  *   POST /event/{id}/check-in/{comment_id}
  *        Check one RSVP in, or undo it.
  *
+ *   POST /event/{id}/check-in/all
+ *        Check in everyone who RSVP'd attending, so at a big event the
+ *        organizer only unticks the few who didn't come (#2468).
+ *
  *   POST /event/{id}/walk-in
  *        Add someone by username and check them in.
  *
@@ -43,7 +49,7 @@
  *
  * Every route takes an optional `recurrence_id`, resolved through the same
  * `wporg_groups_frontend_before_rsvp` filter as the RSVP route, so a series'
- * dates each have their own list. All three return the updated list.
+ * dates each have their own list. All of them return the updated list.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -55,7 +61,9 @@ defined( 'WPINC' ) || die();
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
+use GatherPress\Core\Rsvp\Flag\No_Show as No_Show_Flag;
 use GatherPress\Core\Rsvp\Query;
+use GatherPress\Core\Rsvp\Response\Status as Rsvp_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 use WP_Comment;
 use WP_Error;
@@ -92,6 +100,48 @@ function bootstrap(): void {
 	add_action( 'rest_api_init', __NAMESPACE__ . '\register_routes' );
 	add_action( 'gatherpress_rsvp_flag_added', __NAMESPACE__ . '\on_flag_changed', 10, 2 );
 	add_action( 'gatherpress_rsvp_flag_removed', __NAMESPACE__ . '\on_flag_changed', 10, 2 );
+	add_action( 'set_object_terms', __NAMESPACE__ . '\clear_on_rsvp_left', 10, 4 );
+}
+
+/**
+ * Undo the check-in of an RSVP that changes to anything but attending or the
+ * waiting list.
+ *
+ * Someone checked in who then RSVPs not attending drops off the check-in
+ * list, so nobody could untick them, and they'd still count as attended.
+ * The waiting list keeps its check-ins: a walk-in let in from it came.
+ *
+ * Hooked to `set_object_terms`, the one point every RSVP save passes
+ * through, as in `RSVP_Confirmation`.
+ *
+ * @param int    $object_id Comment ID the terms were set on.
+ * @param array  $terms     Terms passed to `wp_set_object_terms()`.
+ * @param array  $tt_ids    Term taxonomy IDs now assigned.
+ * @param string $taxonomy  Taxonomy the terms belong to.
+ */
+function clear_on_rsvp_left( $object_id, $terms, $tt_ids, $taxonomy ): void {
+	if ( Rsvp_Status::TAXONOMY !== $taxonomy || ! is_checked_in( (int) $object_id ) ) {
+		return;
+	}
+
+	$statuses = $tt_ids ? get_terms(
+		array(
+			'taxonomy'         => Rsvp_Status::TAXONOMY,
+			'term_taxonomy_id' => array_map( 'intval', (array) $tt_ids ),
+			'fields'           => 'slugs',
+			'hide_empty'       => false,
+		)
+	) : array();
+
+	if ( ! is_wp_error( $statuses ) && array_intersect( (array) $statuses, array( Rsvp_Status::ATTENDING->value, Rsvp_Status::WAITING_LIST->value ) ) ) {
+		return;
+	}
+
+	$comment = get_comment( (int) $object_id );
+
+	if ( $comment instanceof WP_Comment ) {
+		set_checked_in( $comment, false );
+	}
 }
 
 /**
@@ -157,6 +207,20 @@ function register_routes(): void {
 					'type'     => 'boolean',
 					'required' => true,
 				),
+				'recurrence_id' => $recurrence_arg,
+			),
+		)
+	);
+
+	register_rest_route(
+		NAMESPACE_V1,
+		'/event/(?P<id>\d+)/check-in/all',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\check_in_everyone',
+			'permission_callback' => __NAMESPACE__ . '\permissions_check',
+			'args'                => array(
+				'id'            => $id_arg,
 				'recurrence_id' => $recurrence_arg,
 			),
 		)
@@ -557,6 +621,9 @@ function build_list( Event $event, int $event_id ): array {
 
 		$user       = get_userdata( (int) ( $record['userId'] ?? 0 ) );
 		$checked_in = is_checked_in( $comment_id );
+		// Marked as a no-show in wp-admin. GatherPress keeps one check-in
+		// state per RSVP, so a check-in would delete the mark.
+		$no_show = ! $checked_in && ( new No_Show_Flag( $comment_id ) )->has();
 
 		if ( $checked_in ) {
 			++$checked;
@@ -569,6 +636,7 @@ function build_list( Event $event, int $event_id ): array {
 			'photo'     => (string) ( $record['photo'] ?? '' ),
 			'status'    => (string) ( $record['status'] ?? '' ),
 			'checkedIn' => $checked_in,
+			'noShow'    => $no_show,
 		);
 	}
 
@@ -643,6 +711,70 @@ function update_check_in( WP_REST_Request $request ) {
 	set_checked_in( $comment, (bool) $request->get_param( 'checked_in' ) );
 
 	return new WP_REST_Response( build_list( $event, $event_id ) );
+}
+
+/**
+ * POST /event/{id}/check-in/all
+ *
+ * Checks in every attending RSVP on the list that isn't checked in yet.
+ * The waiting list is left alone: those people weren't expected to come,
+ * so ticking them all would record them as attended unless the organizer
+ * unticked each one. They are still checked in one by one.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return WP_REST_Response|WP_Error
+ */
+function check_in_everyone( WP_REST_Request $request ) {
+	$event = resolve_event( $request );
+	if ( is_wp_error( $event ) ) {
+		return $event;
+	}
+
+	$open = assert_open( $event );
+	if ( is_wp_error( $open ) ) {
+		return $open;
+	}
+
+	$event_id    = (int) $request->get_param( 'id' );
+	$checked_ids = array();
+
+	// The record of which dates use check-in is synced once at the end, not
+	// once per person, which would reread every RSVP each time.
+	$synced = remove_action( 'gatherpress_rsvp_flag_added', __NAMESPACE__ . '\on_flag_changed', 10 );
+
+	foreach ( build_list( $event, $event_id )['attendees'] as $attendee ) {
+		// Someone marked as a no-show is left for the organizer to check in
+		// by hand, if they did come after all.
+		if ( $attendee['checkedIn'] || $attendee['noShow'] || 'attending' !== $attendee['status'] ) {
+			continue;
+		}
+
+		$comment = get_comment( $attendee['commentId'] );
+		if ( $comment instanceof WP_Comment ) {
+			set_checked_in( $comment, true );
+			$checked_ids[] = (int) $comment->comment_ID;
+		}
+	}
+
+	if ( $synced ) {
+		add_action( 'gatherpress_rsvp_flag_added', __NAMESPACE__ . '\on_flag_changed', 10, 2 );
+
+		// Each date that got a check-in; a plain event's RSVPs have no
+		// recurrence ID, and stand for `''`.
+		$scopes = get_comment_recurrence_ids( $checked_ids ) + array_fill_keys( $checked_ids, '' );
+
+		foreach ( array_unique( $scopes ) as $scope ) {
+			sync_scope( $event_id, (string) $scope );
+		}
+	}
+
+	$response = build_list( $event, $event_id );
+
+	// How many this request checked in, as counted here: working it out in
+	// the browser would count other organizers' check-ins meanwhile too.
+	$response['checkedInNow'] = count( $checked_ids );
+
+	return new WP_REST_Response( $response );
 }
 
 /**

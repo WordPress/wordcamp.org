@@ -14,6 +14,8 @@ use function WordCamp\Groups\Frontend\REST\publish_draft;
 use function WordCamp\Groups\Frontend\REST\save_draft;
 use function WordCamp\Groups\Frontend\REST\update_event;
 
+use const WordCamp\Groups\Frontend\Organizer_RSVP\AUTO_RSVP_META;
+
 defined( 'WPINC' ) || die();
 
 require_once __DIR__ . '/class-groups-testcase.php';
@@ -90,6 +92,18 @@ class Test_Groups_Organizer_RSVP extends Groups_TestCase {
 		$event_id = (int) $response->get_data()['id'];
 
 		$this->assertSame( 'attending', ( new Rsvp( $event_id ) )->get( $this->editor_id )['status'] );
+	}
+
+	/**
+	 * The RSVP is marked as the organizer's, so it's never counted as a
+	 * no-show (#2468), whoever published.
+	 */
+	public function test_organizer_rsvp_is_marked() {
+		$response = create_event( $this->event_request( $this->base_event_params() + array( 'rsvp_organizer' => true ) ) );
+		$rsvps    = $this->organizer_rsvps( (int) $response->get_data()['id'] );
+
+		$this->assertCount( 1, $rsvps );
+		$this->assertSame( '1', get_comment_meta( (int) $rsvps[0]->comment_ID, AUTO_RSVP_META, true ) );
 	}
 
 	/**

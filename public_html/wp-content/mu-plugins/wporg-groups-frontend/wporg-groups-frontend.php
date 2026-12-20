@@ -44,6 +44,7 @@ require_once __DIR__ . '/inc/event-email.php';
 require_once __DIR__ . '/inc/my-events.php';
 require_once __DIR__ . '/inc/attended-events.php';
 require_once __DIR__ . '/inc/check-in.php';
+require_once __DIR__ . '/inc/attendance-record.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
 require_once __DIR__ . '/inc/member-bans.php';

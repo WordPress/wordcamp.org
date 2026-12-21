@@ -272,10 +272,20 @@ class Test_Groups_REST extends Groups_TestCase {
 		$user_id      = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$authenticate = static fn() => $user_id;
 
+		// GatherPress restores the user only on a real POST, not a `_method` override.
+		$method                    = $_SERVER['REQUEST_METHOD'] ?? null;
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+
 		wp_set_current_user( 0 );
 		add_filter( 'determine_current_user', $authenticate, 99 );
 		$response = rest_do_request( new WP_REST_Request( 'POST', '/gpre/v1/event/20260817T100000/nonce' ) );
 		remove_filter( 'determine_current_user', $authenticate, 99 );
+
+		if ( null === $method ) {
+			unset( $_SERVER['REQUEST_METHOD'] );
+		} else {
+			$_SERVER['REQUEST_METHOD'] = $method;
+		}
 
 		wp_set_current_user( $user_id );
 

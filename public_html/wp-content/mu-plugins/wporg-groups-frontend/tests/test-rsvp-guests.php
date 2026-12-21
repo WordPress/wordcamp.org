@@ -5,10 +5,13 @@ namespace WordCamp\Groups\Tests;
 use GatherPress\Core\Rsvp\Rsvp;
 use WP_REST_Request;
 
+use function WordCamp\Groups\Frontend\Blocks\render_past_rsvp_count;
 use function WordCamp\Groups\Frontend\REST\create_event;
 use function WordCamp\Groups\Frontend\REST\get_event_form_data;
 use function WordCamp\Groups\Frontend\REST\save_rsvp;
 use function WordCamp\Groups\Frontend\REST\update_event;
+
+use const WordCamp\Groups\Frontend\RSVP_Window\CLOSES_META;
 
 defined( 'WPINC' ) || die();
 
@@ -183,5 +186,125 @@ class Test_Groups_RSVP_Guests extends Groups_TestCase {
 
 		$this->assertSame( 0, $response->get_data()['guests'] );
 		$this->assertSame( 0, ( new Rsvp( $event_id ) )->get( $user_id )['guests'] );
+	}
+
+	/**
+	 * Asking for more guests than the guest limit clamps before GatherPress
+	 * checks capacity, so an empty event does not waitlist the RSVP.
+	 */
+	public function test_request_above_guest_limit_is_clamped_before_capacity_check() {
+		$event_id = $this->create(
+			array(
+				'capacity'    => 3,
+				'guest_limit' => 2,
+			)
+		);
+		$user_id  = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+
+		$response = save_rsvp( $this->rsvp_request( $event_id, 'attending', 5 ) );
+
+		$this->assertNotWPError( $response );
+		$this->assertSame( 'attending', $response->get_data()['status'] );
+		$this->assertSame( 2, $response->get_data()['guests'] );
+	}
+
+	/**
+	 * When there are not enough remaining seats for an attendee's extra
+	 * guests, the request fails rather than silently keeping 0 and returning success.
+	 */
+	public function test_asking_for_more_guests_than_remaining_seats_fails() {
+		$event_id = $this->create(
+			array(
+				'capacity'    => 3,
+				'guest_limit' => 2,
+			)
+		);
+		$first    = self::factory()->user->create();
+		$second   = self::factory()->user->create();
+
+		wp_set_current_user( $first );
+		save_rsvp( $this->rsvp_request( $event_id, 'attending', 1 ) );
+
+		wp_set_current_user( $second );
+		save_rsvp( $this->rsvp_request( $event_id, 'attending', 0 ) );
+
+		// 3 capacity - (2 + 1) = 0 seats left; 1 seat left if first had 0 guests.
+		$response = save_rsvp( $this->rsvp_request( $event_id, 'attending', 2 ) );
+
+		$this->assertWPError( $response );
+		$this->assertSame( 'wporg_groups_guests_limit_reached', $response->get_error_code() );
+		$this->assertSame( 0, ( new Rsvp( $event_id ) )->get( $second )['guests'] );
+	}
+
+	/**
+	 * A request that omits `guests` keeps the attendee's stored guest count.
+	 */
+	public function test_request_without_guests_preserves_stored_count() {
+		$event_id = $this->create( array( 'guest_limit' => 2 ) );
+		$user_id  = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+
+		save_rsvp( $this->rsvp_request( $event_id, 'attending', 2 ) );
+
+		$request = new WP_REST_Request( 'POST', "/wporg-groups/v1/event/{$event_id}/rsvp" );
+		$request->set_param( 'id', $event_id );
+		$request->set_param( 'status', 'attending' );
+		$request->set_param( 'answers', array() );
+
+		$response = save_rsvp( $request );
+
+		$this->assertNotWPError( $response );
+		$this->assertSame( 2, $response->get_data()['guests'] );
+		$this->assertSame( 2, ( new Rsvp( $event_id ) )->get( $user_id )['guests'] );
+	}
+
+	/**
+	 * Existing attendees cannot change their guest count after RSVPs close.
+	 */
+	public function test_guests_cannot_be_changed_after_rsvps_close() {
+		$event_id = $this->create( array( 'guest_limit' => 2 ) );
+		$user_id  = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+
+		save_rsvp( $this->rsvp_request( $event_id, 'attending', 1 ) );
+		update_post_meta( $event_id, CLOSES_META, YEAR_IN_SECONDS );
+
+		$changed = save_rsvp( $this->rsvp_request( $event_id, 'attending', 2 ) );
+
+		$this->assertWPError( $changed );
+		$this->assertSame( 'wporg_groups_rsvp_closed', $changed->get_error_code() );
+		$this->assertSame( 1, ( new Rsvp( $event_id ) )->get( $user_id )['guests'] );
+
+		// Omitting `guests` (e.g. saving answers) still works after close.
+		$request = new WP_REST_Request( 'POST', "/wporg-groups/v1/event/{$event_id}/rsvp" );
+		$request->set_param( 'id', $event_id );
+		$request->set_param( 'status', 'attending' );
+		$request->set_param( 'answers', array() );
+
+		$unchanged = save_rsvp( $request );
+
+		$this->assertNotWPError( $unchanged );
+		$this->assertSame( 1, $unchanged->get_data()['guests'] );
+	}
+
+	/**
+	 * Past event cards include guests in their attended count, matching the event page.
+	 */
+	public function test_past_rsvp_count_includes_guests() {
+		$event_id = $this->create( array( 'guest_limit' => 3 ) );
+		$first    = self::factory()->user->create();
+		$second   = self::factory()->user->create();
+
+		wp_set_current_user( $first );
+		save_rsvp( $this->rsvp_request( $event_id, 'attending', 2 ) );
+
+		wp_set_current_user( $second );
+		save_rsvp( $this->rsvp_request( $event_id, 'attending', 1 ) );
+
+		$records = ( new Rsvp( $event_id ) )->responses()['attending']['records'];
+		$html    = render_past_rsvp_count( '<div class="wp-block-gatherpress-rsvp-count"></div>', $event_id, $records );
+
+		$this->assertStringContainsString( '5 attended', $html );
 	}
 }

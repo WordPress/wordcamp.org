@@ -52,11 +52,13 @@ function renderAttendee( record ) {
 	avatar.height = 40;
 	avatar.loading = 'lazy';
 
+	const info = document.createElement( 'span' );
+	info.className = 'wporg-event-attendees__info';
+
 	const name = document.createElement( 'span' );
 	name.className = 'wporg-event-attendees__name';
 	name.textContent = record.name || '';
-
-	link.append( avatar, name );
+	info.append( name );
 
 	const guests = Number( record.guests ) || 0;
 	if ( guests > 0 ) {
@@ -66,9 +68,11 @@ function renderAttendee( record ) {
 			const suffix = document.createElement( 'span' );
 			suffix.className = 'wporg-event-attendees__guests';
 			suffix.textContent = formatCount( format, guests );
-			link.append( suffix );
+			info.append( suffix );
 		}
 	}
+
+	link.append( avatar, info );
 
 	item.append( link );
 

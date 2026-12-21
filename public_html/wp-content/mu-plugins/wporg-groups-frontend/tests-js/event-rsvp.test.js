@@ -1149,3 +1149,211 @@ describe( 'event RSVP window opening while the page is open', () => {
 		expect( state.isUnavailable ).toBe( true );
 	} );
 } );
+
+describe( 'event RSVP guests', () => {
+	beforeEach( () => {
+		mockContext = createContext();
+		mockContext.postId = 12;
+		mockContext.rsvpApi = '/wp-json/wporg-groups/v1/event/12/rsvp';
+		mockContext.labels = {
+			...mockContext.labels,
+			answersSaved: 'Your answers have been saved.',
+			guestsSaved: 'Your guest count has been saved.',
+			rsvpUpdated: 'Your RSVP has been updated.',
+		};
+		mockElement = null;
+		mockStoreConfig = null;
+		global.fetch = jest.fn();
+		document.body.style.overflow = '';
+		window.requestAnimationFrame = jest.fn( ( callback ) => {
+			callback();
+			return 1;
+		} );
+	} );
+
+	afterEach( () => {
+		document.body.innerHTML = '';
+		document.body.style.overflow = '';
+		jest.restoreAllMocks();
+	} );
+
+	function renderGuestsBlock( { withQuestions = false } = {} ) {
+		document.body.innerHTML = `
+			<div class="wp-block-wporg-event-rsvp">
+				<button class="wporg-event-rsvp__summary" type="button">
+					<span class="wporg-event-rsvp__avatars"></span>
+				</button>
+				<div class="wp-block-button">
+					<button class="wp-block-button__link wp-element-button" type="button">RSVP</button>
+				</div>
+				<div class="wporg-event-rsvp__modal">
+					<button class="wporg-event-rsvp__modal-close" type="button">Close</button>
+					<input class="wporg-event-rsvp__guests-input" type="number" value="0" />
+					${
+						withQuestions
+							? '<fieldset class="wporg-event-rsvp__questions"><input class="wporg-event-rsvp__question-input" data-question-id="diet" value="None" /></fieldset>'
+							: ''
+					}
+					<button class="wporg-event-rsvp__save-answers" type="button">Save</button>
+					<button class="wporg-event-rsvp__modal-rsvp-btn" type="button">Attend</button>
+					<div class="wporg-event-rsvp__attendee-list"></div>
+				</div>
+			</div>
+		`;
+
+		return {
+			diet: document.querySelector( '[data-question-id="diet"]' ),
+			guests: document.querySelector( '.wporg-event-rsvp__guests-input' ),
+			rsvp: document.querySelector( '.wp-block-button button' ),
+			save: document.querySelector( '.wporg-event-rsvp__save-answers' ),
+		};
+	}
+
+	test( 'opens the modal on RSVP when guests are allowed without questions', async () => {
+		const { actions } = loadStore();
+		const { rsvp } = renderGuestsBlock();
+		mockContext.guestLimit = 2;
+		mockElement = rsvp;
+
+		await actions.handleRsvpButton();
+
+		expect( mockContext.modalOpen ).toBe( true );
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	test( 'does not open the guest modal on a full event without questions', async () => {
+		const { actions } = loadStore();
+		const { rsvp } = renderGuestsBlock();
+		mockContext.guestLimit = 2;
+		mockContext.capacity = 3;
+		mockContext.attendingCount = 3;
+		mockElement = rsvp;
+
+		mockRsvp( {
+			success: true,
+			status: 'waiting_list',
+			guests: 0,
+			responses: { attending: { count: 3 }, waiting_list: { count: 1 } },
+		} );
+
+		await actions.handleRsvpButton();
+
+		expect( mockContext.modalOpen ).toBe( false );
+		expect( global.fetch ).toHaveBeenCalledTimes( 3 );
+	} );
+
+	test( 'uses guestsSaved when only guests changed and rsvpUpdated when both changed', async () => {
+		const { actions } = loadStore();
+		const { diet, guests, save } = renderGuestsBlock( { withQuestions: true } );
+		mockContext.hasQuestions = true;
+		mockContext.guestLimit = 2;
+		mockContext.currentUserStatus = 'attending';
+		mockContext.currentUserGuests = 0;
+		mockContext.modalOpen = true;
+		mockElement = save;
+
+		guests.value = '2';
+		mockRsvp( {
+			success: true,
+			status: 'attending',
+			guests: 2,
+			responses: { attending: { count: 3 } },
+		} );
+		await actions.saveAnswers();
+
+		expect( mockContext.rsvpNotice ).toBe( 'Your guest count has been saved.' );
+
+		mockContext.modalOpen = true;
+		guests.value = '1';
+		diet.value = 'Vegan';
+		// cachedNonce is already populated from the first request in this module.
+		global.fetch
+			.mockResolvedValueOnce( {
+				ok: true,
+				status: 200,
+				json: async () => ( {
+					success: true,
+					status: 'attending',
+					guests: 1,
+					responses: { attending: { count: 2 } },
+				} ),
+			} )
+			.mockResolvedValueOnce( {
+				ok: true,
+				json: async () => ( { success: false } ),
+			} );
+		await actions.saveAnswers();
+
+		expect( mockContext.rsvpNotice ).toBe( 'Your RSVP has been updated.' );
+	} );
+
+	test( 'counts avatar overflow from attendee records rather than guests', async () => {
+		const { actions } = loadStore();
+		const { rsvp } = renderGuestsBlock();
+		mockContext.maxAvatars = 5;
+		mockElement = rsvp;
+
+		const records = Array.from( { length: 6 }, ( _, index ) => ( {
+			name: `Member ${ index + 1 }`,
+			photo: `https://example.com/${ index + 1 }.jpg`,
+			profile: `https://example.com/${ index + 1 }`,
+			guests: index === 0 ? 4 : 0,
+		} ) );
+
+		global.fetch
+			.mockResolvedValueOnce( { ok: true, json: async () => ( { nonce: 'nonce' } ) } )
+			.mockResolvedValueOnce( {
+				ok: true,
+				status: 200,
+				json: async () => ( {
+					success: true,
+					status: 'attending',
+					guests: 0,
+					responses: { attending: { count: 10 } },
+				} ),
+			} )
+			.mockResolvedValueOnce( {
+				ok: true,
+				json: async () => ( {
+					success: true,
+					data: {
+						attending: {
+							count: 10,
+							records,
+						},
+					},
+				} ),
+			} );
+
+		await actions.toggleRsvp();
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( document.querySelector( '.wporg-event-rsvp__overflow' ).textContent ).toBe( '+1' );
+	} );
+
+	test( 'omits guests when saving answers after RSVPs close', async () => {
+		const { actions } = loadStore();
+		const { diet, save } = renderGuestsBlock( { withQuestions: true } );
+		mockContext.hasQuestions = true;
+		mockContext.guestLimit = 2;
+		mockContext.currentUserStatus = 'attending';
+		mockContext.currentUserGuests = 2;
+		mockContext.rsvpWindow = 'closed';
+		mockContext.rsvpUnavailable = 'RSVPs for this event are closed.';
+		mockElement = save;
+		diet.value = 'Vegetarian';
+
+		mockRsvp( {
+			success: true,
+			status: 'attending',
+			guests: 2,
+			responses: { attending: { count: 3 } },
+		} );
+
+		await actions.saveAnswers();
+
+		const sent = JSON.parse( global.fetch.mock.calls[ 1 ][ 1 ].body );
+		expect( sent.guests ).toBeUndefined();
+		expect( sent.answers ).toEqual( { diet: 'Vegetarian' } );
+	} );
+} );

@@ -12,6 +12,7 @@
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Rsvp;
 
+use function WordCamp\Groups\Frontend\Check_In\count_people;
 use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
 
 $event_post_id = ! empty( $block->context['postId'] )
@@ -41,12 +42,7 @@ if ( $is_past ) {
 	$records = get_attended_records( $event_post_id, $records );
 }
 
-$count = array_sum(
-	array_map(
-		static fn( array $record ): int => 1 + (int) ( $record['guests'] ?? 0 ),
-		$records
-	)
-);
+$count = count_people( $records );
 
 // The sidebar already says "Be the first to RSVP", so an empty section here
 // would only repeat it.
@@ -82,12 +78,14 @@ $render_attendee = static function ( array $record ): void {
 				height="40"
 				loading="lazy"
 			/>
-			<span class="wporg-event-attendees__name"><?php echo esc_html( $record['name'] ?? '' ); ?></span>
-			<?php if ( ! empty( $record['guests'] ) ) : ?>
-				<span class="wporg-event-attendees__guests">
-					<?php echo esc_html( sprintf( _n( '+%s guest', '+%s guests', $record['guests'], 'wordcamporg' ), number_format_i18n( $record['guests'] ) ) ); ?>
-				</span>
-			<?php endif; ?>
+			<span class="wporg-event-attendees__info">
+				<span class="wporg-event-attendees__name"><?php echo esc_html( $record['name'] ?? '' ); ?></span>
+				<?php if ( ! empty( $record['guests'] ) ) : ?>
+					<span class="wporg-event-attendees__guests">
+						<?php echo esc_html( sprintf( _n( '+%s guest', '+%s guests', $record['guests'], 'wordcamporg' ), number_format_i18n( $record['guests'] ) ) ); ?>
+					</span>
+				<?php endif; ?>
+			</span>
 		</a>
 	</li>
 	<?php

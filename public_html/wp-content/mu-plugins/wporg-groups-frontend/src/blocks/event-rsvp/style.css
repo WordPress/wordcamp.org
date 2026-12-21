@@ -437,6 +437,7 @@
 }
 
 .wporg-event-rsvp__questions-error {
+	flex: 1 0 100%;
 	margin: 0;
 	font-size: 14px;
 	color: #cc1818;

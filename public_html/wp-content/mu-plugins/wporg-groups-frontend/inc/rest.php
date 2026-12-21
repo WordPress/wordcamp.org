@@ -247,7 +247,6 @@ function register_routes(): void {
 				'guests'        => array(
 					'type'              => 'integer',
 					'required'          => false,
-					'default'           => 0,
 					'sanitize_callback' => 'absint',
 				),
 				'recurrence_id' => array(
@@ -876,12 +875,36 @@ function save_rsvp( WP_REST_Request $request ) {
 		return new WP_Error( 'wporg_groups_event_past', 'This event has already happened.', array( 'status' => 400 ) );
 	}
 
-	$window_error = RSVP_Window\check_rsvp( $event_id, $status );
+	$user_id         = get_current_user_id();
+	$existing_rsvp   = $rsvp->get( $user_id );
+	$existing_status = $existing_rsvp['status'] ?? '';
+	$existing_guests = 'attending' === $existing_status ? (int) ( $existing_rsvp['guests'] ?? 0 ) : 0;
+	$guest_limit     = max( 0, (int) get_post_meta( $event_id, 'gatherpress_guest_limit', true ) );
+	$has_guests      = $request->has_param( 'guests' );
+
+	// Guests only apply while attending. Clamp to `gatherpress_guest_limit`
+	// before calling `Rsvp::save()`, because GatherPress checks capacity with
+	// the raw guest count before capping it. Omitting `guests` keeps the
+	// stored count; lowering `gatherpress_guest_limit` leaves existing guests
+	// counted until the attendee edits their RSVP.
+	if ( 'attending' !== $status ) {
+		$guests = 0;
+	} elseif ( $has_guests ) {
+		$requested_guests = absint( $request->get_param( 'guests' ) );
+		// Keep a previously allowed count when it isn't being changed, even if
+		// the organizer lowered the guest limit since.
+		$guests = ( 'attending' === $existing_status && $requested_guests === $existing_guests )
+			? $existing_guests
+			: min( $requested_guests, $guest_limit );
+	} else {
+		$guests = $existing_guests;
+	}
+
+	$window_error = RSVP_Window\check_rsvp( $event_id, $status, $user_id, $has_guests ? $guests : null );
 	if ( is_wp_error( $window_error ) ) {
 		return $window_error;
 	}
 
-	$user_id   = get_current_user_id();
 	$questions = get_questions( $event_id );
 
 	// Only the questions this request actually submitted are applied on top of
@@ -918,9 +941,19 @@ function save_rsvp( WP_REST_Request $request ) {
 		);
 	}
 
-	// Guests only apply while attending; GatherPress caps the count at the
-	// event's guest limit and counts them against the capacity.
-	$guests = 'attending' === $status ? absint( $request->get_param( 'guests' ) ) : 0;
+	$capacity = (int) get_post_meta( $event_id, 'gatherpress_capacity', true );
+
+	// When an existing attendee asks for more guests than remaining seats,
+	// GatherPress silently keeps their previous guest count. Reject before
+	// saving so the UI does not report success.
+	if ( 'attending' === $status && 'attending' === $existing_status && $guests > $existing_guests && $capacity > 0 ) {
+		$attending_count = (int) ( $rsvp->responses()['attending']['count'] ?? 0 );
+		$spots_left      = max( 0, $capacity - $attending_count );
+
+		if ( $guests - $existing_guests > $spots_left ) {
+			return guests_capacity_error( $spots_left );
+		}
+	}
 
 	$record     = $rsvp->save( $user_id, $status, 0, $guests );
 	$comment_id = (int) ( $record['comment_id'] ?? 0 );
@@ -931,6 +964,20 @@ function save_rsvp( WP_REST_Request $request ) {
 			'Your RSVP could not be saved.',
 			array( 'status' => 500 )
 		);
+	}
+
+	if (
+		'attending' === $status &&
+		'attending' === $existing_status &&
+		'attending' === ( $record['status'] ?? '' ) &&
+		$guests > $existing_guests &&
+		(int) ( $record['guests'] ?? 0 ) < $guests &&
+		$capacity > 0
+	) {
+		$attending_count = (int) ( $rsvp->responses()['attending']['count'] ?? 0 );
+		$spots_left      = max( 0, $capacity - $attending_count );
+
+		return guests_capacity_error( $spots_left );
 	}
 
 	// Answers belong to an attendance, not to a declined invitation — a
@@ -952,6 +999,30 @@ function save_rsvp( WP_REST_Request $request ) {
 			'online_event_link' => $event->maybe_get_online_event_link(),
 		)
 	);
+}
+
+/**
+ * Build an error when an existing attendee asks for more guests than the
+ * remaining event capacity allows.
+ *
+ * @param int $spots_left Remaining spots on the event.
+ * @return WP_Error
+ */
+function guests_capacity_error( int $spots_left ): WP_Error {
+	$message = $spots_left > 0
+		? sprintf(
+			/* translators: %s: number of spots left. */
+			_n(
+				'There is only room for %s more guest.',
+				'There is only room for %s more guests.',
+				$spots_left,
+				'wordcamporg'
+			),
+			number_format_i18n( $spots_left )
+		)
+		: __( 'There is no room for more guests.', 'wordcamporg' );
+
+	return new WP_Error( 'wporg_groups_guests_limit_reached', $message, array( 'status' => 400 ) );
 }
 
 /**

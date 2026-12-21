@@ -44,6 +44,7 @@ require_once __DIR__ . '/inc/event-email.php';
 require_once __DIR__ . '/inc/my-events.php';
 require_once __DIR__ . '/inc/attended-events.php';
 require_once __DIR__ . '/inc/check-in.php';
+require_once __DIR__ . '/inc/event-cancel.php';
 require_once __DIR__ . '/inc/attendance-record.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
@@ -92,6 +93,7 @@ function bootstrap(): void {
 	RSVP_Questions\bootstrap();
 	Member_Bans\bootstrap_rsvp_guards();
 	Check_In\bootstrap();
+	Event_Cancel\bootstrap();
 	Event_Date_Format\bootstrap();
 	Event_Language\bootstrap();
 	Event_Directions\bootstrap();

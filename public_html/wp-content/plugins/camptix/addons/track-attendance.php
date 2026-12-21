@@ -23,6 +23,10 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 		add_action( 'camptix_summarize_by_attendance',               array( $this, 'summarize_by_attendance' ), 10, 2 );
 		add_filter( 'camptix_attendee_report_extra_columns',         array( $this, 'add_extra_report_columns' ) );
 		add_filter( 'camptix_attendee_report_column_value_attended', array( $this, 'add_report_value_attended' ), 10, 2 );
+
+		// Notify.
+		add_filter( 'camptix_notify_segment_fields',                 array( $this, 'add_notify_segment_field' ) );
+		add_filter( 'camptix_notify_segment_query',                  array( $this, 'filter_notify_segment_query' ), 10, 2 );
 	}
 
 	/**
@@ -111,6 +115,80 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 	 */
 	public function add_report_value_attended( $value, $attendee ) {
 		return get_post_meta( $attendee->ID, 'tix_attended', true ) ? 'Yes' : 'No';
+	}
+
+	/**
+	 * Add 'Attended the event' to the segment fields on the Notify screen.
+	 *
+	 * @param array $segments
+	 * @return array
+	 */
+	public function add_notify_segment_field( $segments ) {
+		$segments[] = array(
+			'caption'      => __( 'Attended the event', 'wordcamporg' ),
+			'option_value' => 'attended',
+			'type'         => 'select',
+			'ops'          => array( 'is' ),
+			'values'       => array(
+				array(
+					'caption' => __( 'Yes', 'wordcamporg' ),
+					'value'   => 'yes',
+				),
+				array(
+					'caption' => __( 'No', 'wordcamporg' ),
+					'value'   => 'no',
+				),
+			),
+		);
+
+		return $segments;
+	}
+
+	/**
+	 * Match attendees by whether they attended, for the 'Attended the event' Notify segment.
+	 *
+	 * The attendee screen and the Attendance UI both store `tix_attended` as a truthy value and
+	 * delete it when unticked, so an empty or zero value counts as not attended, like elsewhere.
+	 *
+	 * @param array $query      The attendee query arguments.
+	 * @param array $conditions The segment conditions from the Notify form.
+	 * @return array
+	 */
+	public function filter_notify_segment_query( $query, $conditions ) {
+		foreach ( $conditions as $condition ) {
+			if ( empty( $condition['field'] ) || 'attended' !== $condition['field'] || ! isset( $condition['value'] ) ) {
+				continue;
+			}
+
+			$attended = 'yes' === $condition['value'];
+
+			if ( isset( $condition['op'] ) && 'is not' === $condition['op'] ) {
+				$attended = ! $attended;
+			}
+
+			if ( $attended ) {
+				$query['meta_query'][] = array(
+					'key'     => 'tix_attended',
+					'value'   => array( '', '0' ),
+					'compare' => 'NOT IN',
+				);
+			} else {
+				$query['meta_query'][] = array(
+					'relation' => 'or',
+					array(
+						'key'     => 'tix_attended',
+						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => 'tix_attended',
+						'value'   => array( '', '0' ),
+						'compare' => 'IN',
+					),
+				);
+			}
+		}
+
+		return $query;
 	}
 
 	/**

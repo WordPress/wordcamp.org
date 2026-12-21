@@ -1496,13 +1496,12 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	/**
 	 * The venue block must render for logged-out visitors.
 	 *
-	 * GatherPress 0.35.4 gates the block's source post on
+	 * GatherPress gates the block's source post on
 	 * `is_post_publicly_viewable() || current_user_can( 'read_post' )`, and
 	 * the first arm reads `publicly_queryable`, which the tweak above turns
-	 * off. Anonymous visitors therefore got an empty block: no Location
-	 * heading, no venue name, no address, on every public event page and
-	 * card. Logged-in users passed the second arm, which is why it went
-	 * unnoticed. See #2027.
+	 * off. Anonymous visitors once got an empty block: no Location heading,
+	 * no venue name, no address, on every public event page and card (#2027).
+	 * Letting anyone read a published venue covers the second arm.
 	 */
 	public function test_venue_block_renders_for_logged_out_visitors() {
 		$event_id = $this->create_event_with_venue();
@@ -1516,25 +1515,19 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * The override is scoped to the venue block's own render.
+	 * Rendering the venue block leaves the venue post type unviewable.
 	 *
-	 * A standing `is_post_type_viewable` override would leak into every
-	 * other caller — `WP_Sitemaps_Posts` above all, which would then list
-	 * venue URLs that 404.
+	 * A viewable venue type would leak into every other caller,
+	 * `WP_Sitemaps_Posts` above all, which would then list venue URLs that 404.
 	 */
-	public function test_venue_visibility_override_does_not_outlive_the_block() {
+	public function test_venue_block_leaves_venue_type_unviewable() {
 		$event_id = $this->create_event_with_venue();
 
 		wp_set_current_user( 0 );
 
-		$this->assertFalse( is_post_type_viewable( get_post_type_object( 'gatherpress_venue' ) ) );
-
 		$this->render_venue_block( $event_id );
 
-		$this->assertFalse(
-			is_post_type_viewable( get_post_type_object( 'gatherpress_venue' ) ),
-			'The venue visibility override outlived the block render.'
-		);
+		$this->assertFalse( is_post_type_viewable( get_post_type_object( 'gatherpress_venue' ) ) );
 		$this->assertNotContains(
 			'gatherpress_venue',
 			array_keys( ( new \WP_Sitemaps_Posts() )->get_object_subtypes() ),

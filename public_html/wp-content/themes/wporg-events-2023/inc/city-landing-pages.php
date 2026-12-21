@@ -13,6 +13,8 @@ const FILTER_SLUG = 'city-landing-pages';
 const PLACEHOLDER_PAGE = 'city-landing-page';
 
 add_filter( 'parse_request', __NAMESPACE__ . '\add_city_landing_page_query_vars' );
+add_filter( 'the_title', __NAMESPACE__ . '\filter_city_landing_page_title', 10, 2 );
+add_filter( 'document_title_parts', __NAMESPACE__ . '\filter_city_landing_document_title' );
 add_action( 'init', __NAMESPACE__ . '\schedule_cron_jobs' );
 add_filter( 'google-map-event-filters-register-cron', __NAMESPACE__ .'\disable_event_filters_cron', 10, 2 );
 add_action( 'google_map_event_filters_' . FILTER_SLUG, __NAMESPACE__ .'\get_events' );
@@ -79,6 +81,98 @@ function parse_landing_request( string $request ) {
 		'year' => $is_year ? $second : false,
 		'type' => ( '' !== $second && ! $is_year ) ? $second : false,
 	);
+}
+
+/**
+ * Format a URL slug like `new-york`, `wp-day`, or `wp20` into a display label.
+ */
+function format_landing_slug_label( string $slug ): string {
+	$label = ucwords( str_replace( array( '-', '_' ), ' ', strtolower( $slug ) ) );
+
+	return preg_replace( '/\bWp(\d*)\b/', 'WP$1', $label );
+}
+
+/**
+ * Build a human-readable heading/title for a city landing page request.
+ *
+ * Examples:
+ * - `rome`            -> `Events in Rome`
+ * - `rome/2023`       -> `Events in Rome (2023)`
+ * - `rome/training`   -> `Events in Rome: Training`
+ * - `new-york/wp-day` -> `Events in New York: WP Day`
+ */
+function get_city_landing_page_title( string $request ): string {
+	$landing = parse_landing_request( $request );
+
+	if ( ! $landing ) {
+		return '';
+	}
+
+	$city = format_landing_slug_label( $landing['city'] );
+
+	if ( false !== $landing['year'] ) {
+		return sprintf(
+			/* translators: 1: City name, 2: Four-digit year. */
+			__( 'Events in %1$s (%2$s)', 'wporg' ),
+			$city,
+			$landing['year']
+		);
+	}
+
+	if ( false !== $landing['type'] ) {
+		$type = preg_replace( '/^(.+)-\d+$/', '$1', $landing['type'] );
+		$type = format_landing_slug_label( $type );
+
+		return sprintf(
+			/* translators: 1: City name, 2: Event type label. */
+			__( 'Events in %1$s: %2$s', 'wporg' ),
+			$city,
+			$type
+		);
+	}
+
+	return sprintf(
+		/* translators: %s: City name. */
+		__( 'Events in %s', 'wporg' ),
+		$city
+	);
+}
+
+/**
+ * Replace the placeholder page title with the current city landing page title.
+ *
+ * @param mixed      $title   The post title.
+ * @param int|string $post_id The post ID.
+ *
+ * @return mixed
+ */
+function filter_city_landing_page_title( $title, $post_id = 0 ) {
+	global $wp;
+
+	if ( ! $post_id || PLACEHOLDER_PAGE !== get_post_field( 'post_name', (int) $post_id ) || ! is_city_landing_page() ) {
+		return $title;
+	}
+
+	return get_city_landing_page_title( $wp->request ) ?: $title;
+}
+
+/**
+ * Replace the browser document title on city landing pages.
+ */
+function filter_city_landing_document_title( array $title_parts ): array {
+	global $wp;
+
+	if ( ! is_city_landing_page() ) {
+		return $title_parts;
+	}
+
+	$landing_title = get_city_landing_page_title( $wp->request );
+
+	if ( $landing_title ) {
+		$title_parts['title'] = $landing_title;
+	}
+
+	return $title_parts;
 }
 
 /**

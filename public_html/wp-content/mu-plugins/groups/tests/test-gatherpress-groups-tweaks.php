@@ -475,6 +475,18 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		}
 
 		if ( $at_venue ?? ! $is_online ) {
+			// GatherPress hides a venue term that no published venue backs.
+			if ( ! get_page_by_path( 'community-hall', OBJECT, 'gatherpress_venue' ) ) {
+				self::factory()->post->create(
+					array(
+						'post_type'   => 'gatherpress_venue',
+						'post_status' => 'publish',
+						'post_title'  => 'Community Hall',
+						'post_name'   => 'community-hall',
+					)
+				);
+			}
+
 			$terms[] = '_community-hall';
 		}
 

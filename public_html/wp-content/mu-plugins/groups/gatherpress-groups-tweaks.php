@@ -1428,6 +1428,43 @@ function close_venue_block_visibility( string $content ): string {
 add_filter( 'render_block_gatherpress/venue', __NAMESPACE__ . '\close_venue_block_visibility', 1 );
 
 /**
+ * Let anyone read a published venue.
+ *
+ * GatherPress 0.37.3 asks `is_post_publicly_viewable( $venue ) ||
+ * current_user_can( 'read_post', $venue )` before it shows a venue anywhere:
+ * post classes, venue terms, REST, feeds, calendar links. The first arm is
+ * always false here (see {@see open_venue_block_visibility()}), and core maps
+ * the second to `read`, which logged-out visitors lack. So every venue would
+ * vanish for them outside the Venue block.
+ *
+ * A published venue is public information on its events, so reading it needs
+ * nothing. Unpublished venues keep core's answer, and passwords are checked
+ * separately. The post type stays non-public, so venues still have no URL.
+ *
+ * @param string[] $caps    Primitive capabilities required.
+ * @param string   $cap     Capability being checked.
+ * @param int      $user_id User ID.
+ * @param array    $args    Context; the post ID is first.
+ *
+ * @return string[]
+ */
+function let_anyone_read_published_venues( array $caps, string $cap, int $user_id, array $args ): array {
+	if ( 'read_post' !== $cap || empty( $args[0] ) ) {
+		return $caps;
+	}
+
+	$post = get_post( $args[0] );
+
+	if ( $post && 'gatherpress_venue' === $post->post_type && 'publish' === $post->post_status ) {
+		return array( 'exist' );
+	}
+
+	return $caps;
+}
+
+add_filter( 'map_meta_cap', __NAMESPACE__ . '\let_anyone_read_published_venues', 10, 4 );
+
+/**
  * Require an editing capability to read venues over the REST API.
  *
  * Making the post type non-public closes the front-end routes, but it does

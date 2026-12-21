@@ -993,7 +993,7 @@ describe( 'event RSVP window', () => {
 			rsvpNotOpen: 'Registration not open yet',
 			rsvpClosed: 'Registration closed',
 			attending: 'Attending',
-			cancelRsvp: 'Not going',
+			cancelRsvp: 'Not attending',
 		};
 		mockElement = null;
 		mockStoreConfig = null;
@@ -1032,7 +1032,7 @@ describe( 'event RSVP window', () => {
 		mockContext.rsvpUnavailable = 'Registration for this event is closed.';
 
 		expect( state.hasResponse ).toBe( true );
-		expect( state.cancelLabel ).toBe( 'Not going' );
+		expect( state.cancelLabel ).toBe( 'Not attending' );
 		expect( state.isUnavailable ).toBe( false );
 
 		mockContext.currentUserStatus = 'not_attending';

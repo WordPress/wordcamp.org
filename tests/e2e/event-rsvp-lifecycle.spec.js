@@ -66,7 +66,7 @@ test.describe( 'RSVP lifecycle', () => {
 
 		const rsvpButton = page.locator( '.wp-block-wporg-event-rsvp .wporg-event-rsvp__button' );
 		const status = page.locator( '.wporg-event-rsvp__status' );
-		const cancel = status.getByRole( 'button', { name: 'Not going' } );
+		const cancel = status.getByRole( 'button', { name: 'Not attending' } );
 		const count = page.locator( '.wporg-event-rsvp__count' );
 		const avatars = page.locator( '.wporg-event-rsvp__avatar' );
 
@@ -78,7 +78,7 @@ test.describe( 'RSVP lifecycle', () => {
 		// attendee who is you reads "First one in", not "1 going" — so it is
 		// worth following across the whole lifecycle, not just at the end.
 		await rsvpButton.click();
-		await expect( status ).toContainText( "You're going" );
+		await expect( status ).toContainText( "You're attending" );
 		await expect( cancel ).toBeVisible();
 		await expect( count ).toHaveText( 'First one in' );
 
@@ -92,7 +92,7 @@ test.describe( 'RSVP lifecycle', () => {
 		// to submit rather than no-op now that the stored status is
 		// 'not_attending' rather than absent.
 		await rsvpButton.click();
-		await expect( status ).toContainText( "You're going" );
+		await expect( status ).toContainText( "You're attending" );
 		await expect( cancel ).toBeVisible();
 		await expect( page.getByRole( 'status' ) ).toHaveText( /attending/i );
 
@@ -106,7 +106,7 @@ test.describe( 'RSVP lifecycle', () => {
 		// read Interactivity state that never left the browser, so a re-RSVP
 		// that updated the UI without persisting would still have passed.
 		await page.reload();
-		await expect( status ).toContainText( "You're going" );
+		await expect( status ).toContainText( "You're attending" );
 		await expect( count ).toHaveText( 'First one in' );
 		await expect( avatars ).toHaveCount( 1 );
 	} );

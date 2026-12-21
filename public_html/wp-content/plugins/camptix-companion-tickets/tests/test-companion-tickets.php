@@ -2389,4 +2389,126 @@ class Test_Companion_Tickets extends WP_UnitTestCase {
 
 		$this->assertNotEmpty( $camptix->error_flags );
 	}
+
+	/**
+	 * Set up a live main ticket, and an unpaid order for an activity seat and a paid item.
+	 *
+	 * @param string $status Status of the order's attendees.
+	 * @return array Main attendee, seat and paid item attendee IDs.
+	 */
+	private function make_unpaid_activity_order( $status = 'pending' ) {
+		$f       = $this->make_linked_seat( $status );
+		$item_id = $this->make_attendee( $this->make_ticket( 'T-shirt', 5 ), 'alice', $status );
+		$order   = array(
+			'items' => array(),
+			'total' => 5,
+		);
+
+		foreach ( array( $f['seat_id'], $item_id ) as $attendee_id ) {
+			update_post_meta( $attendee_id, 'tix_payment_token', 'activity-order' );
+			update_post_meta( $attendee_id, 'tix_email', 'alice@example.test' );
+			update_post_meta( $attendee_id, 'tix_order', $order );
+		}
+
+		return array( $f['main_id'], $f['seat_id'], $item_id );
+	}
+
+	/**
+	 * Report the activity order as paid, the way a gateway webhook does.
+	 */
+	private function complete_activity_order() {
+		global $camptix;
+
+		$camptix->payment_result( 'activity-order', $camptix::PAYMENT_STATUS_COMPLETED, array( 'transaction_id' => 'T1' ), false );
+	}
+
+	/**
+	 * Paying for the order confirms the seat while the main ticket is still live.
+	 */
+	public function test_paid_order_confirms_a_seat_with_a_live_main_ticket() {
+		list( , $seat_id, $item_id ) = $this->make_unpaid_activity_order();
+
+		$this->complete_activity_order();
+
+		$this->assertSame( 'publish', get_post_status( $seat_id ) );
+		$this->assertSame( 'publish', get_post_status( $item_id ) );
+		$this->assertSame( '1', get_post_meta( $seat_id, 'tix_companion_confirmation_sent', true ) );
+	}
+
+	/**
+	 * Refunding the main ticket releases a seat still waiting on payment, and paying for the
+	 * order afterwards confirms only the rest of it.
+	 */
+	public function test_paid_order_does_not_confirm_a_seat_whose_main_ticket_was_refunded() {
+		list( $main_id, $seat_id, $item_id ) = $this->make_unpaid_activity_order();
+
+		wp_update_post( array(
+			'ID'          => $main_id,
+			'post_status' => 'refund',
+		) );
+		$this->assertSame( 'cancel', get_post_status( $seat_id ) );
+
+		$this->complete_activity_order();
+		$this->assertSame( 'cancel', get_post_status( $seat_id ) );
+		$this->assertSame( 'publish', get_post_status( $item_id ) );
+		$this->assertSame( 'T1', get_post_meta( $seat_id, 'tix_transaction_id', true ), 'a refund of the rest of the order can read it' );
+		$this->assertSame( '', get_post_meta( $seat_id, 'tix_companion_confirmation_sent', true ) );
+	}
+
+	/**
+	 * A released seat gets no ticket email, and stays cancelled when the rest of the order is refunded.
+	 */
+	public function test_released_seat_is_left_out_of_the_order_emails_and_refund() {
+		global $camptix;
+
+		list( $main_id, $seat_id, $item_id ) = $this->make_unpaid_activity_order( 'draft' );
+
+		$emailed = array();
+		$record  = function ( $attendee_id ) use ( &$emailed ) {
+			$emailed[] = $attendee_id;
+		};
+		add_action( 'camptix_ticket_emailed', $record );
+
+		wp_update_post( array(
+			'ID'          => $main_id,
+			'post_status' => 'refund',
+		) );
+		$this->complete_activity_order();
+		remove_action( 'camptix_ticket_emailed', $record );
+
+		$this->assertSame( array( $item_id ), $emailed );
+
+		$camptix->payment_result( 'activity-order', $camptix::PAYMENT_STATUS_REFUNDED, array(), false );
+		$this->assertSame( 'cancel', get_post_status( $seat_id ) );
+		$this->assertSame( 'refund', get_post_status( $item_id ) );
+	}
+
+	/**
+	 * A seat cancelled with its main ticket stays cancelled when the gateway reports the payment again.
+	 */
+	public function test_repeated_payment_result_does_not_bring_back_a_released_seat() {
+		list( $main_id, $seat_id ) = $this->make_unpaid_activity_order();
+		$this->complete_activity_order();
+
+		wp_update_post( array(
+			'ID'          => $main_id,
+			'post_status' => 'refund',
+		) );
+		$this->complete_activity_order();
+
+		$this->assertSame( 'cancel', get_post_status( $seat_id ) );
+	}
+
+	/**
+	 * Transferring the main ticket releases a seat still waiting on payment.
+	 */
+	public function test_paid_order_does_not_confirm_a_seat_whose_main_ticket_was_transferred() {
+		list( $main_id, $seat_id ) = $this->make_unpaid_activity_order();
+
+		update_post_meta( $main_id, 'tix_username', 'bob' );
+		$this->get_loaded_addon( CampTix_Companion_Tickets_Addon::class )->process_deferred_releases();
+		$this->complete_activity_order();
+
+		$this->assertSame( 'cancel', get_post_status( $seat_id ) );
+	}
 }

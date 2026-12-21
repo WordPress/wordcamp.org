@@ -6,6 +6,7 @@ class CampTix_Attendance extends CampTix_Addon {
 	public $secret           = '';
 	public $secret_generated = '';
 	public $questions        = array();
+	public $details          = array();
 	public $secret_expiry    = '2 weeks';
 	public $qr_enabled       = false;
 	public $tickets;
@@ -43,15 +44,21 @@ class CampTix_Attendance extends CampTix_Addon {
 			add_action( 'admin_post_camptix_reissue_checkin_code', array( $this, 'reissue_checkin_code' ) );
 		}
 
+		// Read these before the secret check, so the Setup screen shows what's saved
+		// (and saving it keeps them) even when the link has expired.
+		if ( isset( $camptix_options['attendance-questions'] ) ) {
+			$this->questions = $camptix_options['attendance-questions'];
+		}
+
+		if ( isset( $camptix_options['attendance-details'] ) ) {
+			$this->details = (array) $camptix_options['attendance-details'];
+		}
+
 		if ( empty( $camptix_options['attendance-secret'] ) )
 			return;
 
 		$this->secret = $camptix_options['attendance-secret'];
 		$this->secret_generated = $camptix_options['attendance-secret-generated'] ?? '';
-
-		if ( isset( $camptix_options['attendance-questions'] ) ) {
-			$this->questions = $camptix_options['attendance-questions'];
-		}
 
 		if ( empty( $camptix_options['attendance-enabled'] ) )
 			return;
@@ -1093,7 +1100,7 @@ class CampTix_Attendance extends CampTix_Addon {
 
 		$status = (bool) get_post_meta( $attendee->ID, 'tix_attended', true );
 
-		$extras = array();
+		$extras = $this->get_detail_extras( $attendee );
 
 		// By default, allow certain questions to be included.
 		$questions = get_post_meta( $attendee->ID, 'tix_questions', true );
@@ -1123,6 +1130,38 @@ class CampTix_Attendance extends CampTix_Addon {
 			'status'    => $status,
 			'extras'    => $extras,
 		);
+	}
+
+	/**
+	 * Get the attendee details the organizer chose to show, as label and value pairs.
+	 *
+	 * @param WP_Post $attendee The attendee.
+	 *
+	 * @return array
+	 */
+	protected function get_detail_extras( $attendee ) {
+		$extras = array();
+
+		if ( in_array( 'ticket', $this->details, true ) ) {
+			$ticket = get_post( (int) get_post_meta( $attendee->ID, 'tix_ticket_id', true ) );
+
+			if ( $ticket && 'tix_ticket' === $ticket->post_type ) {
+				$extras[] = array(
+					__( 'Ticket', 'wordcamporg' ),
+					html_entity_decode( apply_filters( 'the_title', $ticket->post_title, $ticket->ID ) ), // Escaped on display.
+				);
+			}
+		}
+
+		if ( in_array( 'date', $this->details, true ) ) {
+			$extras[] = array(
+				__( 'Purchased', 'wordcamporg' ),
+				// The same date CampTix shows as the purchase date elsewhere.
+				mysql2date( get_option( 'date_format' ), $attendee->post_date ),
+			);
+		}
+
+		return $extras;
 	}
 
 	/**
@@ -1225,6 +1264,8 @@ class CampTix_Attendance extends CampTix_Addon {
 
 		add_settings_field( 'attendance-questions', esc_html__( 'Questions', 'wordcamporg' ), array( $this, 'field_questions' ), 'camptix_options', 'general', esc_html__( 'Show these additional ticket questions in the UI.', 'wordcamporg' ) );
 
+		add_settings_field( 'attendance-details', esc_html__( 'Attendee details', 'wordcamporg' ), array( $this, 'field_details' ), 'camptix_options', 'general', esc_html__( 'Show these details about each attendee in the UI.', 'wordcamporg' ) );
+
 		add_settings_field( 'attendance-secret', esc_html__( 'Secret Link', 'wordcamporg' ), array( $this, 'field_secret' ), 'camptix_options', 'general' );
 	}
 
@@ -1278,6 +1319,29 @@ class CampTix_Attendance extends CampTix_Addon {
 	}
 
 	/**
+	 * Attendee Details Field
+	 *
+	 * Lets organizers show the ticket type and purchase date in the Attendance UI.
+	 */
+	public function field_details() {
+		$details = array(
+			'ticket' => __( 'Ticket type', 'wordcamporg' ),
+			'date'   => __( 'Purchase date', 'wordcamporg' ),
+		);
+
+		echo '<p>' . esc_html__( 'Show these details about each attendee in the Attendance UI.', 'wordcamporg' ) . '</p>';
+
+		foreach ( $details as $value => $label ) {
+			printf(
+				'<label><input type="checkbox" name="camptix_options[attendance-details][]" value="%s" %s> %s</label><br>',
+				esc_attr( $value ),
+				checked( in_array( $value, $this->details, true ), true, false ),
+				esc_html( $label )
+			);
+		}
+	}
+
+	/**
 	 * Setup section description.
 	 */
 	public function setup_controls_section() {
@@ -1308,6 +1372,12 @@ class CampTix_Attendance extends CampTix_Addon {
 			$output['attendance-questions'] = array_map( 'intval', $input['attendance-questions'] );
 		} elseif ( isset( $input['attendance-enabled'] ) ) {
 			$output['attendance-questions'] = array();
+		}
+
+		if ( ! empty( $input['attendance-details'] ) ) {
+			$output['attendance-details'] = array_values( array_intersect( (array) $input['attendance-details'], array( 'ticket', 'date' ) ) );
+		} elseif ( isset( $input['attendance-enabled'] ) ) {
+			$output['attendance-details'] = array();
 		}
 
 		return $output;

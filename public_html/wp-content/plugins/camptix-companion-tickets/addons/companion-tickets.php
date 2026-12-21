@@ -44,6 +44,9 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 	// later change to the ticket's post_name.
 	const ACTIVITY_FLAG_META = 'tix_companion_activity_flag';
 
+	// Statuses a completed payment turns into a confirmed seat, or that already are one.
+	const RELEASABLE_STATUSES = array( 'draft', 'pending', 'publish', 'cancel', 'failed', 'timeout' );
+
 	/**
 	 * Per-request cache of companion ticket IDs a username already holds.
 	 *
@@ -952,11 +955,11 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 			return;
 		}
 
-		$this->cancel_linked_companion_seats( $post->ID );
+		$this->release_linked_companion_seats( $post->ID );
 	}
 
 	/**
-	 * Cancel every live companion seat linked to a main attendee.
+	 * Release every companion seat linked to a main attendee.
 	 *
 	 * Querying by the forward pointer means the relationship is inherently
 	 * mutual. Cancelling (rather than trashing or deleting alongside the main)
@@ -964,22 +967,37 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 	 *
 	 * @param int $main_id Main attendee post ID.
 	 */
-	private function cancel_linked_companion_seats( $main_id ) {
+	private function release_linked_companion_seats( $main_id ) {
+		foreach ( $this->get_linked_companion_ids( $main_id, self::RELEASABLE_STATUSES ) as $companion_id ) {
+			$this->release_companion_seat( $companion_id );
+		}
+	}
+
+	/**
+	 * Release one companion seat, unless it was paid for.
+	 *
+	 * The mark stops CampTix from confirming the seat again if a payment for its order
+	 * completes later, which it otherwise does even for a cancelled seat.
+	 *
+	 * @param int $companion_id Companion attendee post ID.
+	 */
+	private function release_companion_seat( $companion_id ) {
 		global $camptix;
 
-		$companions = $this->get_linked_companion_ids( $main_id, array( 'publish' ) );
-		foreach ( $companions as $companion_id ) {
-			if ( ! $this->is_companion_ticket( get_post_meta( $companion_id, 'tix_ticket_id', true ) ) ) {
-				continue;
-			}
+		if ( ! $this->is_companion_ticket( get_post_meta( $companion_id, 'tix_ticket_id', true ) ) ) {
+			return;
+		}
 
-			// A seat bought while its ticket had a price (raised after setup) carries money.
-			// Cancelling it here would drop it without a refund, so leave it to the organizer.
-			if ( (float) get_post_meta( $companion_id, 'tix_ticket_price', true ) > 0 ) {
-				$camptix->log( 'Activity seat was paid for, so it was not cancelled with its main ticket. Refund it from this screen if needed.', $companion_id );
-				continue;
-			}
+		// A seat bought while its ticket had a price (raised after setup) carries money.
+		// Releasing it here would drop it without a refund, so leave it to the organizer.
+		if ( (float) get_post_meta( $companion_id, 'tix_ticket_price', true ) > 0 ) {
+			$camptix->log( 'Activity seat was paid for, so it was not released when the ticket ended or changed hands. Refund it from this screen if needed.', $companion_id );
+			return;
+		}
 
+		update_post_meta( $companion_id, 'tix_released', 1 );
+
+		if ( in_array( get_post_status( $companion_id ), array( 'draft', 'pending', 'publish' ), true ) ) {
 			wp_update_post( array(
 				'ID'          => $companion_id,
 				'post_status' => 'cancel',
@@ -1011,7 +1029,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 		$this->remove_activity_admin_flag_for_seat( $post->ID );
 
 		// A deleted main takes its seats' justification with it.
-		$this->cancel_linked_companion_seats( $post->ID );
+		$this->release_linked_companion_seats( $post->ID );
 	}
 
 	/**
@@ -1025,7 +1043,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 		return get_posts( array(
 			'post_type'        => 'tix_attendee',
 			'post_status'      => $statuses,
-			'posts_per_page'   => 50,
+			'posts_per_page'   => -1,
 			'fields'           => 'ids',
 			'meta_query'       => array(
 				array(
@@ -1400,7 +1418,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 
 		// A main ticket changed hands: the old owner no longer holds a
 		// qualifying ticket, so their linked companion seats no longer qualify.
-		foreach ( $this->get_linked_companion_ids( $post->ID, array( 'publish' ) ) as $companion_id ) {
+		foreach ( $this->get_linked_companion_ids( $post->ID, self::RELEASABLE_STATUSES ) as $companion_id ) {
 			if ( $this->is_companion_ticket( get_post_meta( $companion_id, 'tix_ticket_id', true ) ) ) {
 				$this->queue_seat_release( $companion_id );
 			}
@@ -1425,27 +1443,11 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 	 * fully completed (cancelling mid-save would be overwritten by it).
 	 */
 	public function process_deferred_releases() {
-		global $camptix;
-
 		$ids                     = array_keys( $this->deferred_releases );
 		$this->deferred_releases = array();
 
 		foreach ( $ids as $attendee_id ) {
-			if ( 'publish' !== get_post_status( $attendee_id ) ) {
-				continue;
-			}
-
-			// A seat bought while its ticket had a price (raised after setup) carries money.
-			// Releasing it here would drop it without a refund, so leave it to the organizer.
-			if ( (float) get_post_meta( $attendee_id, 'tix_ticket_price', true ) > 0 ) {
-				$camptix->log( 'Activity seat was paid for, so it was not released when the ticket changed hands. Refund it from this screen if needed.', $attendee_id );
-				continue;
-			}
-
-			wp_update_post( array(
-				'ID'          => $attendee_id,
-				'post_status' => 'cancel',
-			) );
+			$this->release_companion_seat( $attendee_id );
 		}
 	}
 

@@ -7958,6 +7958,14 @@ class CampTix_Plugin {
 			die();
 		}
 
+		if ( in_array( (int) $result, array( self::PAYMENT_STATUS_COMPLETED, self::PAYMENT_STATUS_PENDING ), true ) ) {
+			$attendees = $this->cancel_released_attendees( $attendees, $data );
+
+			if ( ! $attendees ) {
+				return false;
+			}
+		}
+
 		$transaction_id = null;
 		$transaction_details = null;
 		$attendees_status = $attendees[0]->post_status;
@@ -8215,6 +8223,48 @@ class CampTix_Plugin {
 				break;
 
 		endswitch;
+	}
+
+	/**
+	 * Cancel an order's released attendees, and return the rest.
+	 *
+	 * `tix_released` marks an attendee that is no longer entitled to its seat, so a payment for
+	 * its order must not confirm it. This has to live here and not in the add-on that sets the
+	 * mark: the Stripe webhook runs on Central, where the site's own add-ons aren't loaded.
+	 *
+	 * @param WP_Post[] $attendees The order's attendees.
+	 * @param array     $data      The payment data.
+	 *
+	 * @return WP_Post[]
+	 */
+	protected function cancel_released_attendees( $attendees, $data ) {
+		$remaining = array();
+
+		foreach ( $attendees as $attendee ) {
+			// The mark may have been set while this request was waiting on the gateway.
+			wp_cache_delete( $attendee->ID, 'post_meta' );
+
+			if ( ! get_post_meta( $attendee->ID, 'tix_released', true ) ) {
+				$remaining[] = $attendee;
+				continue;
+			}
+
+			if ( in_array( $attendee->post_status, array( 'draft', 'pending', 'publish' ), true ) ) {
+				$attendee->post_status = 'cancel';
+				wp_update_post( $attendee );
+			}
+
+			// Refunding the rest of the order can read the transaction from any of its attendees.
+			foreach ( array( 'transaction_id', 'transaction_details' ) as $key ) {
+				if ( ! empty( $data[ $key ] ) ) {
+					update_post_meta( $attendee->ID, "tix_$key", $data[ $key ] );
+				}
+			}
+
+			$this->log( 'Not confirming a released attendee when its order was paid.', $attendee->ID );
+		}
+
+		return $remaining;
 	}
 
 	function email_tickets( $payment_token = false, $from_status = 'draft', $to_status = 'publish' ) {

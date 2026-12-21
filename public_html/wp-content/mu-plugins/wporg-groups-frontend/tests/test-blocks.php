@@ -1878,7 +1878,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
 
 		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $output );
-		$this->assertStringNotContainsString( 'RSVP', wp_strip_all_tags( $output ) );
+		$this->assertStringNotContainsString( 'Be the first', wp_strip_all_tags( $output ) );
 	}
 
 	/**

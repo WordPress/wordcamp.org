@@ -858,7 +858,7 @@ function save_rsvp( WP_REST_Request $request ) {
 	// The gate is whether RSVP is switched on for this event — without it
 	// `Rsvp::save()` is a no-op that would otherwise look like success.
 	if ( ! $rsvp->is_enabled() ) {
-		return new WP_Error( 'wporg_groups_rsvp_unavailable', 'RSVP is not available for this event.', array( 'status' => 400 ) );
+		return new WP_Error( 'wporg_groups_rsvp_unavailable', 'Registration is not available for this event.', array( 'status' => 400 ) );
 	}
 
 	// GatherPress closes RSVPs to a canceled event in its own route; this one bypasses that.
@@ -918,7 +918,7 @@ function save_rsvp( WP_REST_Request $request ) {
 	if ( ! $comment_id ) {
 		return new WP_Error(
 			'wporg_groups_rsvp_failed',
-			'Your RSVP could not be saved.',
+			'Your attendance could not be saved.',
 			array( 'status' => 500 )
 		);
 	}

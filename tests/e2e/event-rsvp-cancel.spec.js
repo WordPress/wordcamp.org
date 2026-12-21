@@ -40,10 +40,10 @@ test.describe( 'cancelling an RSVP', () => {
 
 		const rsvpButton = page.locator( '.wp-block-wporg-event-rsvp .wporg-event-rsvp__button' );
 		const status = page.locator( '.wporg-event-rsvp__status' );
-		const cancel = status.getByRole( 'button', { name: 'Cancel RSVP' } );
+		const cancel = status.getByRole( 'button', { name: 'Not attending' } );
 
 		// Unticked "I'm attending" leaves the organizer without an RSVP.
-		await expect( rsvpButton ).toHaveText( /^RSVP$/ );
+		await expect( rsvpButton ).toHaveText( /^Attend$/ );
 		await expect( status ).toBeHidden();
 
 		await rsvpButton.click();
@@ -55,8 +55,8 @@ test.describe( 'cancelling an RSVP', () => {
 		// No capacity, so nobody else is waiting for the seat: no confirmation.
 		await cancel.click();
 
-		await expect( rsvpButton ).toHaveText( /^RSVP$/ );
+		await expect( rsvpButton ).toHaveText( /^Attend$/ );
 		await expect( status ).toBeHidden();
-		await expect( page.getByRole( 'status' ) ).toHaveText( /canceled/i );
+		await expect( page.getByRole( 'status' ) ).toHaveText( /no longer attending/i );
 	} );
 } );

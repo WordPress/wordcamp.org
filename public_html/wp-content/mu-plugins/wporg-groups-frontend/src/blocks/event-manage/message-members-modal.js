@@ -24,7 +24,7 @@ export default function MessageMembersModal( { eventId, recipientMode, onClose }
 			'wordcamporg'
 		),
 		'message-attendees': __(
-			'This message will be emailed to the opted-in attendees in the RSVP groups you choose.',
+			'This message will be emailed to the opted-in people on the lists you choose.',
 			'wordcamporg'
 		),
 	};
@@ -146,7 +146,7 @@ export default function MessageMembersModal( { eventId, recipientMode, onClose }
 						h(
 							Notice,
 							{ status: 'warning', isDismissible: false },
-							__( 'Select at least one RSVP group.', 'wordcamporg' )
+							__( 'Select at least one list.', 'wordcamporg' )
 						),
 					isGroupMessage &&
 						h( TextControl, {

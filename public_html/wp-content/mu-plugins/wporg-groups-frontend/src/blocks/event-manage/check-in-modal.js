@@ -275,7 +275,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		}
 
 		if ( ! list.attendees.length ) {
-			return h( 'p', {}, __( 'Nobody has RSVP’d yet. Add walk-ins above.', 'wordcamporg' ) );
+			return h( 'p', {}, __( 'Nobody has signed up yet. Add walk-ins above.', 'wordcamporg' ) );
 		}
 
 		const visible = filterAttendees( list.attendees, filter );

@@ -303,7 +303,7 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 	public function test_email_without_rsvp_button_still_links_to_the_event() {
 		$mail = $this->send_member_email( '2020-05-20 10:00:00' );
 
-		$this->assertStringNotContainsString( 'RSVP Now', $mail['message'] );
+		$this->assertDoesNotMatchRegularExpression( '#>\s*Attend\s*</a>#', $mail['message'] );
 		$this->assertStringContainsString( 'View event', $mail['message'] );
 		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $mail['event_id'] ) ) . '"', $mail['message'] );
 	}
@@ -314,7 +314,7 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 	public function test_email_with_rsvp_button_gets_no_extra_link() {
 		$mail = $this->send_member_email( '2031-05-20 10:00:00' );
 
-		$this->assertStringContainsString( 'RSVP Now', $mail['message'] );
+		$this->assertMatchesRegularExpression( '#>\s*Attend\s*</a>#', $mail['message'] );
 		$this->assertStringNotContainsString( 'View event', $mail['message'] );
 	}
 

@@ -96,6 +96,20 @@ body .is-layout-flex.page-upcoming-title-past-wrapper {
 		outline: 1px solid var(--wp--preset--color--charcoal-5);
 	}
 
+:is(.wporg-events__city-landing .wp-block-wporg-google-map) .wporg-google-map__container {
+		width: 100%;
+		height: clamp(260px, 42vh, 460px);
+		margin-bottom: var(--wp--preset--spacing--30);
+		border: 1px solid var(--wp--preset--color--light-grey-1);
+		border-radius: 2px;
+		overflow: hidden;
+	}
+
+:is(.wporg-events__city-landing .wp-block-wporg-google-map) .wporg-marker-list__container {
+		margin-top: 0;
+		margin-bottom: 0;
+	}
+
 @media (min-width: 960px) {
 
 .wporg-events__cover {

@@ -4,7 +4,7 @@ namespace WordPressdotorg\Theme\Events_2023\Tests;
 
 use WordCamp\Tests\Database_TestCase;
 use WP_UnitTest_Factory;
-use function WordPressdotorg\Events_2023\{ add_city_landing_page_query_vars, add_landing_page_to_cache_key, get_city_landing_page_events, get_city_landing_sites, get_events, is_city_landing_page };
+use function WordPressdotorg\Events_2023\{ add_city_landing_page_query_vars, add_landing_page_to_cache_key, get_city_landing_page_events, get_city_landing_page_title, get_city_landing_sites, get_events, is_city_landing_page };
 use const WordPressdotorg\Events_2023\{ FILTER_SLUG, PLACEHOLDER_PAGE };
 
 defined( 'WPINC' ) || die();
@@ -258,5 +258,74 @@ class Test_City_Landing_Pages extends Database_TestCase {
 			'wildcard type' => array( '/rome/.*/', array() ),
 			'wildcard city' => array( '/.*/', array() ),
 		);
+	}
+
+	/**
+	 * City landing page requests produce a readable title for the city, year, or type.
+	 *
+	 * @dataProvider data_landing_page_titles
+	 *
+	 * @covers \WordPressdotorg\Events_2023\get_city_landing_page_title
+	 *
+	 * @param string $request  The request path.
+	 * @param string $expected The formatted page title.
+	 */
+	public function test_get_city_landing_page_title( $request, $expected ) {
+		$this->assertSame( $expected, get_city_landing_page_title( $request ) );
+	}
+
+	/**
+	 * Request paths and their expected formatted landing page titles.
+	 *
+	 * @return array[]
+	 */
+	public function data_landing_page_titles() {
+		return array(
+			'city'             => array( 'rome', 'Events in Rome' ),
+			'uppercase city'   => array( 'Rome', 'Events in Rome' ),
+			'multi-word city'  => array( 'new-york', 'Events in New York' ),
+			'underscored city' => array( 'new_york', 'Events in New York' ),
+			'city and year'    => array( 'rome/2024', 'Events in Rome (2024)' ),
+			'city and type'    => array( 'rome/training', 'Events in Rome: Training' ),
+			'suffixed type'    => array( 'rome/training-2', 'Events in Rome: Training' ),
+			'hyphenated type'  => array( 'new-york/contributor-day', 'Events in New York: Contributor Day' ),
+			'wp acronym'       => array( 'milan/wp20', 'Events in Milan: WP20' ),
+			'wp word'          => array( 'new-york/wp-day', 'Events in New York: WP Day' ),
+			'invalid request'  => array( 'rome/a/b', '' ),
+		);
+	}
+
+	/**
+	 * The placeholder page and document title hooks use the dynamic city title on landing requests only.
+	 *
+	 * @covers \WordPressdotorg\Events_2023\filter_city_landing_page_title
+	 * @covers \WordPressdotorg\Events_2023\filter_city_landing_document_title
+	 */
+	public function test_title_filters() {
+		$placeholder_id = self::factory()->post->create( array(
+			'post_type'   => 'page',
+			'post_name'   => PLACEHOLDER_PAGE,
+			'post_title'  => 'City Landing Page',
+			'post_status' => 'publish',
+		) );
+
+		$other_page_id = self::factory()->post->create( array(
+			'post_type'   => 'page',
+			'post_name'   => 'about',
+			'post_title'  => 'About',
+			'post_status' => 'publish',
+		) );
+
+		$this->set_request( 'rome/2024' );
+
+		$this->assertSame( 'Events in Rome (2024)', get_the_title( $placeholder_id ) );
+		$this->assertSame( 'About', get_the_title( $other_page_id ) );
+		$this->assertStringStartsWith( 'Events in Rome (2024)', wp_get_document_title() );
+
+		// Visiting the placeholder page directly is not a city landing page, so its own title stays intact.
+		$this->set_request( PLACEHOLDER_PAGE );
+
+		$this->assertSame( 'City Landing Page', get_the_title( $placeholder_id ) );
+		$this->assertStringNotContainsString( 'Events in', wp_get_document_title() );
 	}
 }

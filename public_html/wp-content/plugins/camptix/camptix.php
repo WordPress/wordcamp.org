@@ -7958,12 +7958,9 @@ class CampTix_Plugin {
 			die();
 		}
 
-		if ( in_array( (int) $result, array( self::PAYMENT_STATUS_COMPLETED, self::PAYMENT_STATUS_PENDING ), true ) ) {
-			$attendees = $this->cancel_released_attendees( $attendees, $data );
-
-			if ( ! $attendees ) {
-				return false;
-			}
+		$attendees = $this->cancel_released_attendees( $attendees, $data );
+		if ( ! $attendees ) {
+			return false;
 		}
 
 		$transaction_id = null;
@@ -8228,9 +8225,9 @@ class CampTix_Plugin {
 	/**
 	 * Cancel an order's released attendees, and return the rest.
 	 *
-	 * `tix_released` marks an attendee that is no longer entitled to its seat, so a payment for
-	 * its order must not confirm it. This has to live here and not in the add-on that sets the
-	 * mark: the Stripe webhook runs on Central, where the site's own add-ons aren't loaded.
+	 * `tix_released` marks an attendee that is no longer entitled to its seat, so its order's
+	 * payment results don't apply to it. This has to live here and not in the add-on that sets
+	 * the mark: the Stripe webhook runs on Central, where the site's own add-ons aren't loaded.
 	 *
 	 * @param WP_Post[] $attendees The order's attendees.
 	 * @param array     $data      The payment data.
@@ -8261,7 +8258,7 @@ class CampTix_Plugin {
 				}
 			}
 
-			$this->log( 'Not confirming a released attendee when its order was paid.', $attendee->ID );
+			$this->log( 'Payment result does not apply to a released attendee.', $attendee->ID );
 		}
 
 		return $remaining;
@@ -8281,6 +8278,11 @@ class CampTix_Plugin {
 					'compare' => '=',
 					'value' => $payment_token,
 					'type' => 'CHAR',
+				),
+				// See cancel_released_attendees().
+				array(
+					'key'     => 'tix_released',
+					'compare' => 'NOT EXISTS',
 				),
 			),
 			// Ensure that the buyer is always first in the list.

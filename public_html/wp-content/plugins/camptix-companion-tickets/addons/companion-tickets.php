@@ -984,7 +984,11 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 	private function release_companion_seat( $companion_id ) {
 		global $camptix;
 
-		if ( ! $this->is_companion_ticket( get_post_meta( $companion_id, 'tix_ticket_id', true ) ) ) {
+		$status = get_post_status( $companion_id );
+		if (
+			! in_array( $status, self::RELEASABLE_STATUSES, true ) ||
+			! $this->is_companion_ticket( get_post_meta( $companion_id, 'tix_ticket_id', true ) )
+		) {
 			return;
 		}
 
@@ -997,7 +1001,7 @@ class CampTix_Companion_Tickets_Addon extends CampTix_Addon {
 
 		update_post_meta( $companion_id, 'tix_released', 1 );
 
-		if ( in_array( get_post_status( $companion_id ), array( 'draft', 'pending', 'publish' ), true ) ) {
+		if ( in_array( $status, array( 'draft', 'pending', 'publish' ), true ) ) {
 			wp_update_post( array(
 				'ID'          => $companion_id,
 				'post_status' => 'cancel',

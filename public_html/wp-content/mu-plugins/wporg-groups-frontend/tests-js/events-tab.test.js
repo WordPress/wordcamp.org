@@ -109,4 +109,31 @@ describe( 'EventsTab Clone button', () => {
 
 		expect( mockForms ).toEqual( [ PAST.id ] );
 	} );
+
+	test( 'decodes HTML entities in rendered event titles', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				path.includes( 'wporg_groups_event_list=upcoming' )
+					? [
+						{
+							id: 9,
+							title: { rendered: 'Coffee &amp; Code: Organizer&#8217;s &lt;Q&amp;A&gt;' },
+							status: 'publish',
+							meta: {},
+						},
+					]
+					: []
+			)
+		);
+
+		// Re-mount cleanly so the effect re-runs with the new mock data.
+		act( () => root.unmount() );
+		root = createRoot( container );
+		await act( async () => {
+			root.render( <EventsTab /> );
+		} );
+
+		expect( container.textContent ).toContain( 'Coffee & Code: Organizer’s <Q&A>' );
+		expect( container.textContent ).not.toContain( '&amp;' );
+	} );
 } );

@@ -126,7 +126,21 @@ class CampTix_Attendance extends CampTix_Addon {
 			return $this->_ajax_sync_list();
 		} elseif ( 'sync-bulk' == $action ) {
 			return $this->_ajax_sync_bulk();
+		} elseif ( 'sync-stats' == $action ) {
+			return $this->_ajax_sync_stats();
 		}
+	}
+
+	/**
+	 * Send how many attendees have checked in, out of all valid tickets.
+	 *
+	 * Read-only, for the count in the Attendance UI header.
+	 */
+	public function _ajax_sync_stats() {
+		return wp_send_json_success( array(
+			'attended' => (int) $this->get_attended_count(),
+			'total'    => $this->get_total_count(),
+		) );
 	}
 
 	/**
@@ -1417,6 +1431,24 @@ class CampTix_Attendance extends CampTix_Addon {
 		) );
 
 		return $attended_query->found_posts;
+	}
+
+	/**
+	 * Count the attendees with a valid ticket.
+	 *
+	 * Refunded, cancelled and pending tickets have other statuses, so they're left out, like in the list.
+	 *
+	 * @return int
+	 */
+	public function get_total_count() {
+		$total_query = new WP_Query( array(
+			'post_type'      => 'tix_attendee',
+			'post_status'    => 'publish',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
+		) );
+
+		return (int) $total_query->found_posts;
 	}
 
 	/**

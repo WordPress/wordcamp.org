@@ -88,6 +88,11 @@ $camptix_options = $camptix->get_options();
 					<?php endif; ?>
 				</div>
 			</div>
+			<div class="attendance-count">
+				<span class="attendance-count-text" aria-hidden="true">&ndash;</span>
+				<span class="attendance-count-sr screen-reader-text"></span>
+			</div>
+			<span class="attendance-count-bar"><span class="attendance-count-fill"></span></span>
 			<h1>{{ data.eventName }}</h1>
 		</header>
 

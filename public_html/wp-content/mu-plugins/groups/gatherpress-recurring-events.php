@@ -315,7 +315,7 @@ function set_rsvp_occurrence_context( $error, int $event_id, WP_REST_Request $re
 
 	$occurrence = Occurrences::get( $event_id, $recurrence_id );
 	if ( ! $occurrence || 'cancelled' === $occurrence->status ) {
-		return new WP_Error( 'wporg_groups_invalid_recurrence', 'This date is not open for registration.', array( 'status' => 400 ) );
+		return new WP_Error( 'wporg_groups_invalid_recurrence', 'This occurrence is not open for registration.', array( 'status' => 400 ) );
 	}
 
 	Context::set( $occurrence );

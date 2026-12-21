@@ -313,7 +313,7 @@ final class Context {
 		}
 
 		if ( 'cancelled' === self::$occurrence->status ) {
-			return '<p class="gpre-rsvp-closed">' . esc_html__( 'Registration is closed for this canceled date.', 'wordcamporg' ) . '</p>';
+			return '<p class="gpre-rsvp-closed">' . esc_html__( 'Registration is closed for this canceled occurrence.', 'wordcamporg' ) . '</p>';
 		}
 
 		$tag = new WP_HTML_Tag_Processor( $content );

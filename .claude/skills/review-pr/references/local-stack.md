@@ -32,6 +32,7 @@ docker compose exec -T wordcamp.db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWO
 - PR folders mounted over a main checkout behind `origin/production` fail untouched tests: mount from a worktree at the PR's base.
 - 80/443 held by another stack: don't stop it; a `.env` with `WORDCAMP_HTTP_PORT=8080`, `WORDCAMP_HTTPS_PORT=8443` (delete after).
 - nginx times out at 60s, then 502s "no live upstreams" for ~10s: the stack, not the PR.
+- `up -d` with a different `-f` set recreates the container and wipes its `/tmp`: keep snapshots on the host.
 - opcache revalidates every 2s: wait after swapping a file before concluding the old code doesn't reproduce either.
 
 ## PHPUnit, local vs CI

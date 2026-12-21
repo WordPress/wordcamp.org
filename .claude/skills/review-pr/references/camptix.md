@@ -9,12 +9,16 @@ Gateways follow `docs/camptix-payment-gateways.md` (`payment-lookup` via `reconc
 - The log is empty locally: a throwaway mu-plugin appending `camptix_log_raw` and `wp_mail` to a `chmod 666` file.
 - `camptix-invoices` is inactive locally. The Payment tab is `&tix_section=payment`. Setup saves log every option, secrets included.
 
+- Attendance UI seed: `update_option( 'camptix_options' )` runs the Setup sanitizer, which turns it off (`remove_all_filters( 'sanitize_option_camptix_options' )` first). `attendance-secret-generated` must be `Y-m-d H:i:s`: a Unix time reads as expired and wipes the secret. `sync-list` needs `camptix_filters[tickets][]`, else `[]`.
+- Attendance JS PRs: stubbed-AJAX tests hide the row re-render on the save response (it drops focus, #2619). Plugin isn't an npm workspace, so CI runs no JS.
+
 ## Stubs
 
 - Stripe: seed drafts, `record_checkout_session()`, stub `api.stripe.com` via `pre_http_request`, hit `?tix_action=payment_return|payment_cancel&tix_payment_token=…&tix_payment_method=stripe` as the buyer, run `wp cron event run tix_scheduled_every_ten_minutes`. `tix_access_token`s must be `ctype_alnum()`.
 - PayPal: answer `api-3t…paypal.com/nvp` by `METHOD`, filter `wp_redirect` back to the camp.
 - Any gateway: filter `camptix_get_payment_method_by_id` above 10 and proxy the real object, overriding only refund methods. Check `camptix_log_raw`. A `sleep()` makes races deterministic.
 - An external gateway: `docker compose cp` it to `/tmp`, load per WP-CLI run with `--require` (`muplugins_loaded`), stub its API. Set `camptix_options` in an earlier run.
+- Sweep tests: backdate `tix_timestamp` 24h05m to 30h. Older drafts hit the 30-hour give-up and time out whatever the gateway says.
 
 ## Traps
 

@@ -37,6 +37,7 @@ A review is an independent attempt to make the change fail. CI commands: `AGENTS
 - A test registering the callback it asserts removed proves nothing: read the vendor's `add_action`. Calling a callback directly misses a wrong hook name or priority: unhook and rerun, assert on results.
 - Clock tests pass by luck: stamps land in one second, fixtures pinned to a UTC hour flip. Backdate; run date tests in the afternoon UTC.
 - A new branch with no test is a finding.
+- CI runs suites in one order. Run each changed test class alone too: a fixture that relies on an earlier test's teardown passes in CI and fails alone (#2593).
 
 ## Fixtures
 

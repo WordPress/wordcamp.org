@@ -19,7 +19,8 @@
 
 ## Gated content
 
-- Coming Soon gates only `template_include` and local REST, and `blog_public` stays 1: feeds, sitemaps and WP.com Search answer anonymously.
+- Coming Soon swaps the template and, since #2636, resets the main query on `wp` (so `is_page()` is false on `template_redirect`); it also blocks local REST, feeds and sitemaps. `blog_public` stays 1: WP.com Search can still answer anonymously.
+- Core drops password-protected posts from `?s=` only for logged-out users: logged-in search matches their `post_content` (block attributes too) one prefix at a time (#146).
 - A `posts_search`/`posts_where` fix misses production `?s=`, which Jetpack answers from the WP.com index. Jetpack isn't connected locally: say unverified, or filter Jetpack too (#2343).
 - A password gate on a block doesn't gate linked data: check `post_class`, REST `class_list`, term fields and links, `?<taxonomy>=`, the `?post=` terms route, term archives and feeds, RSS excerpts, `<head>` feed links, reverse links. Venue passwords: `get_public_venue_information()` (#2525).
 - A swapped template still prints `wp_head` and headers (canonical, shortlink, oEmbed, REST `alternate`, `Link:`). A stopped redirect hides nothing if the page prints the URL. Old-slug redirects bypass `redirect_canonical`.

@@ -47,6 +47,8 @@ jobs:
       # file -- not docker-compose.override.yml, which is what makes local
       # dev's `docker compose up --build` rebuild from Dockerfile.php-fpm.
       COMPOSE_FILE: docker-compose.yaml
+      # Some runners already listen on 127.0.0.2:443, which blocks publishing on all addresses (actions/runner-images#15496).
+      WORDCAMP_BIND_IP: 127.0.0.1
 
     # Independent setup runs in the background; see .github/bin/background.sh.
     steps:
@@ -166,7 +168,7 @@ jobs:
       # producing a "must be public" PHP fatal on every run. Latest stable
       # is what GatherPress/Gutenberg's stable releases actually target.
       run: |
-        curl -sL https://wordpress.org/latest.zip -o /tmp/wordpress.zip
+        curl -fsSL --retry 5 --retry-all-errors https://wordpress.org/latest.zip -o /tmp/wordpress.zip
         unzip -q /tmp/wordpress.zip -d /tmp
         mv /tmp/wordpress public_html/mu
 

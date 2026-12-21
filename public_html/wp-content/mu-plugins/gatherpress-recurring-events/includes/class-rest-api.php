@@ -324,70 +324,13 @@ final class Rest_API {
 	}
 
 	/**
-	 * Whether a request may read the nonce: from this site's origin, never as JSONP. Mirrors GatherPress 0.37.2.
+	 * Whether a request may read the nonce: from this site's origin, never as JSONP. Mirrors GatherPress.
 	 *
 	 * @param WP_REST_Request $request REST request.
 	 * @return bool Whether the request may read the nonce.
 	 */
 	public static function can_read_nonce( WP_REST_Request $request ): bool {
-		return null === $request->get_param( '_jsonp' ) && self::is_same_origin_request();
-	}
-
-	/**
-	 * Whether the request comes from this site rather than another origin.
-	 *
-	 * Browsers send an `Origin` header with every cross-origin request, so a
-	 * request without one, or with the exact origin of the site's home, site
-	 * or admin URL, is our own. Core's CORS allow-list is not used: it drops
-	 * the port and can be widened by filters.
-	 *
-	 * Mirrors `Utility::is_same_origin_request()` upstream. Drop this in
-	 * favour of that once the GatherPress release carrying it is pinned.
-	 *
-	 * @return bool Whether the request has no origin or this site's own.
-	 */
-	public static function is_same_origin_request(): bool {
-		$origin = get_http_origin();
-
-		if ( '' === $origin ) {
-			return true;
-		}
-
-		$origin       = self::url_origin( $origin );
-		$site_origins = array_map(
-			array( self::class, 'url_origin' ),
-			array( home_url(), site_url(), admin_url() )
-		);
-
-		return '' !== $origin && in_array( $origin, $site_origins, true );
-	}
-
-	/**
-	 * The normalized origin of a URL.
-	 *
-	 * Lowercases the scheme and host and keeps the port only when it is not
-	 * the scheme's default, so equal origins compare equal as strings.
-	 *
-	 * @param string $url URL or origin.
-	 * @return string Origin, or an empty string when the URL has no scheme or host.
-	 */
-	private static function url_origin( string $url ): string {
-		$parts = wp_parse_url( $url );
-
-		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
-			return '';
-		}
-
-		$scheme        = strtolower( $parts['scheme'] );
-		$default_ports = array(
-			'http'  => 80,
-			'https' => 443,
-		);
-		$port          = isset( $parts['port'] ) && ( $default_ports[ $scheme ] ?? null ) !== $parts['port']
-			? ':' . $parts['port']
-			: '';
-
-		return $scheme . '://' . strtolower( $parts['host'] ) . $port;
+		return null === $request->get_param( '_jsonp' ) && Utility::is_same_origin_request();
 	}
 
 	/**

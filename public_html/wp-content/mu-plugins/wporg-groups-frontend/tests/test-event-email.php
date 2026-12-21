@@ -231,9 +231,10 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 	 *
 	 * @param string $start        Event start, site time.
 	 * @param int    $thumbnail_id Optional featured image.
+	 * @param bool   $canceled     Whether the event is canceled.
 	 * @return array `wp_mail()` arguments for the member's copy.
 	 */
-	private function send_member_email( string $start, int $thumbnail_id = 0 ): array {
+	private function send_member_email( string $start, int $thumbnail_id = 0, bool $canceled = false ): array {
 		$event_id = self::factory()->post->create(
 			array(
 				'post_type'   => 'gatherpress_event',
@@ -253,6 +254,10 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 				'timezone'       => 'UTC',
 			)
 		);
+
+		if ( $canceled ) {
+			( new \GatherPress\Core\Event\Status( $event_id ) )->set( 'canceled' );
+		}
 
 		$member_id = self::factory()->user->create();
 		add_user_to_blog( get_current_blog_id(), $member_id, 'subscriber' );
@@ -316,6 +321,18 @@ class Test_Groups_Event_Email extends Groups_TestCase {
 
 		$this->assertStringContainsString( 'RSVP Now', $mail['message'] );
 		$this->assertStringNotContainsString( 'View event', $mail['message'] );
+	}
+
+	/**
+	 * An email about a canceled event invites nobody to RSVP, and still
+	 * links to the event (#2471, GatherPress #2860).
+	 */
+	public function test_canceled_event_email_has_no_rsvp_button() {
+		$mail = $this->send_member_email( gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ), 0, true );
+
+		$this->assertStringNotContainsString( 'RSVP Now', $mail['message'] );
+		$this->assertStringContainsString( 'View event', $mail['message'] );
+		$this->assertStringContainsString( get_permalink( $mail['event_id'] ), $mail['message'] );
 	}
 
 	/**

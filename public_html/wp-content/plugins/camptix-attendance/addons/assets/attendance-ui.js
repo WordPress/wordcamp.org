@@ -239,6 +239,7 @@ jQuery(document).ready(function($){
 				this.controller.adjustStats( 1 );
 			}
 
+			this.controller.reconcileStatsAfterSave( this.model );
 			this.model.toggle( true );
 			return this.close();
 		},
@@ -253,6 +254,7 @@ jQuery(document).ready(function($){
 				this.controller.adjustStats( -1 );
 			}
 
+			this.controller.reconcileStatsAfterSave( this.model );
 			this.model.toggle( false );
 			return this.close();
 		},
@@ -553,6 +555,9 @@ jQuery(document).ready(function($){
 			this.$count = this.$header.find( '.attendance-count' );
 
 			this.pollStats = _.bind( this.pollStats, this );
+
+			// One fresh count after a burst of check-ins on this device.
+			this.reconcileStats = _.debounce( _.bind( this.fetchStats, this, true ), 1000 );
 			setInterval( this.pollStats, 30000 );
 			$( document ).on( 'visibilitychange', this.pollStats );
 
@@ -617,6 +622,18 @@ jQuery(document).ready(function($){
 				};
 				app.renderStats();
 			} );
+		},
+
+		/**
+		 * Ask for a fresh count once a check-in on this device is saved.
+		 *
+		 * The local change is only a guess: a poll can land before the save does, or the
+		 * attendee may already have been checked in on another device.
+		 */
+		reconcileStatsAfterSave: function( model ) {
+			if ( this.reconcileStats ) {
+				this.listenToOnce( model, 'camptix:sync:end', this.reconcileStats );
+			}
 		},
 
 		/**

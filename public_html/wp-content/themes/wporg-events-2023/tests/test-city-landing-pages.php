@@ -3,18 +3,87 @@
 namespace WordPressdotorg\Theme\Events_2023\Tests;
 
 use WordCamp\Tests\Database_TestCase;
-use function WordPressdotorg\Events_2023\{ is_city_landing_page, get_city_landing_sites };
+use WP_UnitTest_Factory;
+use function WordPressdotorg\Events_2023\{ add_city_landing_page_query_vars, add_landing_page_to_cache_key, get_city_landing_page_events, get_city_landing_sites, get_events, is_city_landing_page };
+use const WordPressdotorg\Events_2023\{ FILTER_SLUG, PLACEHOLDER_PAGE };
 
 defined( 'WPINC' ) || die();
 
 require_once dirname( __DIR__ ) . '/inc/city-landing-pages.php';
 
 /**
- * Tests for which requests are city landing pages, against the `/rome/2024/training/` site the base class creates.
+ * Tests for city landing pages, against `/rome/2024/training/` from the base class and the sites added here.
  *
  * @group events-2023
  */
 class Test_City_Landing_Pages extends Database_TestCase {
+	/**
+	 * Sites added on top of the base class's.
+	 *
+	 * @var int[]
+	 */
+	protected static $extra_site_ids = array();
+
+	/**
+	 * The URLs of Rome's public camps, newest first.
+	 */
+	const ROME_CAMPS = array( 'https://events.wordpress.test/rome/2025/training-2/', 'https://events.wordpress.test/rome/2024/training/' );
+
+	/**
+	 * Add a suffixed Rome type, a city whose only type has digits, and camps in several statuses.
+	 *
+	 * @param WP_UnitTest_Factory $factory
+	 */
+	public static function wpSetUpBeforeClass( $factory ) {
+		parent::wpSetUpBeforeClass( $factory );
+
+		foreach ( array( '/rome/2025/training-2/', '/milan/2025/wp20/' ) as $site_path ) {
+			self::$extra_site_ids[] = $factory->blog->create( array(
+				'domain'     => 'events.wordpress.test',
+				'path'       => $site_path,
+				'network_id' => EVENTS_NETWORK_ID,
+			) );
+		}
+
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+
+		$camps = array(
+			'/rome/2024/training/'          => 'wcpt-scheduled',
+			'/milan/2025/wp20/'             => 'wcpt-scheduled',
+			'/rome/2024/training/cancelled' => 'wcpt-cancelled',
+			'/rome/2025/training-2/'        => 'wcpt-closed',
+		);
+
+		foreach ( $camps as $url_path => $status ) {
+			$factory->post->create( array(
+				'post_type'   => 'wordcamp',
+				'post_status' => $status,
+				'meta_input'  => array(
+					'_site_id'                => get_site_by_path( 'events.wordpress.test', $url_path )->blog_id,
+					'URL'                     => 'https://events.wordpress.test' . $url_path,
+					'_venue_coordinates'      => array(
+						'latitude'  => 41.9,
+						'longitude' => 12.5,
+					),
+					'Start Date (YYYY-mm-dd)' => strtotime( '+1 month' ),
+				),
+			) );
+		}
+
+		restore_current_blog();
+	}
+
+	/**
+	 * Delete the sites added here.
+	 */
+	public static function wpTearDownAfterClass() {
+		foreach ( self::$extra_site_ids as $site_id ) {
+			wp_delete_site( $site_id );
+		}
+
+		parent::wpTearDownAfterClass();
+	}
+
 	/**
 	 * Clear the request the tests write into the global `WP` object.
 	 */
@@ -28,7 +97,61 @@ class Test_City_Landing_Pages extends Database_TestCase {
 	}
 
 	/**
-	 * Only `/city/` and `/city/<year or type>/` made of slug characters are landing pages.
+	 * A landing page's map lists its city's public camps after the request is pointed at the placeholder page.
+	 *
+	 * @covers \WordPressdotorg\Events_2023\get_events
+	 * @covers \WordPressdotorg\Events_2023\add_landing_page_to_cache_key
+	 */
+	public function test_landing_page_lists_city_events() {
+		global $wp;
+
+		self::factory()->post->create( array(
+			'post_type'   => 'page',
+			'post_name'   => PLACEHOLDER_PAGE,
+			'post_status' => 'publish',
+		) );
+		add_filter( 'wp_using_themes', '__return_true' );
+
+		$wp->request    = 'Rome';
+		$wp->query_vars = array( 'pagename' => 'Rome' );
+		add_city_landing_page_query_vars( $wp );
+
+		$this->assertSame( PLACEHOLDER_PAGE, $wp->query_vars['pagename'] );
+		$this->assertSame( self::ROME_CAMPS, wp_list_pluck( get_events( array() ), 'url' ) );
+		$this->assertSame( '/rome/', add_landing_page_to_cache_key( array( 'filter_slug' => FILTER_SLUG ) )['landing_page'] );
+	}
+
+	/**
+	 * Each landing page lists only the camps of the sites it covers.
+	 *
+	 * @dataProvider data_landing_page_events
+	 *
+	 * @covers \WordPressdotorg\Events_2023\get_city_landing_page_events
+	 *
+	 * @param string   $request_uri The landing page path.
+	 * @param string[] $urls        The camp URLs it should list.
+	 */
+	public function test_get_city_landing_page_events( $request_uri, $urls ) {
+		$this->assertSame( $urls, wp_list_pluck( get_city_landing_page_events( $request_uri ), 'url' ) );
+	}
+
+	/**
+	 * Landing page paths and the camp URLs each lists.
+	 *
+	 * @return array[]
+	 */
+	public function data_landing_page_events() {
+		return array(
+			'city'          => array( '/rome/', self::ROME_CAMPS ),
+			'type'          => array( '/rome/training/', self::ROME_CAMPS ),
+			'year'          => array( '/rome/2024/', array( 'https://events.wordpress.test/rome/2024/training/' ) ),
+			'numbered type' => array( '/milan/wp20/', array( 'https://events.wordpress.test/milan/2025/wp20/' ) ),
+			'no sites'      => array( '/rome/2023/', array() ),
+		);
+	}
+
+	/**
+	 * Only `/city/` and `/city/<year or type>/` made of slug characters, with a site behind them, are landing pages.
 	 *
 	 * @dataProvider data_requests
 	 *
@@ -38,12 +161,44 @@ class Test_City_Landing_Pages extends Database_TestCase {
 	 * @param bool   $is_landing Whether it should be a landing page.
 	 */
 	public function test_is_city_landing_page( $request, $is_landing ) {
+		$this->set_request( $request );
+
+		$this->assertSame( $is_landing, is_city_landing_page() );
+	}
+
+	/**
+	 * A real page at a landing page path is shown instead, without hiding the landing pages below it.
+	 *
+	 * @covers \WordPressdotorg\Events_2023\is_city_landing_page
+	 */
+	public function test_real_page_wins() {
+		self::factory()->post->create( array(
+			'post_type'   => 'page',
+			'post_name'   => 'rome',
+			'post_status' => 'publish',
+		) );
+
+		$this->set_request( 'rome' );
+		$this->assertFalse( is_city_landing_page() );
+
+		$this->set_request( 'rome/2024' );
+		$this->assertTrue( is_city_landing_page() );
+	}
+
+	/**
+	 * Set the request and the query vars that the page rewrite rule gives it.
+	 *
+	 * @param string $request The request path, as `WP::$request` holds it.
+	 */
+	protected function set_request( $request ) {
 		global $wp;
 
 		$wp->request    = $request;
-		$wp->query_vars = array( 'pagename' => $request );
-
-		$this->assertSame( $is_landing, is_city_landing_page() );
+		$wp->query_vars = preg_match( '#^(.+?)/([0-9]+)$#', $request, $matches )
+			? array(
+				'pagename' => $matches[1], 'page' => $matches[2],
+			)
+			: array( 'pagename' => $request );
 	}
 
 	/**
@@ -56,6 +211,9 @@ class Test_City_Landing_Pages extends Database_TestCase {
 			'city'                  => array( 'rome', true ),
 			'city and year'         => array( 'rome/2024', true ),
 			'city and type'         => array( 'rome/training', true ),
+			'city of numbered type' => array( 'milan', true ),
+			'year without a site'   => array( 'rome/2023', false ),
+			'type without a site'   => array( 'rome/anything', false ),
 			'unknown city'          => array( 'zzqxnotacity', false ),
 			'wildcard city'         => array( '.*', false ),
 			'dot wildcard'          => array( 'r.me', false ),
@@ -74,31 +232,31 @@ class Test_City_Landing_Pages extends Database_TestCase {
 	 *
 	 * @covers \WordPressdotorg\Events_2023\get_city_landing_sites
 	 *
-	 * @param string $request_uri The landing page path.
-	 * @param bool   $finds_rome  Whether it should list the Rome training site.
+	 * @param string   $request_uri The landing page path.
+	 * @param string[] $paths       The site paths it should list, newest first.
 	 */
-	public function test_get_city_landing_sites( $request_uri, $finds_rome ) {
-		$rome     = (int) get_site_by_path( 'events.wordpress.test', '/rome/2024/training/' )->blog_id;
-		$expected = $finds_rome ? array( $rome ) : array();
+	public function test_get_city_landing_sites( $request_uri, $paths ) {
+		$sites = get_city_landing_sites( $request_uri, 10 );
 
-		$this->assertSame( $expected, array_map( 'intval', wp_list_pluck( get_city_landing_sites( $request_uri, 10 ), 'blog_id' ) ) );
+		$this->assertSame( $paths, array_map( fn( $site ) => get_site( $site->blog_id )->path, $sites ) );
 	}
 
 	/**
-	 * Landing page paths and whether each lists the Rome training site.
+	 * Landing page paths and the site paths each lists.
 	 *
 	 * @return array[]
 	 */
 	public function data_landing_sites() {
 		return array(
-			'city'          => array( '/rome/', true ),
-			'year'          => array( '/rome/2024/', true ),
-			'other year'    => array( '/rome/2023/', false ),
-			'type'          => array( '/rome/training/', true ),
-			'other type'    => array( '/rome/contributor-day/', false ),
-			'zero year'     => array( '/rome/0000/', false ),
-			'wildcard type' => array( '/rome/.*/', false ),
-			'wildcard city' => array( '/.*/', false ),
+			'city'          => array( '/rome/', array( '/rome/2025/training-2/', '/rome/2024/training/' ) ),
+			'year'          => array( '/rome/2024/', array( '/rome/2024/training/' ) ),
+			'other year'    => array( '/rome/2023/', array() ),
+			'type'          => array( '/rome/training/', array( '/rome/2025/training-2/', '/rome/2024/training/' ) ),
+			'suffixed type' => array( '/rome/training-2/', array( '/rome/2025/training-2/' ) ),
+			'other type'    => array( '/rome/contributor-day/', array() ),
+			'zero year'     => array( '/rome/0000/', array() ),
+			'wildcard type' => array( '/rome/.*/', array() ),
+			'wildcard city' => array( '/.*/', array() ),
 		);
 	}
 }

@@ -252,8 +252,16 @@ jQuery(document).ready(function($){
 		 * Render the attendee list item.
 		 */
 		render: function() {
-			var attendeeData = _.extend( this.model.toJSON(), { sort: this.controller.filterSettings.sort } );
+			var attendeeData = _.extend( this.model.toJSON(), { sort: this.controller.filterSettings.sort } ),
+				hadFocus = $.contains( this.el, document.activeElement );
+
 			this.$el.html( this.template( attendeeData ) );
+
+			// The save's response re-renders the row, so keep keyboard focus on it.
+			if ( hadFocus ) {
+				this.$( '.toggle' ).trigger( 'focus' );
+			}
+
 			return this;
 		},
 

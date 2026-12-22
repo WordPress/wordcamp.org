@@ -505,6 +505,24 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 			);
 		}
 
+		if ( 'open' === $session_status ) {
+			$closed = $this->close_session( $session, $order['attendee_id'] );
+
+			// Still payable, so the order keeps its seats until the session is settled.
+			if ( is_wp_error( $closed ) || 'open' === ( $closed['status'] ?? 'open' ) ) {
+				if ( $interactive ) {
+					$this->die_payment_unconfirmed();
+				}
+
+				return false;
+			}
+
+			// The payment went through while the session was being closed.
+			if ( 'complete' === $closed['status'] ) {
+				return $this->process_payment_return_session( $payment_token, $closed, $order, $interactive, $transaction_details_extra );
+			}
+		}
+
 		if ( 'open' === $session_status || in_array( $intent_status, array( 'canceled', 'requires_payment_method' ), true ) ) {
 			return $this->process_payment_failed_session(
 				$payment_token,
@@ -651,8 +669,8 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 	/**
 	 * Handle a canceled payment
 	 *
-	 * Runs when the user cancels their payment during checkout at Stripe.
-	 * this will simply tell CampTix to put the created attendee drafts into to Cancelled state.
+	 * Runs when the user cancels their payment during checkout at Stripe. The Checkout Session is
+	 * closed first, so the seats go back on sale only once the order can't be paid.
 	 *
 	 * @return int One of the CampTix_Plugin::PAYMENT_STATUS_{status} constants
 	 */
@@ -672,14 +690,21 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 		// from Stripe in another tab. Settle the order from the session in that case, since
 		// without the webhook nothing would revive a cancelled order that was paid.
 		$session = $this->get_draft_order_session( $payment_token );
-		if ( $session && 'complete' === ( $session['status'] ?? '' ) ) {
-			$order = $this->get_order( $payment_token );
+		$order   = $this->get_order( $payment_token );
 
-			if ( $order ) {
-				$camptix->log( 'Stripe session already complete at cancel; processing it instead.', $order['attendee_id'], $session );
+		if ( is_array( $session ) ) {
+			$session = $this->close_session( $session, $order['attendee_id'] ?? null );
+		}
 
-				return $this->process_payment_return_session( $payment_token, $session, $order );
-			}
+		// Still payable, so the order keeps its seats until the session is settled.
+		if ( is_wp_error( $session ) || ( false !== $session && 'open' === ( $session['status'] ?? 'open' ) ) ) {
+			$this->die_payment_unconfirmed();
+		}
+
+		if ( $order && $session && 'complete' === $session['status'] ) {
+			$camptix->log( 'Stripe session already complete at cancel; processing it instead.', $order['attendee_id'], $session );
+
+			return $this->process_payment_return_session( $payment_token, $session, $order );
 		}
 
 		// Set the associated attendees to cancelled.
@@ -726,10 +751,17 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 		// webhook or the timeout sweep will settle it once Stripe can be reached.
 		if ( is_wp_error( $session ) ) {
 			$camptix->log( 'Could not fetch the Stripe session on return', $order['attendee_id'], $session );
-			wp_die( esc_html__( 'We could not confirm your payment with Stripe just now. If you completed the payment, your tickets will be confirmed automatically and you will receive an email. Please do not pay again.', 'wordcamporg' ) );
+			$this->die_payment_unconfirmed();
 		}
 
 		return $this->process_payment_return_session( $payment_token, $session, $order );
+	}
+
+	/**
+	 * Tell the buyer that their payment may still go through.
+	 */
+	protected function die_payment_unconfirmed() {
+		wp_die( esc_html__( 'We could not confirm your payment with Stripe just now. If you completed the payment, your tickets will be confirmed automatically and you will receive an email. Please do not pay again.', 'wordcamporg' ) );
 	}
 
 	/**
@@ -1069,7 +1101,7 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 	 *
 	 * @param string $payment_token CampTix payment token.
 	 *
-	 * @return array|false The session, or false if the order has no draft with a session or Stripe can't be asked.
+	 * @return array|WP_Error|false The session, an error if Stripe can't say, or false if the order has no draft with a session.
 	 */
 	protected function get_draft_order_session( $payment_token ) {
 		/** @var CampTix_Plugin $camptix */
@@ -1086,13 +1118,48 @@ class CampTix_Payment_Method_Stripe extends CampTix_Payment_Method {
 
 			if ( is_wp_error( $session ) ) {
 				$camptix->log( 'Could not fetch the Stripe session.', $attendee_id, $session );
-				return false;
 			}
 
 			return $session;
 		}
 
 		return false;
+	}
+
+	/**
+	 * Close an open Checkout Session before its order is cancelled or failed.
+	 *
+	 * @param array    $session     Stripe Checkout Session.
+	 * @param int|null $attendee_id The attendee to log against.
+	 *
+	 * @return array|WP_Error The session as Stripe has it afterwards. It is still open if a payment is in progress.
+	 */
+	protected function close_session( $session, $attendee_id ) {
+		/** @var CampTix_Plugin $camptix */
+		global $camptix;
+
+		if ( 'open' !== ( $session['status'] ?? '' ) ) {
+			return $session;
+		}
+
+		// The buyer may be approving the payment in their bank or UPI app.
+		if ( in_array( $session['payment_intent']['status'] ?? '', array( 'processing', 'requires_action', 'requires_capture', 'requires_confirmation' ), true ) ) {
+			$camptix->log( 'Stripe payment in progress; keeping the session open.', $attendee_id, $session );
+			return $session;
+		}
+
+		// Stripe refuses an idempotency key it has seen on a different request, and the payment token was used to create the session.
+		$stripe = new CampTix_Stripe_API_Client( wp_generate_uuid4(), $this->get_api_credentials()['api_secret_key'] );
+		$closed = $stripe->expire_session( $session['id'] ?? '' );
+
+		if ( is_wp_error( $closed ) ) {
+			$camptix->log( 'Could not close the Stripe session.', $attendee_id, $closed );
+
+			// Stripe refuses if the buyer has just paid.
+			return $stripe->get_session( $session['id'] ?? '' );
+		}
+
+		return $closed;
 	}
 
 	/**
@@ -1310,7 +1377,7 @@ class CampTix_Stripe_API_Client {
 	/**
 	 * Get the API's endpoint URL for the given request type.
 	 *
-	 * @param string $request_type 'refund', 'create_session', 'get_session'.
+	 * @param string $request_type 'refund', 'create_session', 'get_session', 'expire_session'.
 	 *
 	 * @return string
 	 */
@@ -1330,6 +1397,10 @@ class CampTix_Stripe_API_Client {
 				$request_url = $api_base . '/v1/checkout/sessions/' . ( $args['session_id'] ?? '' );
 				unset( $args['session_id'] );
 				break;
+			case 'expire_session':
+				$request_url = $api_base . '/v1/checkout/sessions/' . ( $args['session_id'] ?? '' ) . '/expire';
+				unset( $args['session_id'] );
+				break;
 		}
 
 		return $request_url;
@@ -1338,7 +1409,7 @@ class CampTix_Stripe_API_Client {
 	/**
 	 * Send a request to the API and do basic processing on the response.
 	 *
-	 * @param string $type The type of API request. 'refund', 'create_session', or 'get_session'.
+	 * @param string $type The type of API request. 'refund', 'create_session', 'get_session', or 'expire_session'.
 	 * @param array  $args Parameters that will populate the body of the request.
 	 *
 	 * @return array|WP_Error
@@ -1530,6 +1601,21 @@ class CampTix_Stripe_API_Client {
 			),
 			'GET'
 		);
+	}
+
+	/**
+	 * Expire an open Checkout Session, so it can't be paid. Stripe answers with an error if it isn't open.
+	 *
+	 * @param string $session_id The Stripe Session ID.
+	 *
+	 * @return array|WP_Error
+	 */
+	public function expire_session( $session_id ) {
+		if ( ! is_string( $session_id ) || ! preg_match( '/\Acs_[A-Za-z0-9_]+\z/', $session_id ) ) {
+			return new WP_Error( 'camptix_stripe_request_error_invalid_session_id', 'Not a Stripe Checkout Session ID.' );
+		}
+
+		return $this->send_request( 'expire_session', array( 'session_id' => $session_id ) );
 	}
 
 	/**

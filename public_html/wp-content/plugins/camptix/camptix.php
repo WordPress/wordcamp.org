@@ -159,6 +159,7 @@ class CampTix_Plugin {
 		add_filter( 'import_post_meta_key', array( $this, 'skip_imported_payment_meta' ) );
 
 		// Stuff that might need to redirect, thus not in [camptix] shortcode.
+		add_action( 'template_redirect', array( $this, 'check_gateway_request' ), 4 ); // Before any gateway handles it.
 		add_action( 'template_redirect', array( $this, 'template_redirect' ), 9 ); // earlier than the others.
 
 		$this->admin_setup = new CampTix_Admin_Setup( $this );
@@ -4338,6 +4339,48 @@ class CampTix_Plugin {
 				$post->ID
 			);
 		}
+	}
+
+	/**
+	 * Refuse a gateway request whose order doesn't use that gateway.
+	 */
+	public function check_gateway_request() {
+		if ( ! isset( $_REQUEST['tix_payment_method'], $_REQUEST['tix_payment_token'] ) ) {
+			return;
+		}
+
+		$payment_method = $_REQUEST['tix_payment_method'];
+		$payment_token  = $_REQUEST['tix_payment_token'];
+		$attendee_ids   = array();
+
+		if ( is_string( $payment_method ) && is_string( $payment_token ) ) {
+			$payment_token = sanitize_text_field( wp_unslash( $payment_token ) );
+
+			// The gateway handles an empty token.
+			if ( '' === $payment_token ) {
+				return;
+			}
+
+			$attendee_ids = get_posts( array(
+				'fields'         => 'ids',
+				'posts_per_page' => 1,
+				'post_type'      => 'tix_attendee',
+				'post_status'    => array( 'draft', 'pending', 'publish', 'cancel', 'refund', 'failed', 'timeout' ),
+				'meta_query'     => array(
+					array(
+						'key'   => 'tix_payment_token',
+						'value' => $payment_token,
+					),
+				),
+			) );
+		}
+
+		if ( $attendee_ids && get_post_meta( $attendee_ids[0], 'tix_payment_method', true ) === $payment_method ) {
+			return;
+		}
+
+		$this->log( 'Refusing a gateway request that does not match an order.', $attendee_ids[0] ?? null, compact( 'payment_method', 'payment_token' ) );
+		wp_die( esc_html__( 'We could not find this order. Please contact the event organizers.', 'wordcamporg' ), '', array( 'response' => 400 ) );
 	}
 
 	/**

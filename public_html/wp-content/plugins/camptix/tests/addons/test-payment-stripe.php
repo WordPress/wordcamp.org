@@ -1286,26 +1286,13 @@ class Test_Camptix_Payment_Stripe_Addon extends \WP_UnitTestCase {
 	/**
 	 * Hit the cancel URL for an order with the Stripe session fetch stubbed.
 	 *
-	 * @param string         $payment_token Payment token.
-	 * @param array|WP_Error $session       The session Stripe answers with, or a transport error.
+	 * @param string                 $payment_token Payment token.
+	 * @param array|WP_Error|Closure $session       The session Stripe answers with, a transport error, or a stub from stripe_sessions_stub().
 	 *
-	 * @return string Where the buyer was redirected to.
+	 * @return string Where the buyer was redirected to, or the message they were shown.
 	 */
 	protected function drive_payment_cancel( $payment_token, $session ) {
-		$stub = function () use ( $session ) {
-			if ( is_wp_error( $session ) ) {
-				return $session;
-			}
-
-			return array(
-				'response' => array(
-					'code'    => 200,
-					'message' => 'OK',
-				),
-				'body'     => wp_json_encode( $session ),
-				'headers'  => array(),
-			);
-		};
+		$stub = $session instanceof Closure ? $session : $this->stripe_sessions_stub( array( $session ) );
 
 		$location     = '';
 		$stop_redirect = function ( $url ) use ( &$location ) {
@@ -1321,14 +1308,81 @@ class Test_Camptix_Payment_Stripe_Addon extends \WP_UnitTestCase {
 			$this->make_configured_stripe()->payment_cancel();
 			$this->fail( 'payment_cancel() did not redirect.' );
 		} catch ( WPDieException $e ) {
-			$this->assertSame( 'redirect', $e->getMessage() );
+			$message = $e->getMessage();
 		} finally {
 			remove_filter( 'pre_http_request', $stub, 10 );
 			remove_filter( 'wp_redirect', $stop_redirect );
 			unset( $_REQUEST['tix_payment_token'] );
 		}
 
-		return $location;
+		return 'redirect' === $message ? $location : $message;
+	}
+
+	/**
+	 * Stand in for Stripe's session endpoints.
+	 *
+	 * @param array               $lookups The answers to each session lookup, in order. The last one repeats.
+	 * @param array|WP_Error|null $expire  The answer to an expire request. Null refuses it.
+	 * @param array               $expired The arguments of each expire request. Updated.
+	 *
+	 * @return Closure For `pre_http_request`.
+	 */
+	protected function stripe_sessions_stub( $lookups, $expire = null, &$expired = array() ) {
+		return function ( $pre, $args, $url ) use ( &$lookups, $expire, &$expired ) {
+			$code = 200;
+
+			if ( str_ends_with( $url, '/expire' ) ) {
+				$expired[] = $args;
+				$answer    = $expire;
+
+				if ( null === $answer ) {
+					$code   = 400;
+					$answer = array( 'error' => array( 'type' => 'invalid_request_error' ) );
+				}
+			} else {
+				$answer = count( $lookups ) > 1 ? array_shift( $lookups ) : $lookups[0];
+			}
+
+			if ( is_wp_error( $answer ) ) {
+				return $answer;
+			}
+
+			return array(
+				'response' => array(
+					'code'    => $code,
+					'message' => '',
+				),
+				'body'     => wp_json_encode( $answer ),
+				'headers'  => array(),
+			);
+		};
+	}
+
+	/**
+	 * A draft order for the only seat of a ticket, with a Checkout Session recorded.
+	 *
+	 * @param string $token Payment token.
+	 *
+	 * @return array{0:int,1:int,2:array} [ attendee_id, ticket_id, the open session ]
+	 */
+	protected function make_last_seat_order( $token ) {
+		list( , $attendee_id ) = $this->make_stripe_order( $token, 500 );
+		$ticket_id             = get_post_meta( $attendee_id, 'tix_order', true )['items'][0]['id'];
+
+		update_post_meta( $ticket_id, 'tix_quantity', 1 );
+		update_post_meta( $attendee_id, 'tix_ticket_id', $ticket_id );
+		$this->make_configured_stripe()->record_checkout_session( $token, 'cs_test', time() + HOUR_IN_SECONDS );
+
+		$session = array_merge(
+			$this->complete_session( get_current_blog_id() . ':' . $token, 50000 ),
+			array(
+				'status'         => 'open',
+				'payment_status' => 'unpaid',
+				'payment_intent' => null,
+			)
+		);
+
+		return array( $attendee_id, $ticket_id, $session );
 	}
 
 	/**
@@ -1365,28 +1419,226 @@ class Test_Camptix_Payment_Stripe_Addon extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A session that isn't complete, or one Stripe can't be asked about, is cancelled as before.
+	 * Cancelling closes the Checkout Session, then puts the seat back on sale.
+	 *
+	 * @covers CampTix_Payment_Method_Stripe::payment_cancel
+	 * @covers CampTix_Stripe_API_Client::expire_session
+	 */
+	public function test_cancel_closes_the_session_and_releases_the_seat() {
+		global $camptix;
+
+		list( $attendee_id, $ticket_id, $session ) = $this->make_last_seat_order( 'tok_cancel_open' );
+
+		$expired  = array();
+		$stub     = $this->stripe_sessions_stub( array( $session ), array_merge( $session, array( 'status' => 'expired' ) ), $expired );
+		$location = $this->drive_payment_cancel( 'tok_cancel_open', $stub );
+
+		$this->assertCount( 1, $expired );
+		$this->assertSame( 'POST', $expired[0]['method'] );
+		$this->assertNotSame( 'tok_cancel_open', $expired[0]['headers']['Idempotency-Key'], 'Stripe refuses the key the session was created with.' );
+		$this->assertSame( 'cancel', get_post_status( $attendee_id ) );
+		$this->assertSame( 1, $camptix->get_remaining_tickets( $ticket_id ) );
+		$this->assertStringContainsString( 'payment_cancelled', $location );
+	}
+
+	/**
+	 * While the Checkout Session can still be paid, a cancelled order keeps its seat, and a later payment completes it.
+	 *
+	 * @dataProvider data_session_still_payable
+	 *
+	 * @covers CampTix_Payment_Method_Stripe::payment_cancel
+	 *
+	 * @param string    $intent_status   The payment's status.
+	 * @param bool|null $reachable       Whether Stripe answers. Null for an answer that can't be read.
+	 * @param int       $expire_requests How many times Stripe is asked to close the session.
+	 */
+	public function test_cancel_keeps_the_seat_while_the_session_can_be_paid( $intent_status, $reachable, $expire_requests ) {
+		global $camptix;
+
+		list( $attendee_id, $ticket_id, $session ) = $this->make_last_seat_order( 'tok_cancel_payable' );
+
+		$session['payment_intent'] = array( 'status' => $intent_status );
+
+		$expired = array();
+		$lookup  = $session;
+		if ( ! $reachable ) {
+			$lookup = null === $reachable ? null : new WP_Error( 'http_request_failed', 'Connection timed out' );
+		}
+		$message = $this->drive_payment_cancel( 'tok_cancel_payable', $this->stripe_sessions_stub( array( $lookup ), null, $expired ) );
+
+		$this->assertCount( $expire_requests, $expired );
+		$this->assertStringContainsString( 'Please do not pay again', $message );
+		$this->assertSame( 'draft', get_post_status( $attendee_id ) );
+		$this->assertSame( 0, $camptix->get_remaining_tickets( $ticket_id ) );
+
+		$this->invoke_return( $this->make_configured_stripe(), 'tok_cancel_payable', $this->complete_session( get_current_blog_id() . ':tok_cancel_payable', 50000 ) );
+
+		$this->assertSame( 'publish', get_post_status( $attendee_id ) );
+		$this->assertSame( 0, $camptix->get_remaining_tickets( $ticket_id ) );
+	}
+
+	/**
+	 * Data provider.
+	 */
+	public function data_session_still_payable() {
+		return array(
+			'payment in progress'    => array( 'requires_action', true, 0 ),
+			'Stripe refuses'         => array( 'requires_payment_method', true, 1 ),
+			'Stripe does not answer' => array( '', false, 0 ),
+			'unreadable answer'      => array( '', null, 0 ),
+		);
+	}
+
+	/**
+	 * A payment that lands while the session is being closed completes the order.
 	 *
 	 * @covers CampTix_Payment_Method_Stripe::payment_cancel
 	 */
-	public function test_cancel_cancels_an_open_or_unknown_session() {
-		list( $token, $attendee_id ) = $this->make_stripe_order( 'tok_cancel_open', 500 );
-		$this->make_configured_stripe()->record_checkout_session( $token, 'cs_cancel_open', time() + HOUR_IN_SECONDS );
+	public function test_cancel_completes_an_order_paid_while_closing_the_session() {
+		list( $attendee_id, , $session ) = $this->make_last_seat_order( 'tok_cancel_race' );
 
-		$session           = $this->complete_session( get_current_blog_id() . ':' . $token, 50000 );
-		$session['status'] = 'open';
+		$paid     = $this->complete_session( get_current_blog_id() . ':tok_cancel_race', 50000 );
+		$location = $this->drive_payment_cancel( 'tok_cancel_race', $this->stripe_sessions_stub( array( $session, $paid ) ) );
 
-		$location = $this->drive_payment_cancel( $token, $session );
+		$this->assertSame( 'publish', get_post_status( $attendee_id ) );
+		$this->assertStringContainsString( 'tix_action=access_tickets', $location );
+	}
+
+	/**
+	 * Returning from Stripe with the session still open fails the order only once the session is closed.
+	 *
+	 * @covers CampTix_Payment_Method_Stripe::process_payment_return_session
+	 */
+	public function test_return_with_an_open_session_closes_it_before_failing_the_order() {
+		list( $attendee_id, , $session ) = $this->make_last_seat_order( 'tok_return_open' );
+
+		$stripe = $this->make_configured_stripe();
+
+		$refuse = $this->stripe_sessions_stub( array( $session ) );
+		add_filter( 'pre_http_request', $refuse, 10, 3 );
+		$this->invoke_return( $stripe, 'tok_return_open', $session );
+		remove_filter( 'pre_http_request', $refuse, 10 );
+
+		$this->assertSame( 'draft', get_post_status( $attendee_id ) );
+
+		$close = $this->stripe_sessions_stub( array( $session ), array_merge( $session, array( 'status' => 'expired' ) ) );
+		add_filter( 'pre_http_request', $close, 10, 3 );
+		$this->invoke_return( $stripe, 'tok_return_open', $session );
+		remove_filter( 'pre_http_request', $close, 10 );
+
+		$this->assertSame( 'failed', get_post_status( $attendee_id ) );
+	}
+
+	/**
+	 * A return with the session still open completes the order if the payment lands meanwhile.
+	 *
+	 * @covers CampTix_Payment_Method_Stripe::process_payment_return_session
+	 */
+	public function test_return_completes_an_order_paid_while_closing_the_session() {
+		list( $attendee_id, , $session ) = $this->make_last_seat_order( 'tok_return_race' );
+
+		$stub = $this->stripe_sessions_stub( array( $this->complete_session( get_current_blog_id() . ':tok_return_race', 50000 ) ) );
+		add_filter( 'pre_http_request', $stub, 10, 3 );
+		$this->invoke_return( $this->make_configured_stripe(), 'tok_return_race', $session );
+		remove_filter( 'pre_http_request', $stub, 10 );
+
+		$this->assertSame( 'publish', get_post_status( $attendee_id ) );
+	}
+
+	/**
+	 * A gateway request only reaches the gateway if its order uses that gateway.
+	 *
+	 * @dataProvider data_mismatched_gateway_requests
+	 *
+	 * @covers CampTix_Plugin::check_gateway_request
+	 *
+	 * @param array $request The request parameters.
+	 */
+	public function test_gateway_requests_for_other_orders_are_refused( $request ) {
+		list( $attendee_id ) = $this->make_last_seat_order( 'tok_other_gateway' );
+
+		$message = $this->request_tickets_page( $request );
+
+		$this->assertSame( 'draft', get_post_status( $attendee_id ) );
+		$this->assertStringContainsString( 'could not find this order', $message );
+	}
+
+	/**
+	 * Data provider.
+	 */
+	public function data_mismatched_gateway_requests() {
+		$paypal = array(
+			'tix_payment_method' => 'paypal',
+			'tix_payment_token'  => 'tok_other_gateway',
+			'token'              => 'EC-1',
+			'PayerID'            => 'P1',
+		);
+
+		$padded = array( 'tix_payment_token' => ' tok_other_gateway' );
+		$cancel = array( 'tix_action' => 'payment_cancel' );
+		$return = array( 'tix_action' => 'payment_return' );
+
+		return array(
+			'PayPal cancel'               => array( $cancel + $paypal ),
+			'PayPal cancel, padded token' => array( $cancel + $padded + $paypal ),
+			'PayPal return'               => array( $return + $paypal ),
+		);
+	}
+
+	/**
+	 * A cancel request for the gateway's own order still reaches it.
+	 *
+	 * @covers CampTix_Plugin::check_gateway_request
+	 */
+	public function test_gateway_request_for_its_own_order_is_handled() {
+		list( , $attendee_id ) = $this->make_stripe_order( 'tok_own_gateway', 500 );
+		update_post_meta( $attendee_id, 'tix_payment_method', 'paypal' );
+
+		$location = $this->request_tickets_page( array(
+			'tix_action'         => 'payment_cancel',
+			'tix_payment_method' => 'paypal',
+			'tix_payment_token'  => 'tok_own_gateway',
+			'token'              => 'EC-1',
+		) );
 
 		$this->assertSame( 'cancel', get_post_status( $attendee_id ) );
 		$this->assertStringContainsString( 'payment_cancelled', $location );
+	}
 
-		list( $token, $attendee_id ) = $this->make_stripe_order( 'tok_cancel_down', 500 );
-		$this->make_configured_stripe()->record_checkout_session( $token, 'cs_cancel_down', time() + HOUR_IN_SECONDS );
+	/**
+	 * Run the `template_redirect` hook for a request.
+	 *
+	 * @param array $request The request parameters.
+	 *
+	 * @return string Where the visitor was redirected to, or the message they were shown.
+	 */
+	protected function request_tickets_page( $request ) {
+		$_GET     = $request;
+		$_REQUEST = $request;
+		$stop     = function ( $location ) {
+			throw new WPDieException( esc_url_raw( $location ) );
+		};
+		$offline  = function () {
+			return new WP_Error( 'http_request_failed', 'Offline' );
+		};
 
-		$this->drive_payment_cancel( $token, new WP_Error( 'http_request_failed', 'Connection timed out' ) );
+		wp_set_current_user( self::factory()->user->create() );
+		add_filter( 'wp_redirect', $stop );
+		add_filter( 'pre_http_request', $offline );
 
-		$this->assertSame( 'cancel', get_post_status( $attendee_id ) );
+		$outcome = '';
+		try {
+			do_action( 'template_redirect' );
+		} catch ( WPDieException $e ) {
+			$outcome = $e->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+			remove_filter( 'pre_http_request', $offline );
+			$_GET     = array();
+			$_REQUEST = array();
+		}
+
+		return $outcome;
 	}
 
 	/**

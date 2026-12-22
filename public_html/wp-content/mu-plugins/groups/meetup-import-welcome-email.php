@@ -31,10 +31,12 @@ const TRANSLATE_URL = 'https://translate.wordpress.org/projects/meta/wordcamp/';
 add_action( 'admin_post_' . SEND_ACTION, __NAMESPACE__ . '\handle_send' );
 
 /**
- * Whether a job is finished, and an import has brought in the group's members.
+ * Whether a job is finished, on an active group whose members an import has brought in.
  */
 function is_available( array $job ): bool {
-	return 'done' === ( $job['status'] ?? '' ) && get_blog_option( $job['site_id'], Meetup_Import\MEMBERS_OPTION );
+	return 'done' === ( $job['status'] ?? '' )
+		&& true === Meetup_Import\validate_target_site( (int) $job['site_id'] )
+		&& get_blog_option( $job['site_id'], Meetup_Import\MEMBERS_OPTION );
 }
 
 /**
@@ -125,8 +127,10 @@ function handle_send(): void {
 		Meetup_Import\redirect_with_notice( 'email_untranslated', $site_id );
 	}
 
-	// Recorded before queueing, so a double click can't send it twice.
-	$recorded = add_blog_option(
+	// Recorded before queueing, so a double click can't send it twice. `add_option()`
+	// isn't atomic, so the lock keeps out a request arriving at the same moment.
+	$lock_key = "welcome_email_$site_id";
+	$recorded = wp_cache_add( $lock_key, 1, Messaging\LOCK_GROUP, Messaging\LOCK_TIMEOUT ) && add_blog_option(
 		$site_id,
 		SENT_OPTION,
 		array(
@@ -145,6 +149,7 @@ function handle_send(): void {
 
 	if ( ! Messaging\queue_message( $email['subject'], $email['body'], Messaging\AUDIENCE_IMPORTED, array( $site_id ) ) ) {
 		delete_blog_option( $site_id, SENT_OPTION );
+		wp_cache_delete( $lock_key, Messaging\LOCK_GROUP );
 		Meetup_Import\redirect_with_notice( 'email_queue_busy', $site_id );
 	}
 
@@ -184,7 +189,7 @@ function render_section( array $job ): void {
 			echo esc_html(
 				sprintf(
 					/* translators: 1: Date and time, 2: User name. */
-					__( 'Sent on %1$s UTC by %2$s. It can only be sent once per group.', 'wordcamporg' ),
+					__( 'Recorded as sent on %1$s UTC by %2$s. It can only be sent once per group.', 'wordcamporg' ),
 					gmdate( 'Y-m-d H:i', (int) $sent['time'] ),
 					Action_Log\format_user( (int) $sent['user_id'] )
 				)

@@ -5998,4 +5998,15 @@ class Test_Meetup_Import extends Groups_TestCase {
 		$this->assertStringNotContainsString( 'Welcome email', $this->render_import_page() );
 		$this->assertSame( 'email_unavailable', $this->click_welcome_email() );
 	}
+
+	/**
+	 * Members of an archived group aren't invited to it.
+	 */
+	public function test_welcome_email_needs_an_active_group() {
+		$this->finish_import();
+		update_blog_status( $this->site_id, 'archived', '1' );
+
+		$this->assertStringNotContainsString( 'Welcome email', $this->render_import_page() );
+		$this->assertSame( 'email_unavailable', $this->click_welcome_email() );
+	}
 }

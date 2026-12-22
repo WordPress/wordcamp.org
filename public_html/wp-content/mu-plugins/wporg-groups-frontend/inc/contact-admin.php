@@ -28,6 +28,7 @@ const CAPABILITY = 'edit_others_posts';
  */
 function bootstrap(): void {
 	add_action( 'admin_menu', __NAMESPACE__ . '\add_pages' );
+	add_filter( 'submenu_file', __NAMESPACE__ . '\select_submenu' );
 }
 
 /**
@@ -58,6 +59,17 @@ function add_pages(): void {
 
 	add_action( "load-$messages", __NAMESPACE__ . '\handle_message_actions' );
 	add_action( "load-$settings", __NAMESPACE__ . '\handle_settings_save' );
+}
+
+/**
+ * Mark the open page in the menu. GatherPress's own filter clears it on other plugins' pages.
+ *
+ * @param string|null $submenu_file The submenu item to mark.
+ */
+function select_submenu( $submenu_file ) {
+	global $plugin_page;
+
+	return in_array( $plugin_page, array( PAGE, SETTINGS_PAGE ), true ) ? $plugin_page : $submenu_file;
 }
 
 /**

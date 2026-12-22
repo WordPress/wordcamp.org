@@ -52,8 +52,8 @@ WordCamp-authored network-level glue code for the groups network (`events.wordpr
 
 WordCamp-authored front-end management UI for group sites on `events.wordpress.org`. Lets organizers create/edit GatherPress events without touching wp-admin, via a React modal talking to a REST API. Loaded only on the groups network via the `mu-plugins/groups/wporg-groups-frontend.php` stub above.
 
-- `inc/` — PHP: `rest.php` (REST API), `capabilities.php`, `defaults.php`, `rsvp-questions.php`, `modal.php`, `blocks.php`, `sponsors.php`, `my-events.php`, `notifications.php`, `class-members-controller.php`, `groups-directory.php` (the public list of every group at `events.wordpress.org/group/`, the one page the network root serves)
-- `src/blocks/` — editor blocks (`group-settings`, `event-manage`, `event-rsvp`, `event-speakers`, `my-events`, `sponsors`, `group-members`, `group-membership`, `page-content`, `groups-directory`)
+- `inc/` — PHP: `rest.php` (REST API), `capabilities.php`, `defaults.php`, `rsvp-questions.php`, `modal.php`, `blocks.php`, `sponsors.php`, `my-events.php`, `notifications.php`, `contact.php` (contact form, saved messages and emails), `contact-admin.php` (the wp-admin Contact screen), `class-members-controller.php`, `groups-directory.php` (the public list of every group at `events.wordpress.org/group/`, the one page the network root serves)
+- `src/blocks/` — editor blocks (`group-settings`, `event-manage`, `event-rsvp`, `event-speakers`, `my-events`, `sponsors`, `group-members`, `group-membership`, `group-contact`, `page-content`, `groups-directory`)
 - `src/components/` — shared React components (e.g. recurrence controls)
 - `build/` — compiled JS/CSS output (built via `npm run build`, not committed to run)
 - `tests/`, `tests-js/` — PHPUnit and JS (Jest) tests
@@ -123,6 +123,16 @@ deploy-wordcamp.sh
 
 - Smoketest `skopje.wordcamp.org`, `wordcamp.org`, `events.wordpress.org` and https://events.wordpress.org/group/internal-testing-group/
 - Test shipped changes in production
+
+### Add the Contact page to existing groups
+
+New groups get a Contact page when they're created. Run this once after the contact form ships, to add it to the groups that already exist. A group that has a page at `/contact/` keeps it.
+
+```bash
+wp site list --url=events.wordpress.org --field=url --archived=0 --deleted=0 | grep '/group/.' | while read -r url; do
+	wp eval '$page = WordCamp\Groups\Frontend\Contact\create_page( 0 ); echo home_url(), " ", is_wp_error( $page ) ? $page->get_error_message() : $page, "\n";' --url="$url" < /dev/null
+done
+```
 
 ### GatherPress upgrade
 

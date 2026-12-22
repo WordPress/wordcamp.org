@@ -1,0 +1,136 @@
+/**
+ * Contact block styles: the Contact page's links and form, and the group
+ * home's sidebar card.
+ */
+
+@import "../../components/section-heading.css";
+
+.wporg-group-contact ul.wporg-group-contact__links {
+	margin: 0;
+	padding: 0;
+	max-width: 640px;
+	list-style: none;
+}
+
+.wporg-group-contact__links li {
+	padding: var(--wp--preset--spacing--10) 0;
+	border-bottom: 1px solid var(--wp--preset--color--light-grey-1);
+	overflow-wrap: anywhere;
+}
+
+.wporg-group-contact__form-section {
+	max-width: 640px;
+
+	/* Clears the sticky local navigation bar when the form is linked to. */
+	scroll-margin-top: 120px;
+}
+
+.wporg-group-contact__links + .wporg-group-contact__form-section {
+	margin-top: var(--wp--preset--spacing--50);
+}
+
+.wporg-group-contact__form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--wp--preset--spacing--20);
+}
+
+.wporg-group-contact__field label {
+	display: block;
+	margin-bottom: 4px;
+	font-weight: 600;
+	color: var(--wp--preset--color--charcoal-0);
+}
+
+.wporg-group-contact__field input,
+.wporg-group-contact__field textarea {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 8px 12px;
+	border: 1px solid var(--wp--preset--color--charcoal-4);
+	border-radius: 2px;
+	background: var(--wp--preset--color--white);
+	font-family: var(--wp--preset--font-family--inter);
+	font-size: var(--wp--preset--font-size--normal);
+	line-height: 1.5;
+	color: var(--wp--preset--color--charcoal-0);
+}
+
+.wporg-group-contact__field textarea {
+	resize: vertical;
+}
+
+.wporg-group-contact__field input:focus-visible,
+.wporg-group-contact__field textarea:focus-visible {
+	outline: 2px solid var(--wp--preset--color--blueberry-1);
+	outline-offset: 2px;
+}
+
+.wporg-group-contact__field [aria-invalid="true"] {
+	border-color: #b32d0f;
+}
+
+.wporg-group-contact__error,
+.wporg-group-contact__note {
+	margin: 4px 0 0;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+}
+
+.wporg-group-contact__error {
+	color: #b32d0f;
+}
+
+.wporg-group-contact__note {
+	color: var(--wp--preset--color--charcoal-4);
+}
+
+.wporg-group-contact__notice {
+	display: flex;
+	gap: var(--wp--preset--spacing--10);
+	margin: 0 0 var(--wp--preset--spacing--20);
+	padding: 10px 20px;
+	border: 1px solid;
+	border-radius: 2px;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+	color: var(--wp--preset--color--charcoal-0);
+}
+
+.wporg-group-contact__notice::before {
+	font-weight: 600;
+}
+
+.wporg-group-contact__notice.is-success {
+	border-color: #007a2f;
+	background: var(--wp--preset--color--acid-green-3);
+}
+
+.wporg-group-contact__notice.is-success::before {
+	content: "\2713";
+}
+
+.wporg-group-contact__notice.is-error {
+	border-color: #b32d0f;
+	background: var(--wp--preset--color--pomegranate-3);
+}
+
+.wporg-group-contact__notice.is-error::before {
+	content: "!";
+}
+
+.wporg-group-contact.is-card {
+	width: 100%;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+}
+
+.wporg-group-contact.is-card .wporg-group-contact__links li {
+	padding: 4px 0;
+	border-bottom: 0;
+}
+
+.wporg-group-contact.is-card ul.wporg-group-contact__links,
+.wporg-group-contact.is-card .wporg-group-contact__page-link {
+	margin: var(--wp--preset--spacing--10) 0 0;
+}

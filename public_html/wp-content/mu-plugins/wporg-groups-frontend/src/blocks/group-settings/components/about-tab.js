@@ -283,6 +283,17 @@ export default function AboutTab() {
 					__( 'Clear location', 'wordcamporg' )
 				)
 		),
+		window.wporgGroupsEventModal?.contactAdminUrl &&
+			h(
+				'div',
+				{},
+				h( 'h3', { className: 'wporg-settings-tab__section-title' }, __( 'Contact', 'wordcamporg' ) ),
+				h(
+					'a',
+					{ className: 'wporg-settings-tab__link', href: window.wporgGroupsEventModal.contactAdminUrl },
+					__( 'Contact messages and settings', 'wordcamporg' )
+				)
+			),
 		h(
 			'div',
 			{ className: 'wporg-settings-tab__actions' },

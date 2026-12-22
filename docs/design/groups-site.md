@@ -56,6 +56,8 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Event hero | The same split on a `light-grey-2` band with a `light-grey-1` bottom border: title, host row, and “Part of {group}” on the left; the bare 16:9 image on the right |
 | Inner-page header | News posts, the events archive, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
+| Contact card | Last in the group home sidebar: a “Questions?” sidebar heading, the group's chat links, and “Contact the organizers →”. Hidden until the group has a link or a published Contact page |
+| Contact form | Fields and notices up to 640px wide. Labels above fields, errors under the field they belong to, and a success notice in place of the form |
 | Search button | An icon-only search button takes the field's `light-grey-2` fill. Only a labelled “Search” button is primary blueberry |
 | Footer callout | A ruled list of links, not a row of buttons |
 
@@ -135,6 +137,13 @@ The card placeholder is a provisional treatment. The August 2026 design review d
 ### About content
 
 The group home shows a teaser of the group's About page between “My upcoming events” and “Upcoming events”, with a “Read more” link to the full page. “Recently attended” comes after “Upcoming events”, so a member with nothing booked still sees what's next before their history. It shows the two most recent, with a “View all” link beside the heading to the full “Events I attended” page. The `wporg/page-content` block renders it in excerpt mode, so the prose is edited in one place. Keep newcomer content reachable from the home page this way; do not move it behind navigation alone.
+
+### Where a new feature goes
+
+- Something visitors use gets a page of its own, linked from the local navigation, like Members and Contact.
+- The group home links to that page. It doesn't repeat it.
+- Settings holds setup only. Lists that organizers work through, like contact messages, live in wp-admin, along with the setup for that list.
+- An action on one thing lives where that thing is shown, like the organizer tools on an event.
 
 ## Minimum visual QA matrix
 

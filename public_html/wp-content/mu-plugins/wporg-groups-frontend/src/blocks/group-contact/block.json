@@ -1,0 +1,24 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "wporg/group-contact",
+	"version": "1.0.0",
+	"title": "Contact the organizers",
+	"category": "widgets",
+	"icon": "email",
+	"description": "The group's chat links and a form that sends a message to its organizers.",
+	"attributes": {
+		"variant": {
+			"type": "string",
+			"enum": [ "page", "card" ],
+			"default": "page"
+		}
+	},
+	"supports": {
+		"html": false,
+		"multiple": false
+	},
+	"render": "file:./render.php",
+	"editorScript": "file:./index.js",
+	"style": "file:./style-index.css"
+}

@@ -276,7 +276,7 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 		$image = $this->upload( 'images/canola.jpg' );
 		$pdf   = $this->upload( 'images/wordpress-gsoc-flyer.pdf' );
 
-		$this->assertArrayNotHasKey( 'error', $image );
+		$this->assertArrayNotHasKey( 'error', $image, $image['error'] ?? '' );
 		$this->assertSame( 'image/jpeg', $image['type'] );
 		$this->assertArrayHasKey( 'error', $pdf );
 	}
@@ -296,7 +296,7 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 
 		$pdf = $this->upload( 'images/wordpress-gsoc-flyer.pdf' );
 
-		$this->assertArrayNotHasKey( 'error', $pdf );
+		$this->assertArrayNotHasKey( 'error', $pdf, $pdf['error'] ?? '' );
 		$this->assertSame( 'application/pdf', $pdf['type'] );
 	}
 
@@ -378,11 +378,21 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Pretend the media modal is uploading a file.
+	 * Pretend the media modal is uploading a file, on a network that allows images and PDFs.
+	 *
+	 * `Database_TestCase` truncates `sitemeta`, so without the filter `check_upload_mimes()` may fall back to
+	 * its image-only default, and PDFs would be refused for everyone.
 	 *
 	 * @param int $wordcamp The camp being edited.
 	 */
 	protected function set_upload_request( $wordcamp ) {
+		add_filter(
+			'pre_site_option_upload_filetypes',
+			function () {
+				return 'jpg jpeg png gif pdf';
+			}
+		);
+
 		$request = array(
 			'action'  => 'upload-attachment',
 			'post_id' => $wordcamp,

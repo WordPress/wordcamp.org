@@ -102,7 +102,7 @@ function create_page( int $author_id ) {
 			'post_author'  => $author_id,
 			'post_content' => sprintf(
 				'<!-- wp:paragraph --><p>%s</p><!-- /wp:paragraph --><!-- wp:%s /-->',
-				esc_html__( 'Have a question about our group or an event? Get in touch with the organizers.', 'wordcamporg' ),
+				esc_html__( 'Have a question about the group or an upcoming event? Send us a message and we’ll reply by email.', 'wordcamporg' ),
 				BLOCK
 			),
 		),

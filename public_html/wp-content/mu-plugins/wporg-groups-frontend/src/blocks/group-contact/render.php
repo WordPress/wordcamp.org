@@ -2,7 +2,7 @@
 /**
  * Server-side rendering for the wporg/group-contact block.
  *
- * `page` shows the chat links and the contact form. `card` is the group
+ * `page` shows the contact form with the chat links beside it. `card` is the group
  * home's sidebar version: the chat links and a link to the Contact page.
  *
  * @package WordCamp\Groups\Frontend
@@ -40,28 +40,8 @@ $wporg_wrapper = get_block_wrapper_attributes(
 );
 ?>
 <div <?php echo $wporg_wrapper; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by core. ?>>
-	<?php if ( $wporg_is_card ) : ?>
-		<h2 class="wporg-group-contact__heading"><?php esc_html_e( 'Contact', 'wordcamporg' ); ?></h2>
-	<?php elseif ( $wporg_links ) : ?>
-		<h2 class="wporg-section-heading"><?php esc_html_e( 'Chat with the group', 'wordcamporg' ); ?></h2>
-	<?php endif; ?>
-
-	<?php if ( $wporg_links ) : ?>
-		<ul class="wporg-group-contact__links">
-			<?php foreach ( $wporg_links as $wporg_link ) : ?>
-				<li><a href="<?php echo esc_url( $wporg_link['url'] ); ?>" rel="nofollow"><?php echo esc_html( $wporg_link['label'] ); ?>&nbsp;<span aria-hidden="true">↗</span></a></li>
-			<?php endforeach; ?>
-		</ul>
-	<?php endif; ?>
-
-	<?php if ( $wporg_is_card ) : ?>
-		<?php if ( $wporg_page_url ) : ?>
-			<p class="wporg-group-contact__page-link"><a href="<?php echo esc_url( $wporg_page_url ); ?>"><?php esc_html_e( 'Contact the organizers', 'wordcamporg' ); ?>&nbsp;<span aria-hidden="true">→</span></a></p>
-		<?php endif; ?>
-	<?php else : ?>
-		<section id="<?php echo esc_attr( Contact\FORM_ID ); ?>" class="wporg-group-contact__form-section">
-			<h2 class="wporg-section-heading"><?php esc_html_e( 'Send a message', 'wordcamporg' ); ?></h2>
-
+	<?php if ( ! $wporg_is_card ) : ?>
+		<section id="<?php echo esc_attr( Contact\FORM_ID ); ?>" class="wporg-group-contact__form-section" aria-label="<?php esc_attr_e( 'Send a message', 'wordcamporg' ); ?>">
 			<?php if ( isset( $_GET[ Contact\SENT_ARG ] ) && ! $wporg_errors->has_errors() ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks a notice. ?>
 				<p class="wporg-group-contact__notice is-success" role="status"><?php esc_html_e( 'Message sent. An organizer will reply to you by email.', 'wordcamporg' ); ?></p>
 			<?php else : ?>
@@ -107,5 +87,26 @@ $wporg_wrapper = get_block_wrapper_attributes(
 				</form>
 			<?php endif; ?>
 		</section>
+	<?php endif; ?>
+
+	<?php if ( $wporg_is_card || $wporg_links ) : ?>
+		<div class="wporg-group-contact__panel">
+			<h2 class="wporg-group-contact__heading">
+				<?php echo esc_html( $wporg_is_card ? __( 'Contact', 'wordcamporg' ) : __( 'Join the conversation', 'wordcamporg' ) ); ?>
+			</h2>
+			<?php if ( ! $wporg_is_card ) : ?>
+				<p><?php esc_html_e( 'Have a quick question, or want to get to know other members? Find the group here:', 'wordcamporg' ); ?></p>
+			<?php endif; ?>
+			<?php if ( $wporg_links ) : ?>
+				<ul class="wporg-group-contact__links">
+					<?php foreach ( $wporg_links as $wporg_link ) : ?>
+						<li><a href="<?php echo esc_url( $wporg_link['url'] ); ?>" rel="nofollow"><?php echo esc_html( $wporg_link['label'] ); ?>&nbsp;<span aria-hidden="true">↗</span></a></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<?php if ( $wporg_is_card && $wporg_page_url ) : ?>
+				<p><a href="<?php echo esc_url( $wporg_page_url ); ?>"><?php esc_html_e( 'Contact the organizers', 'wordcamporg' ); ?>&nbsp;<span aria-hidden="true">→</span></a></p>
+			<?php endif; ?>
+		</div>
 	<?php endif; ?>
 </div>

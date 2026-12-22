@@ -3,30 +3,51 @@
  * home's sidebar card.
  */
 
-@import "../../components/section-heading.css";
-
-.wporg-group-contact ul.wporg-group-contact__links {
-	margin: 0;
-	padding: 0;
-	max-width: 640px;
-	list-style: none;
+/* The form, with the chat links in a card beside it when the group has any. */
+.wporg-group-contact:not(.is-card) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wp--preset--spacing--50);
+	align-items: start;
 }
 
-.wporg-group-contact__links li {
-	padding: var(--wp--preset--spacing--10) 0;
-	border-bottom: 1px solid var(--wp--preset--color--light-grey-1);
-	overflow-wrap: anywhere;
+@media (min-width: 782px) {
+
+	.wporg-group-contact:not(.is-card):has(.wporg-group-contact__panel) {
+		grid-template-columns: minmax(0, 1fr) 312px;
+	}
 }
 
 .wporg-group-contact__form-section {
-	max-width: 640px;
+	max-width: 780px;
 
 	/* Clears the sticky local navigation bar when the form is linked to. */
 	scroll-margin-top: 120px;
 }
 
-.wporg-group-contact__links + .wporg-group-contact__form-section {
-	margin-top: var(--wp--preset--spacing--50);
+.wporg-group-contact__panel {
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+}
+
+.wporg-group-contact:not(.is-card) .wporg-group-contact__panel {
+	box-sizing: border-box;
+	max-width: 400px;
+	padding: 24px;
+	border: 1px solid var(--wp--preset--color--light-grey-1);
+	border-radius: 4px;
+}
+
+.wporg-group-contact__panel p,
+.wporg-group-contact__panel ul.wporg-group-contact__links {
+	margin: var(--wp--preset--spacing--10) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wporg-group-contact__links li {
+	padding: 4px 0;
+	overflow-wrap: anywhere;
 }
 
 .wporg-group-contact__form {
@@ -121,16 +142,4 @@
 
 .wporg-group-contact.is-card {
 	width: 100%;
-	font-size: var(--wp--preset--font-size--small);
-	line-height: 1.55;
-}
-
-.wporg-group-contact.is-card .wporg-group-contact__links li {
-	padding: 4px 0;
-	border-bottom: 0;
-}
-
-.wporg-group-contact.is-card ul.wporg-group-contact__links,
-.wporg-group-contact.is-card .wporg-group-contact__page-link {
-	margin: var(--wp--preset--spacing--10) 0 0;
 }

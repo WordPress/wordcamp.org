@@ -20,7 +20,8 @@
  *   that they can leave, so it's the import after that wait. Someone who
  *   leaves isn't added back by a later import (#2305).
  *
- * Nothing here sends an email: events are published with the new-event
+ * The import itself sends no emails (`meetup-import-welcome-email.php` adds a
+ * button for that): events are published with the new-event
  * notification marked as already handled, and
  * matched members are opted out of this group's event updates until they
  * choose otherwise.
@@ -1390,6 +1391,12 @@ function render_notice(): void {
 		'job_not_ready'      => array( 'error', __( 'That preview is no longer current. Please preview again.', 'wordcamporg' ) ),
 		'invalid_group'      => array( 'error', __( 'Please enter a Meetup group URL or name.', 'wordcamporg' ) ),
 		'invalid_group_site' => array( 'error', __( 'Please choose an active group site to import into.', 'wordcamporg' ) ),
+		'email_queued'       => array( 'success', __( 'Welcome email queued. Delivery runs in the background.', 'wordcamporg' ) ),
+		'email_marked'       => array( 'success', __( 'Welcome email marked as sent.', 'wordcamporg' ) ),
+		'email_already_sent' => array( 'error', __( 'This group\'s welcome email was already sent.', 'wordcamporg' ) ),
+		'email_untranslated' => array( 'error', __( 'The welcome email isn\'t fully translated into the site\'s language, so it wasn\'t sent.', 'wordcamporg' ) ),
+		'email_unavailable'  => array( 'error', __( 'The welcome email can only be sent after an import that includes the group\'s members.', 'wordcamporg' ) ),
+		'email_queue_busy'   => array( 'error', __( 'The message queue was busy, so the welcome email wasn\'t sent. Please try again.', 'wordcamporg' ) ),
 	);
 
 	if ( isset( $notices[ $notice ] ) ) {
@@ -1437,7 +1444,7 @@ function render_admin_page() {
 		<?php render_notice(); ?>
 
 		<p>
-			<?php esc_html_e( 'Copies a Meetup group into a group site: its location, About text, and photo where the site has none yet, and its upcoming events and venues, published. Optionally also its past events, and the people in it who have WordPress.org accounts. No emails are sent. An import runs from its page, a batch at a time, so keep that page open until it finishes: closing it pauses the import, and opening it again carries on. A preview nobody imports, or an import left paused, expires after a day. Running an import again adds new events and leaves the ones already on the site alone.', 'wordcamporg' ); ?>
+			<?php esc_html_e( 'Copies a Meetup group into a group site: its location, About text, and photo where the site has none yet, and its upcoming events and venues, published. Optionally also its past events, and the people in it who have WordPress.org accounts. The import itself sends no emails. An import runs from its page, a batch at a time, so keep that page open until it finishes: closing it pauses the import, and opening it again carries on. A preview nobody imports, or an import left paused, expires after a day. Running an import again adds new events and leaves the ones already on the site alone.', 'wordcamporg' ); ?>
 		</p>
 
 		<?php if ( $site_id ) : ?>
@@ -1693,6 +1700,8 @@ function render_job( array $job ): void {
 	<?php if ( 'fetching' === $status || 'expired' === $status ) : ?>
 		<?php return; ?>
 	<?php endif; ?>
+
+	<?php Welcome_Email\render_section( $job ); ?>
 
 	<?php if ( ! empty( $section['group_results'] ) ) : ?>
 		<h3><?php esc_html_e( 'Group', 'wordcamporg' ); ?></h3>

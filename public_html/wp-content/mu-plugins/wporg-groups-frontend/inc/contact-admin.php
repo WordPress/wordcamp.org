@@ -447,7 +447,7 @@ function render_settings_page(): void {
 function render_link_row( string $index, array $link ): void {
 	?>
 	<p>
-		<input type="text" name="links[<?php echo esc_attr( $index ); ?>][label]" value="<?php echo esc_attr( $link['label'] ?? '' ); ?>" maxlength="<?php echo esc_attr( Contact\MAX_NAME_LENGTH ); ?>" placeholder="Slack" aria-label="<?php esc_attr_e( 'Link name', 'wordcamporg' ); ?>">
+		<input type="text" name="links[<?php echo esc_attr( $index ); ?>][label]" value="<?php echo esc_attr( $link['label'] ?? '' ); ?>" maxlength="<?php echo esc_attr( Contact\MAX_NAME_LENGTH ); ?>" placeholder="<?php esc_attr_e( 'Slack, WhatsApp, etc...', 'wordcamporg' ); ?>" aria-label="<?php esc_attr_e( 'Link name', 'wordcamporg' ); ?>">
 		<input type="url" class="regular-text" name="links[<?php echo esc_attr( $index ); ?>][url]" value="<?php echo esc_attr( $link['url'] ?? '' ); ?>" placeholder="https://" aria-label="<?php esc_attr_e( 'Web address', 'wordcamporg' ); ?>">
 	</p>
 	<?php

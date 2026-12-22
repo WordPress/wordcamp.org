@@ -19,7 +19,7 @@
 - `term_exists()` tries slug before name; `wp_insert_term()` rejects only duplicate names. Use `sanitize_title()`.
 - Same hook and priority run in load order: check `wp-settings.php`.
 - Core's 404 slug guessing can match fixtures (`flyer-review-…` swallowed `…/flyer/`).
-- Pingbacks: 7.1 disables `pingback.ping` outside production (filter `wp_should_disable_pings_for_environment`). The source must resolve publicly (`example.com`, stubbed); unhook `check_comment_flood_db` for reruns, `xmlrpc_pingback_error` to see real faults. Camps close comments at 30 days; on `:8443` include the port. `mt.getTrackbackPings` lists only trackbacks. Also test via `system.multicall`.
+- Pingbacks: 7.1 disables `pingback.ping` outside production (filter `wp_should_disable_pings_for_environment`). The source must resolve publicly (`example.com`, stubbed); unhook `check_comment_flood_db` for reruns, `xmlrpc_pingback_error` to see real faults. Camps close comments at 30 days; on a non-default port, include it. `mt.getTrackbackPings` lists only trackbacks. Also test via `system.multicall`.
 
 ## Translations
 

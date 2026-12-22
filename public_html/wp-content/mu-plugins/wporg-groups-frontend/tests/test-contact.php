@@ -279,6 +279,7 @@ class Test_Groups_Contact extends Groups_TestCase {
 		$card = '<!-- wp:wporg/group-contact {"variant":"card"} /-->';
 
 		$this->assertSame( '', trim( do_blocks( $card ) ) );
+		$this->assertSame( '', trim( do_blocks( '<!-- wp:wporg/group-contact {"variant":"links"} /-->' ) ) );
 
 		$bad = array(
 			'label' => 'Slack',

@@ -1,22 +1,7 @@
 /**
- * Contact block styles: the Contact page's links and form, and the group
+ * Contact block styles: the Contact page's form and links card, and the group
  * home's sidebar card.
  */
-
-/* The form, with the chat links in a card beside it when the group has any. */
-.wporg-group-contact:not(.is-card) {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--wp--preset--spacing--50);
-	align-items: start;
-}
-
-@media (min-width: 782px) {
-
-	.wporg-group-contact:not(.is-card):has(.wporg-group-contact__panel) {
-		grid-template-columns: minmax(0, 1fr) 312px;
-	}
-}
 
 .wporg-group-contact__form-section {
 	max-width: 780px;
@@ -30,7 +15,7 @@
 	line-height: 1.55;
 }
 
-.wporg-group-contact:not(.is-card) .wporg-group-contact__panel {
+.wporg-group-contact.is-links {
 	box-sizing: border-box;
 	max-width: 400px;
 	padding: 24px;

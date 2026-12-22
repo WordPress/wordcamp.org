@@ -10,13 +10,12 @@
 	"attributes": {
 		"variant": {
 			"type": "string",
-			"enum": [ "page", "card" ],
-			"default": "page"
+			"enum": [ "form", "links", "card" ],
+			"default": "form"
 		}
 	},
 	"supports": {
-		"html": false,
-		"multiple": false
+		"html": false
 	},
 	"render": "file:./render.php",
 	"editorScript": "file:./index.js",

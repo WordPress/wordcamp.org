@@ -101,7 +101,19 @@ function create_page( int $author_id ) {
 			'post_status'  => 'publish',
 			'post_author'  => $author_id,
 			'post_content' => sprintf(
-				'<!-- wp:paragraph --><p>%s</p><!-- /wp:paragraph --><!-- wp:%s /-->',
+				'<!-- wp:columns {"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|50","left":"var:preset|spacing|50"}}}} -->
+				<div class="wp-block-columns"><!-- wp:column -->
+				<div class="wp-block-column"><!-- wp:paragraph -->
+				<p>%1$s</p>
+				<!-- /wp:paragraph -->
+
+				<!-- wp:%2$s /--></div>
+				<!-- /wp:column -->
+
+				<!-- wp:column {"width":"312px"} -->
+				<div class="wp-block-column" style="flex-basis:312px"><!-- wp:%2$s {"variant":"links"} /--></div>
+				<!-- /wp:column --></div>
+				<!-- /wp:columns -->',
 				esc_html__( 'Have a question about the group or an upcoming event? Send us a message.', 'wordcamporg' ),
 				BLOCK
 			),

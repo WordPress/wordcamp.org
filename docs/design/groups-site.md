@@ -57,7 +57,7 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Inner-page header | News posts, the events archive, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
 | Contact card | Last in the group home sidebar: a “Contact” sidebar heading, the group's chat links, and “Contact the organizers →”. Hidden until the group has a link or a published Contact page |
-| Contact page | The form on the left, with no heading of its own; the page's intro text introduces it. The group's chat links sit in a 312px card on the right with a sidebar heading, below the form under 782px, and only if the group has any. Labels above fields, errors under the field they belong to, and a success notice in place of the form |
+| Contact page | Two columns. The intro text and the form on the left, with no heading over the form. The group's chat links sit in a 312px card on the right that starts level with the intro, has a sidebar heading, moves below the form under 782px, and only shows if the group has any. Labels above fields, errors under the field they belong to, and a success notice in place of the form |
 | Search button | An icon-only search button takes the field's `light-grey-2` fill. Only a labelled “Search” button is primary blueberry |
 | Footer callout | A ruled list of links, not a row of buttons |
 

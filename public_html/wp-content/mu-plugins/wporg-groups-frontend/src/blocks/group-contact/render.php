@@ -2,19 +2,21 @@
 /**
  * Server-side rendering for the wporg/group-contact block.
  *
- * `page` shows the contact form with the chat links beside it. `card` is the group
- * home's sidebar version: the chat links and a link to the Contact page.
+ * `form` is the contact form and `links` the card of chat links beside it on the
+ * Contact page. `card` is the group home's sidebar version: the chat links and a
+ * link to the Contact page.
  *
  * @package WordCamp\Groups\Frontend
  */
 
 use WordCamp\Groups\Frontend\Contact;
 
-$wporg_is_card  = 'card' === ( $attributes['variant'] ?? 'page' );
+$wporg_variant  = $attributes['variant'] ?? 'form';
+$wporg_is_card  = 'card' === $wporg_variant;
 $wporg_page_url = Contact\get_page_url();
 $wporg_links    = Contact\get_links();
 
-if ( $wporg_is_card && ! $wporg_page_url && ! $wporg_links ) {
+if ( 'form' !== $wporg_variant && ! $wporg_links && ! ( $wporg_is_card && $wporg_page_url ) ) {
 	return;
 }
 
@@ -35,12 +37,10 @@ $wporg_fields = array(
 	'message' => array( __( 'Message', 'wordcamporg' ), 'textarea', 'off', Contact\MAX_MESSAGE_LENGTH ),
 );
 
-$wporg_wrapper = get_block_wrapper_attributes(
-	array( 'class' => 'wporg-group-contact' . ( $wporg_is_card ? ' is-card' : '' ) )
-);
+$wporg_wrapper = get_block_wrapper_attributes( array( 'class' => 'wporg-group-contact is-' . $wporg_variant ) );
 ?>
 <div <?php echo $wporg_wrapper; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by core. ?>>
-	<?php if ( ! $wporg_is_card ) : ?>
+	<?php if ( 'form' === $wporg_variant ) : ?>
 		<section id="<?php echo esc_attr( Contact\FORM_ID ); ?>" class="wporg-group-contact__form-section" aria-label="<?php esc_attr_e( 'Send a message', 'wordcamporg' ); ?>">
 			<?php if ( isset( $_GET[ Contact\SENT_ARG ] ) && ! $wporg_errors->has_errors() ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks a notice. ?>
 				<p class="wporg-group-contact__notice is-success" role="status"><?php esc_html_e( 'Message sent. An organizer will reply to you by email.', 'wordcamporg' ); ?></p>
@@ -87,9 +87,7 @@ $wporg_wrapper = get_block_wrapper_attributes(
 				</form>
 			<?php endif; ?>
 		</section>
-	<?php endif; ?>
-
-	<?php if ( $wporg_is_card || $wporg_links ) : ?>
+	<?php else : ?>
 		<div class="wporg-group-contact__panel">
 			<h2 class="wporg-group-contact__heading">
 				<?php echo esc_html( $wporg_is_card ? __( 'Contact', 'wordcamporg' ) : __( 'Join the conversation', 'wordcamporg' ) ); ?>

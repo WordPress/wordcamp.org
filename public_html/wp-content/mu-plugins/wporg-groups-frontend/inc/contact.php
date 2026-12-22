@@ -198,7 +198,8 @@ function get_recipients(): array {
 
 	$recipients = array_filter(
 		$organizers,
-		static fn( $user ) => in_array( Lead_Organizer\is_lead( $user ) ? LEAD : $user->ID, $chosen, true )
+		static fn( $user ) => in_array( $user->ID, $chosen, true )
+			|| ( Lead_Organizer\is_lead( $user ) && in_array( LEAD, $chosen, true ) )
 	);
 
 	return $recipients ?: ( $leads ?: $organizers );
@@ -261,13 +262,13 @@ function form_state( ?array $set = null ): array {
 }
 
 /**
- * Handle a form posted to a page with the block, then redirect to its confirmation.
+ * Handle a form posted to a page or post with the block, then redirect to its confirmation.
  *
  * There is no nonce: the form is public, and its logged-out page is cached.
  */
 function handle_form_submission(): void {
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- See above.
-	if ( ! isset( $_POST['contact_message'] ) || ! is_page() || ! has_block( BLOCK, get_queried_object_id() ) ) {
+	if ( ! isset( $_POST['contact_message'] ) || ! is_singular() || ! has_block( BLOCK, get_queried_object_id() ) ) {
 		return;
 	}
 
@@ -346,14 +347,14 @@ function submit_message( array $values ) {
 
 	$is_spam = 'fail' === $honeypot || is_akismet_spam( $name, $email, $message );
 
+	// Encoded so kses keeps text like `<3` and `&`. See `get_message_fields()`.
 	$post_id = wp_insert_post(
 		wp_slash(
 			array(
 				'post_type'    => POST_TYPE,
 				'post_status'  => 'private',
-				'post_title'   => $name,
-				'post_excerpt' => $email,
-				// Encoded so kses keeps text like `<3`. See `get_message_text()`.
+				'post_title'   => htmlspecialchars( $name, ENT_NOQUOTES ),
+				'post_excerpt' => htmlspecialchars( $email, ENT_NOQUOTES ),
 				'post_content' => htmlspecialchars( $message, ENT_NOQUOTES ),
 			)
 		)
@@ -403,13 +404,24 @@ function is_akismet_spam( string $name, string $email, string $message ): bool {
 function mark_as_spam( int $post_id ): void {
 	update_post_meta( $post_id, SPAM_META, '1' );
 	wp_trash_post( $post_id );
+
+	// Core only schedules the cleanup when someone opens wp-admin, which a group may never do.
+	if ( ! wp_next_scheduled( 'wp_scheduled_delete' ) ) {
+		wp_schedule_event( time(), 'daily', 'wp_scheduled_delete' );
+	}
 }
 
 /**
  * A saved message as its sender typed it.
+ *
+ * @return array{name: string, email: string, message: string}
  */
-function get_message_text( WP_Post $post ): string {
-	return htmlspecialchars_decode( $post->post_content, ENT_NOQUOTES );
+function get_message_fields( WP_Post $post ): array {
+	return array(
+		'name'    => htmlspecialchars_decode( $post->post_title, ENT_NOQUOTES ),
+		'email'   => htmlspecialchars_decode( $post->post_excerpt, ENT_NOQUOTES ),
+		'message' => htmlspecialchars_decode( $post->post_content, ENT_NOQUOTES ),
+	);
 }
 
 /**
@@ -441,7 +453,7 @@ function send_notifications( int $post_id, string $name, string $email, string $
 		}
 
 		/* translators: %s: wp-admin URL. */
-		$lines[] = sprintf( __( 'See this message in wp-admin: %s', 'wordcamporg' ), Admin\get_url( array( 'message' => $post_id ) ) );
+		$lines[] = sprintf( __( 'See this message in wp-admin: %s', 'wordcamporg' ), Admin\get_url( array( 'message_id' => $post_id ) ) );
 
 		$sent = wp_mail(
 			array( $user->user_email ),

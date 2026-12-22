@@ -17,8 +17,8 @@ require_once __DIR__ . '/class-groups-testcase.php';
 class Test_Groups_Contact extends Groups_TestCase {
 
 	const MESSAGE = array(
-		'contact_name'    => 'Ada Visitor',
-		'contact_email'   => 'ada@example.test',
+		'contact_name'    => 'Ada & Co',
+		'contact_email'   => 'ada&co@example.test',
 		'contact_message' => "Is parking free?\nI <3 WordPress & \"blocks\"",
 	);
 
@@ -138,15 +138,13 @@ class Test_Groups_Contact extends Groups_TestCase {
 
 		$messages = $this->get_messages( 'inbox' );
 		$this->assertCount( 1, $messages );
-		$this->assertSame( 'Ada Visitor', $messages[0]->post_title );
-		$this->assertSame( 'ada@example.test', $messages[0]->post_excerpt );
-		$this->assertSame( self::MESSAGE['contact_message'], Contact\get_message_text( $messages[0] ) );
+		$this->assertSame( array_values( self::MESSAGE ), array_values( Contact\get_message_fields( $messages[0] ) ) );
 
 		$this->assertSame( array( $lead->user_email ), $this->get_addressees() );
 		$this->assertStringStartsWith( self::MESSAGE['contact_message'], $this->sent[0]['message'] );
-		$this->assertStringContainsString( 'message=' . $messages[0]->ID, $this->sent[0]['message'] );
+		$this->assertStringContainsString( 'message_id=' . $messages[0]->ID, $this->sent[0]['message'] );
 		$this->assertStringNotContainsString( 'Lea Lead', $this->sent[0]['message'] );
-		$this->assertContains( 'Reply-To: ada@example.test', $this->sent[0]['headers'] );
+		$this->assertContains( 'Reply-To: ' . self::MESSAGE['contact_email'], $this->sent[0]['headers'] );
 	}
 
 	/**
@@ -179,6 +177,17 @@ class Test_Groups_Contact extends Groups_TestCase {
 		$this->post_form();
 
 		$this->assertSame( array( $other->user_email ), $this->get_addressees() );
+
+		// Someone chosen before becoming the lead still gets the emails.
+		$this->sent = array();
+		$chosen->set_role( 'editor' );
+		$lead->set_role( 'editor' );
+		$this->assertTrue( Admin\save_settings( array( 'recipients' => array( (string) $lead->ID, (string) $chosen->ID ) ) ) );
+		$other->set_role( 'editor' );
+		$chosen->set_role( 'lead_organizer' );
+		$this->post_form();
+
+		$this->assertEqualSets( array( $lead->user_email, $chosen->user_email ), $this->get_addressees() );
 	}
 
 	/**
@@ -214,6 +223,7 @@ class Test_Groups_Contact extends Groups_TestCase {
 	 */
 	public function test_spam_is_saved_without_an_email() {
 		$this->create_member( 'lead_organizer', 'Lea Lead' );
+		wp_clear_scheduled_hook( 'wp_scheduled_delete' );
 
 		$this->assertStringContainsString( Contact\SENT_ARG . '=1', $this->post_form( array( 'contact_message' => 'akismet-guaranteed-spam' ) ) );
 
@@ -223,6 +233,7 @@ class Test_Groups_Contact extends Groups_TestCase {
 
 		$spam = $this->get_messages( 'spam' );
 		$this->assertCount( 1, $spam );
+		$this->assertNotFalse( wp_next_scheduled( 'wp_scheduled_delete' ) );
 
 		$this->assertTrue( Admin\apply_action( 'restore', $spam[0]->ID ) );
 		$this->assertCount( 1, $this->get_messages( 'inbox' ) );

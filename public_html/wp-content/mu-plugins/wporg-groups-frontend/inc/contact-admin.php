@@ -177,7 +177,7 @@ function handle_request(): void {
 
 	$table  = new Messages_Table();
 	$action = $table->current_action();
-	$ids    = array_map( 'absint', (array) wp_unslash( $_GET['message'] ?? array() ) );
+	$ids    = array_map( 'absint', (array) wp_unslash( $_GET['message_id'] ?? array() ) );
 
 	if ( ! $action || ! $ids ) {
 		return;
@@ -228,7 +228,7 @@ function save_settings( array $data ) {
  */
 function render_page(): void {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what to show.
-	$message = is_numeric( $_GET['message'] ?? '' ) ? get_message( absint( $_GET['message'] ) ) : null;
+	$message = is_numeric( $_GET['message_id'] ?? '' ) ? get_message( absint( $_GET['message_id'] ) ) : null;
 
 	echo '<div class="wrap">';
 
@@ -324,26 +324,27 @@ function render_list(): void {
  * One message.
  */
 function render_message( WP_Post $post ): void {
-	$view = get_message_view( $post );
+	$view   = get_message_view( $post );
+	$fields = Contact\get_message_fields( $post );
 	?>
 	<h1>
 		<?php
 		/* translators: %s: sender's name. */
-		echo esc_html( sprintf( __( 'Message from %s', 'wordcamporg' ), $post->post_title ) );
+		echo esc_html( sprintf( __( 'Message from %s', 'wordcamporg' ), $fields['name'] ) );
 		?>
 	</h1>
 	<p><a href="<?php echo esc_url( get_url( array( 'view' => $view ) ) ); ?>"><?php esc_html_e( '← Back to messages', 'wordcamporg' ); ?></a></p>
 	<div class="card">
 		<p>
-			<strong><?php echo esc_html( $post->post_title ); ?></strong>
-			&lt;<?php echo esc_html( $post->post_excerpt ); ?>&gt;<br>
+			<strong><?php echo esc_html( $fields['name'] ); ?></strong>
+			&lt;<?php echo esc_html( $fields['email'] ); ?>&gt;<br>
 			<?php echo esc_html( get_message_date( $post ) ); ?>
 		</p>
-		<p style="overflow-wrap: anywhere"><?php echo nl2br( esc_html( Contact\get_message_text( $post ) ) ); ?></p>
+		<p style="overflow-wrap: anywhere"><?php echo nl2br( esc_html( $fields['message'] ) ); ?></p>
 	</div>
 	<p>
 		<?php if ( 'inbox' === $view ) : ?>
-			<a class="button button-primary" href="<?php echo esc_url( get_reply_url( $post ) ); ?>"><?php esc_html_e( 'Reply by email', 'wordcamporg' ); ?></a>
+			<a class="button button-primary" href="<?php echo esc_url( get_reply_url( $fields['email'] ) ); ?>"><?php esc_html_e( 'Reply by email', 'wordcamporg' ); ?></a>
 		<?php endif; ?>
 		<?php foreach ( get_actions( $view ) as $action => $label ) : ?>
 			<a class="button" href="<?php echo esc_url( get_action_url( $action, $post ) ); ?>"><?php echo esc_html( $label ); ?></a>
@@ -362,11 +363,11 @@ function get_message_date( WP_Post $post ): string {
 /**
  * A `mailto:` link that starts a reply.
  */
-function get_reply_url( WP_Post $post ): string {
+function get_reply_url( string $email ): string {
 	/* translators: %s: group name. */
 	$subject = sprintf( __( 'Re: Your message to %s', 'wordcamporg' ), plain_text( get_bloginfo( 'name' ) ) );
 
-	return 'mailto:' . rawurlencode( $post->post_excerpt ) . '?subject=' . rawurlencode( $subject );
+	return 'mailto:' . rawurlencode( $email ) . '?subject=' . rawurlencode( $subject );
 }
 
 /**
@@ -378,7 +379,7 @@ function get_action_url( string $action, WP_Post $post ): string {
 			array(
 				'view'    => get_message_view( $post ),
 				'action'  => $action,
-				'message' => $post->ID,
+				'message_id' => $post->ID,
 			)
 		),
 		'bulk-messages'
@@ -393,6 +394,11 @@ function render_settings(): void {
 	$recipients = array_keys( Contact\get_recipients() );
 	$links      = Contact\get_links();
 
+	// Every organizer of a group without a lead, which is more than can be saved.
+	if ( count( $recipients ) > Contact\MAX_RECIPIENTS ) {
+		$recipients = array();
+	}
+
 	// After an error, show what was typed.
 	if ( get_settings_errors( PAGE ) ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in `handle_request()`; escaped below.
@@ -404,7 +410,7 @@ function render_settings(): void {
 	$links = array_values( $links ) ?: array( array() );
 	?>
 	<h2 id="contact-settings"><?php esc_html_e( 'Settings', 'wordcamporg' ); ?></h2>
-	<form method="post" action="<?php echo esc_url( get_url() ); ?>#contact-settings">
+	<form method="post" action="<?php echo esc_url( get_url() ); ?>">
 		<?php wp_nonce_field( SETTINGS_ACTION ); ?>
 		<table class="form-table" role="presentation">
 			<tr>

@@ -135,10 +135,10 @@ class Messages_Table extends WP_List_Table {
 	 */
 	protected function column_cb( $item ) {
 		return sprintf(
-			'<input type="checkbox" name="message[]" value="%1$d" aria-label="%2$s">',
+			'<input type="checkbox" name="message_id[]" value="%1$d" aria-label="%2$s">',
 			$item->ID,
 			/* translators: %s: sender's name. */
-			esc_attr( sprintf( __( 'Select the message from %s', 'wordcamporg' ), $item->post_title ) )
+			esc_attr( sprintf( __( 'Select the message from %s', 'wordcamporg' ), Contact\get_message_fields( $item )['name'] ) )
 		);
 	}
 
@@ -148,7 +148,8 @@ class Messages_Table extends WP_List_Table {
 	 * @param WP_Post $item Message.
 	 */
 	protected function column_name( $item ) {
-		$view_url = get_url( array( 'message' => $item->ID ) );
+		$fields   = Contact\get_message_fields( $item );
+		$view_url = get_url( array( 'message_id' => $item->ID ) );
 		$actions  = array( 'view' => sprintf( '<a href="%s">%s</a>', esc_url( $view_url ), esc_html__( 'View', 'wordcamporg' ) ) );
 
 		foreach ( get_actions( $this->view ) as $action => $label ) {
@@ -158,8 +159,8 @@ class Messages_Table extends WP_List_Table {
 		return sprintf(
 			'<strong><a class="row-title" href="%s">%s</a></strong><br>%s%s',
 			esc_url( $view_url ),
-			esc_html( $item->post_title ),
-			esc_html( $item->post_excerpt ),
+			esc_html( $fields['name'] ),
+			esc_html( $fields['email'] ),
 			$this->row_actions( $actions )
 		);
 	}
@@ -170,7 +171,7 @@ class Messages_Table extends WP_List_Table {
 	 * @param WP_Post $item Message.
 	 */
 	protected function column_message( $item ) {
-		$text = Contact\get_message_text( $item );
+		$text = Contact\get_message_fields( $item )['message'];
 
 		return esc_html( mb_strlen( $text ) > 200 ? mb_substr( $text, 0, 200 ) . '…' : $text );
 	}

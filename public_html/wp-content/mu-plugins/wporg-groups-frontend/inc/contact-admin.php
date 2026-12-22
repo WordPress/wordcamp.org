@@ -1,6 +1,7 @@
 <?php
 /**
- * The wp-admin Contact screen: saved messages, who gets emailed, and chat links.
+ * The wp-admin Contact menu: saved messages, and the settings for who gets
+ * emailed and the chat links.
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -16,42 +17,61 @@ use function WordCamp\Groups\Frontend\RSVP_Confirmation\plain_text;
 
 defined( 'WPINC' ) || die();
 
-const PAGE = 'wporg-contact';
+const PAGE          = 'wporg-contact';
+const SETTINGS_PAGE = 'wporg-contact-settings';
 
 /** The same organizers who can open the group's Settings. */
 const CAPABILITY = 'edit_others_posts';
 
-const SETTINGS_ACTION = 'wporg-contact-settings';
-
 /**
- * Bootstrap the screen.
+ * Bootstrap the menu.
  */
 function bootstrap(): void {
-	add_action( 'admin_menu', __NAMESPACE__ . '\add_page' );
+	add_action( 'admin_menu', __NAMESPACE__ . '\add_pages' );
 }
 
 /**
- * Add the Contact menu.
+ * Add the Contact menu, with its Messages and Settings pages.
  */
-function add_page(): void {
-	$hook = add_menu_page(
-		__( 'Contact', 'wordcamporg' ),
+function add_pages(): void {
+	$messages = add_menu_page(
+		__( 'Contact messages', 'wordcamporg' ),
 		__( 'Contact', 'wordcamporg' ),
 		CAPABILITY,
 		PAGE,
-		__NAMESPACE__ . '\render_page',
+		__NAMESPACE__ . '\render_messages_page',
 		'dashicons-email',
 		26
 	);
 
-	add_action( "load-$hook", __NAMESPACE__ . '\handle_request' );
+	// Without this, the first item would be a second "Contact".
+	add_submenu_page( PAGE, __( 'Contact messages', 'wordcamporg' ), __( 'Messages', 'wordcamporg' ), CAPABILITY, PAGE );
+
+	$settings = add_submenu_page(
+		PAGE,
+		__( 'Contact settings', 'wordcamporg' ),
+		__( 'Settings', 'wordcamporg' ),
+		CAPABILITY,
+		SETTINGS_PAGE,
+		__NAMESPACE__ . '\render_settings_page'
+	);
+
+	add_action( "load-$messages", __NAMESPACE__ . '\handle_message_actions' );
+	add_action( "load-$settings", __NAMESPACE__ . '\handle_settings_save' );
 }
 
 /**
- * The screen's URL.
+ * The Messages page's URL.
  */
 function get_url( array $args = array() ): string {
 	return add_query_arg( $args, admin_url( 'admin.php?page=' . PAGE ) );
+}
+
+/**
+ * The Settings page's URL.
+ */
+function get_settings_url(): string {
+	return admin_url( 'admin.php?page=' . SETTINGS_PAGE );
 }
 
 /**
@@ -157,23 +177,30 @@ function apply_action( string $action, int $post_id ): bool {
 }
 
 /**
- * Save the settings or apply message actions, before the page renders.
+ * Save the settings, before the page renders.
  */
-function handle_request(): void {
-	require_once __DIR__ . '/class-contact-messages-table.php';
-
-	if ( isset( $_POST['contact_settings'] ) ) {
-		check_admin_referer( SETTINGS_ACTION );
-		$result = save_settings( wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each value is cleaned where it's saved.
-
-		if ( is_wp_error( $result ) ) {
-			add_settings_error( PAGE, $result->get_error_code(), $result->get_error_message() );
-			return;
-		}
-
-		wp_safe_redirect( get_url( array( 'updated' => 'settings' ) ) );
-		exit;
+function handle_settings_save(): void {
+	if ( ! isset( $_POST['contact_settings'] ) ) {
+		return;
 	}
+
+	check_admin_referer( SETTINGS_PAGE );
+	$result = save_settings( wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each value is cleaned where it's saved.
+
+	if ( is_wp_error( $result ) ) {
+		add_settings_error( SETTINGS_PAGE, $result->get_error_code(), $result->get_error_message() );
+		return;
+	}
+
+	wp_safe_redirect( add_query_arg( 'updated', '1', get_settings_url() ) );
+	exit;
+}
+
+/**
+ * Apply message actions, before the page renders.
+ */
+function handle_message_actions(): void {
+	require_once __DIR__ . '/class-contact-messages-table.php';
 
 	$table  = new Messages_Table();
 	$action = $table->current_action();
@@ -191,8 +218,7 @@ function handle_request(): void {
 		get_url(
 			array(
 				'view'    => $table->view,
-				'updated' => 'messages',
-				'count'   => $count,
+				'updated' => $count,
 			)
 		)
 	);
@@ -224,9 +250,9 @@ function save_settings( array $data ) {
 }
 
 /**
- * Render the screen: one message, or the list and the settings.
+ * The Messages page: one message, or the list.
  */
-function render_page(): void {
+function render_messages_page(): void {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what to show.
 	$message = is_numeric( $_GET['message_id'] ?? '' ) ? get_message( absint( $_GET['message_id'] ) ) : null;
 
@@ -236,40 +262,15 @@ function render_page(): void {
 		render_message( $message );
 	} else {
 		render_list();
-		render_settings();
 	}
 
 	echo '</div>';
 }
 
 /**
- * The notice after a save or a message action.
+ * The notice after something was saved or changed.
  */
-function render_notice(): void {
-	$errors = get_settings_errors( PAGE );
-
-	if ( $errors ) {
-		wp_admin_notice(
-			esc_html( __( 'Settings not saved.', 'wordcamporg' ) . ' ' . $errors[0]['message'] ),
-			array( 'type' => 'error' )
-		);
-		return;
-	}
-
-	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only picks a notice.
-	$updated = sanitize_key( $_GET['updated'] ?? '' );
-	$count   = absint( $_GET['count'] ?? 0 );
-	// phpcs:enable WordPress.Security.NonceVerification.Recommended
-
-	if ( 'settings' === $updated ) {
-		$text = __( 'Settings saved.', 'wordcamporg' );
-	} elseif ( 'messages' === $updated ) {
-		/* translators: %s: number of messages. */
-		$text = sprintf( _n( '%s message updated.', '%s messages updated.', $count, 'wordcamporg' ), number_format_i18n( $count ) );
-	} else {
-		return;
-	}
-
+function render_success_notice( string $text ): void {
 	wp_admin_notice(
 		esc_html( $text ),
 		array(
@@ -287,14 +288,18 @@ function render_list(): void {
 	$table->prepare_items();
 	$page_url = Contact\get_page_url();
 	?>
-	<h1 class="wp-heading-inline"><?php esc_html_e( 'Contact', 'wordcamporg' ); ?></h1>
-	<a class="page-title-action" href="#contact-settings"><?php esc_html_e( 'Settings', 'wordcamporg' ); ?></a>
+	<h1 class="wp-heading-inline"><?php esc_html_e( 'Contact messages', 'wordcamporg' ); ?></h1>
 	<?php if ( $page_url ) : ?>
 		<a class="page-title-action" href="<?php echo esc_url( $page_url ); ?>"><?php esc_html_e( 'View Contact page', 'wordcamporg' ); ?></a>
 	<?php endif; ?>
 	<hr class="wp-header-end">
 	<?php
-	render_notice();
+	$updated = absint( $_GET['updated'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks a notice.
+
+	if ( $updated ) {
+		/* translators: %s: number of messages. */
+		render_success_notice( sprintf( _n( '%s message updated.', '%s messages updated.', $updated, 'wordcamporg' ), number_format_i18n( $updated ) ) );
+	}
 
 	if ( ! $page_url ) {
 		wp_admin_notice(
@@ -387,12 +392,13 @@ function get_action_url( string $action, WP_Post $post ): string {
 }
 
 /**
- * The settings form, below the list.
+ * The Settings page.
  */
-function render_settings(): void {
+function render_settings_page(): void {
 	$organizers = Contact\get_organizers();
 	$recipients = array_keys( Contact\get_recipients() );
 	$links      = Contact\get_links();
+	$errors     = get_settings_errors( SETTINGS_PAGE );
 
 	// Every organizer of a group without a lead, which is more than can be saved.
 	if ( count( $recipients ) > Contact\MAX_RECIPIENTS ) {
@@ -400,8 +406,8 @@ function render_settings(): void {
 	}
 
 	// After an error, show what was typed.
-	if ( get_settings_errors( PAGE ) ) {
-		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in `handle_request()`; escaped below.
+	if ( $errors ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in `handle_settings_save()`; escaped below.
 		$recipients = array_map( 'absint', (array) ( $_POST['recipients'] ?? array() ) );
 		$links      = array_filter( (array) wp_unslash( $_POST['links'] ?? array() ), 'is_array' );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
@@ -409,26 +415,35 @@ function render_settings(): void {
 
 	$links = array_values( $links ) ?: array( array() );
 	?>
-	<h2 id="contact-settings"><?php esc_html_e( 'Settings', 'wordcamporg' ); ?></h2>
-	<form method="post" action="<?php echo esc_url( get_url() ); ?>">
-		<?php wp_nonce_field( SETTINGS_ACTION ); ?>
+	<div class="wrap">
+	<h1><?php esc_html_e( 'Contact settings', 'wordcamporg' ); ?></h1>
+	<?php
+	if ( $errors ) {
+		wp_admin_notice(
+			esc_html( __( 'Settings not saved.', 'wordcamporg' ) . ' ' . $errors[0]['message'] ),
+			array( 'type' => 'error' )
+		);
+	} elseif ( isset( $_GET['updated'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks a notice.
+		render_success_notice( __( 'Settings saved.', 'wordcamporg' ) );
+	}
+	?>
+	<form method="post" action="<?php echo esc_url( get_settings_url() ); ?>">
+		<?php wp_nonce_field( SETTINGS_PAGE ); ?>
 		<table class="form-table" role="presentation">
 			<tr>
 				<th scope="row"><?php esc_html_e( 'Who gets the emails', 'wordcamporg' ); ?></th>
 				<td>
 					<fieldset>
 						<legend class="screen-reader-text"><?php esc_html_e( 'Who gets the emails', 'wordcamporg' ); ?></legend>
-						<div style="max-height: 240px; overflow-y: auto">
-							<?php foreach ( $organizers as $user ) : ?>
-								<label>
-									<input type="checkbox" name="recipients[]" value="<?php echo esc_attr( $user->ID ); ?>" <?php checked( in_array( $user->ID, $recipients, true ) ); ?>>
-									<?php echo esc_html( $user->display_name ); ?>
-									<?php if ( Lead_Organizer\is_lead( $user ) ) : ?>
-										(<?php esc_html_e( 'Lead Organizer', 'wordcamporg' ); ?>)
-									<?php endif; ?>
-								</label><br>
-							<?php endforeach; ?>
-						</div>
+						<?php foreach ( $organizers as $user ) : ?>
+							<label>
+								<input type="checkbox" name="recipients[]" value="<?php echo esc_attr( $user->ID ); ?>" <?php checked( in_array( $user->ID, $recipients, true ) ); ?>>
+								<?php echo esc_html( $user->display_name ); ?>
+								<?php if ( Lead_Organizer\is_lead( $user ) ) : ?>
+									(<?php esc_html_e( 'Lead Organizer', 'wordcamporg' ); ?>)
+								<?php endif; ?>
+							</label><br>
+						<?php endforeach; ?>
 						<p class="description">
 							<?php
 							echo esc_html(
@@ -469,6 +484,7 @@ function render_settings(): void {
 		</table>
 		<?php submit_button( __( 'Save settings', 'wordcamporg' ), 'primary', 'contact_settings' ); ?>
 	</form>
+	</div>
 	<?php
 	wp_print_inline_script_tag(
 		sprintf(

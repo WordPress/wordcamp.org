@@ -52,7 +52,7 @@ WordCamp-authored network-level glue code for the groups network (`events.wordpr
 
 WordCamp-authored front-end management UI for group sites on `events.wordpress.org`. Lets organizers create/edit GatherPress events without touching wp-admin, via a React modal talking to a REST API. Loaded only on the groups network via the `mu-plugins/groups/wporg-groups-frontend.php` stub above.
 
-- `inc/` — PHP: `rest.php` (REST API), `capabilities.php`, `defaults.php`, `rsvp-questions.php`, `modal.php`, `blocks.php`, `sponsors.php`, `my-events.php`, `notifications.php`, `contact.php` (contact form, saved messages and emails), `contact-admin.php` (the wp-admin Contact screen), `class-members-controller.php`, `groups-directory.php` (the public list of every group at `events.wordpress.org/group/`, the one page the network root serves)
+- `inc/` — PHP: `rest.php` (REST API), `capabilities.php`, `defaults.php`, `rsvp-questions.php`, `modal.php`, `blocks.php`, `sponsors.php`, `my-events.php`, `notifications.php`, `contact.php` (contact form, saved messages and emails), `contact-admin.php` (the wp-admin Contact menu: messages and settings), `class-members-controller.php`, `groups-directory.php` (the public list of every group at `events.wordpress.org/group/`, the one page the network root serves)
 - `src/blocks/` — editor blocks (`group-settings`, `event-manage`, `event-rsvp`, `event-speakers`, `my-events`, `sponsors`, `group-members`, `group-membership`, `group-contact`, `page-content`, `groups-directory`)
 - `src/components/` — shared React components (e.g. recurrence controls)
 - `build/` — compiled JS/CSS output (built via `npm run build`, not committed to run)

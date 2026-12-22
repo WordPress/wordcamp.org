@@ -4,7 +4,7 @@
  *
  * The `wporg/group-contact` block shows the group's chat links and a contact
  * form. A submitted message is saved as a private post, then emailed to the
- * organizers chosen on the wp-admin Contact screen (see `contact-admin.php`).
+ * organizers chosen in wp-admin → Contact → Settings (see `contact-admin.php`).
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -129,7 +129,7 @@ function get_links(): array {
 }
 
 /**
- * Clean the links sent by the Contact screen. One bad link refuses the whole list.
+ * Clean the links sent by the settings page. One bad link refuses the whole list.
  *
  * @param array $raw Rows with a `label` and a `url`.
  * @return array|WP_Error

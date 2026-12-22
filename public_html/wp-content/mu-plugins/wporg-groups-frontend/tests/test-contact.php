@@ -107,7 +107,7 @@ class Test_Groups_Contact extends Groups_TestCase {
 	}
 
 	/**
-	 * The saved messages in one of the Contact screen's views.
+	 * The saved messages in one of the message list's views.
 	 *
 	 * @return \WP_Post[]
 	 */

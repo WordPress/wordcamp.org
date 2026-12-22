@@ -1,6 +1,6 @@
 <?php
 /**
- * The message list on the wp-admin Contact screen.
+ * The message list on the wp-admin Contact messages page.
  *
  * @package WordCamp\Groups\Frontend
  */

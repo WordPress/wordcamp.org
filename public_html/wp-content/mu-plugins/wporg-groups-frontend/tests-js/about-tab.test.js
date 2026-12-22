@@ -31,9 +31,13 @@ jest.mock(
 			return Component;
 		};
 
+		const BaseControl = stub( 'BaseControl' );
+		BaseControl.VisualLabel = stub( 'VisualLabel' );
+
 		return {
+			BaseControl,
 			TextControl: stub( 'TextControl' ),
-			RadioControl: stub( 'RadioControl' ),
+			CheckboxControl: stub( 'CheckboxControl' ),
 			SelectControl: stub( 'SelectControl' ),
 			Button: stub( 'Button' ),
 			Notice: stub( 'Notice' ),
@@ -48,7 +52,7 @@ jest.mock( '@wordpress/api-fetch', () => jest.fn(), { virtual: true } );
 jest.mock( '@wordpress/i18n', () => ( { __: ( text ) => text } ), { virtual: true } );
 
 const apiFetch = require( '@wordpress/api-fetch' );
-const { TextControl, RadioControl, Button } = require( '@wordpress/components' );
+const { TextControl, CheckboxControl, Button } = require( '@wordpress/components' );
 const AboutTab = require( '../src/blocks/group-settings/components/about-tab' ).default;
 
 const GROUP_INFO = {
@@ -60,8 +64,8 @@ const GROUP_INFO = {
 	siteLanguages: [],
 };
 
-async function renderLoaded() {
-	apiFetch.mockImplementation( ( options ) => Promise.resolve( options.method ? {} : GROUP_INFO ) );
+async function renderLoaded( info = GROUP_INFO ) {
+	apiFetch.mockImplementation( ( options ) => Promise.resolve( options.method ? {} : info ) );
 
 	let renderer;
 	await act( async () => {
@@ -73,6 +77,10 @@ async function renderLoaded() {
 
 function field( renderer, label ) {
 	return renderer.root.findAllByType( TextControl ).find( ( node ) => label === node.props.label );
+}
+
+function checkbox( renderer, label ) {
+	return renderer.root.findAllByType( CheckboxControl ).find( ( node ) => label === node.props.label );
 }
 
 async function save( renderer ) {
@@ -94,7 +102,10 @@ describe( 'AboutTab save', () => {
 		const renderer = await renderLoaded();
 
 		await act( async () => {
-			renderer.root.findByType( RadioControl ).props.onChange( 'online' );
+			checkbox( renderer, 'In person' ).props.onChange( false );
+		} );
+		await act( async () => {
+			checkbox( renderer, 'Online' ).props.onChange( true );
 		} );
 
 		const data = await save( renderer );
@@ -102,6 +113,44 @@ describe( 'AboutTab save', () => {
 		expect( data ).not.toHaveProperty( 'title' );
 		expect( data ).not.toHaveProperty( 'description' );
 		expect( data.location ).toEqual( { type: 'online' } );
+	} );
+
+	it( 'saves a group that meets both in person and online', async () => {
+		const renderer = await renderLoaded();
+
+		await act( async () => {
+			checkbox( renderer, 'Online' ).props.onChange( true );
+		} );
+
+		const data = await save( renderer );
+
+		expect( data.location ).toEqual( {
+			type: 'physical',
+			city: 'Pune',
+			countryCode: 'IN',
+			alsoOnline: true,
+		} );
+	} );
+
+	it( 'clears the location when a group that meets both ways has both unchecked', async () => {
+		const renderer = await renderLoaded( {
+			...GROUP_INFO,
+			location: { ...GROUP_INFO.location, alsoOnline: true },
+		} );
+
+		expect( checkbox( renderer, 'In person' ).props.checked ).toBe( true );
+		expect( checkbox( renderer, 'Online' ).props.checked ).toBe( true );
+
+		await act( async () => {
+			checkbox( renderer, 'In person' ).props.onChange( false );
+		} );
+		await act( async () => {
+			checkbox( renderer, 'Online' ).props.onChange( false );
+		} );
+
+		const data = await save( renderer );
+
+		expect( data.location ).toBeNull();
 	} );
 
 	it( 'sends only the field that was edited', async () => {

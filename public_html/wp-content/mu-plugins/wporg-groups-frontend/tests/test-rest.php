@@ -736,6 +736,7 @@ class Test_Groups_REST extends Groups_TestCase {
 				'type'        => 'physical',
 				'city'        => 'İstanbul',
 				'countryCode' => 'ZZ',
+				'alsoOnline'  => false,
 			),
 			$location
 		);
@@ -1011,6 +1012,44 @@ class Test_Groups_REST extends Groups_TestCase {
 		$this->assertSame( 'physical', get_site_meta( $site_id, 'wporg_group_location_type', true ) );
 		$this->assertSame( 'İstanbul', get_site_meta( $site_id, 'wporg_group_location_city', true ) );
 		$this->assertSame( 'ZZ', get_site_meta( $site_id, 'wporg_group_location_country', true ) );
+	}
+
+	/**
+	 * A group saved as both in person and online shows both, until it goes back to one.
+	 */
+	public function test_group_info_update_saves_in_person_and_online_group() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$location = array(
+			'type'        => 'physical',
+			'city'        => 'Geneva, Lausanne',
+			'countryCode' => 'CH',
+			'alsoOnline'  => true,
+		);
+
+		$this->assertSame( $location, $this->save_group_location( $location ) );
+		$this->assertStringContainsString(
+			'Geneva, Lausanne, Switzerland · Online',
+			do_blocks( '<!-- wp:wporg/group-location /-->' )
+		);
+
+		$this->assertSame( array( 'type' => 'online' ), $this->save_group_location( array( 'type' => 'online' ) ) );
+
+		unset( $location['alsoOnline'] );
+		$this->assertFalse( $this->save_group_location( $location )['alsoOnline'] );
+		$this->assertStringNotContainsString( 'Online', do_blocks( '<!-- wp:wporg/group-location /-->' ) );
+	}
+
+	/**
+	 * Save a location the way the settings form does, and return what the form would load next.
+	 */
+	private function save_group_location( array $location ): array {
+		$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/group-info' );
+		$request->set_param( 'location', $location );
+
+		$this->assertNotWPError( update_group_info( $request ) );
+
+		return get_group_info()->get_data()['location'];
 	}
 
 	/**

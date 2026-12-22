@@ -12,8 +12,9 @@ import {
 	useEffect,
 } from '@wordpress/element';
 import {
+	BaseControl,
 	TextControl,
-	RadioControl,
+	CheckboxControl,
 	SelectControl,
 	Button,
 	Notice,
@@ -34,7 +35,8 @@ export default function AboutTab() {
 		blogname: '',
 		blogdescription: '',
 		siteLanguage: '',
-		locationType: '',
+		inPerson: false,
+		online: false,
 		city: '',
 		countryCode: '',
 	} );
@@ -45,8 +47,7 @@ export default function AboutTab() {
 	// it out of the request entirely when they haven't, so the backend's own
 	// re-validation (which would reject that same stale code right back)
 	// never runs, and unrelated fields like the group name can still be
-	// saved. Only an explicit edit — including "Clear location" — should
-	// submit a location change.
+	// saved. Only an explicit edit should submit a location change.
 	const [ locationDirty, setLocationDirty ] = useState( false );
 	const [ languageDirty, setLanguageDirty ] = useState( false );
 	// The name and tagline are loaded decoded, and the route runs them through
@@ -71,7 +72,8 @@ export default function AboutTab() {
 					blogname: data.title || '',
 					blogdescription: data.description || '',
 					siteLanguage: isKnownLanguage ? storedLanguage : '',
-					locationType: location.type || '',
+					inPerson: 'physical' === location.type,
+					online: 'online' === location.type || !! location.alsoOnline,
 					city: location.city || '',
 					countryCode: isKnownCountry ? storedCountry : '',
 				} );
@@ -90,6 +92,11 @@ export default function AboutTab() {
 				setLoading( false );
 			} );
 	}, [] );
+
+	const editLocation = ( changes ) => {
+		setLocationDirty( true );
+		setForm( { ...form, ...changes } );
+	};
 
 	const handleSave = async () => {
 		setSaving( true );
@@ -110,14 +117,15 @@ export default function AboutTab() {
 			}
 
 			if ( locationDirty ) {
-				if ( 'online' === form.locationType ) {
-					data.location = { type: 'online' };
-				} else if ( 'physical' === form.locationType ) {
+				if ( form.inPerson ) {
 					data.location = {
 						type: 'physical',
 						city: form.city,
 						countryCode: form.countryCode,
+						alsoOnline: form.online,
 					};
+				} else if ( form.online ) {
+					data.location = { type: 'online' };
 				} else {
 					data.location = null;
 				}
@@ -143,7 +151,7 @@ export default function AboutTab() {
 
 	const physicalLocationIsIncomplete =
 		locationDirty &&
-		'physical' === form.locationType &&
+		form.inPerson &&
 		( '' === form.city.trim() || '' === form.countryCode );
 
 	if ( loading ) {
@@ -208,31 +216,45 @@ export default function AboutTab() {
 			'div',
 			{ className: 'wporg-settings-tab__location' },
 			h( 'h3', { className: 'wporg-settings-tab__section-title' }, __( 'Location', 'wordcamporg' ) ),
-			h( RadioControl, {
-				label: __( 'Where is this group based?', 'wordcamporg' ),
-				help: __( 'This appears in the group header. Individual event venues and online access details are managed with each event.', 'wordcamporg' ),
-				selected: form.locationType,
-				disabled: loadFailed,
-				options: [
-					{ label: __( 'In person', 'wordcamporg' ), value: 'physical' },
-					{ label: __( 'Online', 'wordcamporg' ), value: 'online' },
-				],
-				onChange: ( v ) => {
-					setLocationDirty( true );
-					setForm( { ...form, locationType: v } );
+			h(
+				BaseControl,
+				{
+					id: 'wporg-settings-location',
+					help: __( 'This appears in the group header. Individual event venues and online access details are managed with each event.', 'wordcamporg' ),
+					__nextHasNoMarginBottom: true,
 				},
-			} ),
-			'physical' === form.locationType &&
+				h(
+					'fieldset',
+					{
+						className: 'wporg-settings-tab__location-types',
+						'aria-describedby': 'wporg-settings-location__help',
+					},
+					h( BaseControl.VisualLabel, { as: 'legend' }, __( 'How does this group meet?', 'wordcamporg' ) ),
+					h( CheckboxControl, {
+						label: __( 'In person', 'wordcamporg' ),
+						checked: form.inPerson,
+						onChange: ( v ) => editLocation( { inPerson: v } ),
+						disabled: loadFailed,
+						__nextHasNoMarginBottom: true,
+					} ),
+					h( CheckboxControl, {
+						label: __( 'Online', 'wordcamporg' ),
+						checked: form.online,
+						onChange: ( v ) => editLocation( { online: v } ),
+						disabled: loadFailed,
+						__nextHasNoMarginBottom: true,
+					} )
+				)
+			),
+			form.inPerson &&
 				h(
 					'div',
 					{ className: 'wporg-settings-tab__location-fields' },
 					h( TextControl, {
-						label: __( 'City', 'wordcamporg' ),
+						label: __( 'City or area', 'wordcamporg' ),
+						help: __( 'One city, several cities, or a region.', 'wordcamporg' ),
 						value: form.city,
-						onChange: ( v ) => {
-							setLocationDirty( true );
-							setForm( { ...form, city: v } );
-						},
+						onChange: ( v ) => editLocation( { city: v } ),
 						disabled: loadFailed,
 						required: true,
 						__nextHasNoMarginBottom: true,
@@ -248,39 +270,18 @@ export default function AboutTab() {
 								value: country.code,
 							} ) )
 						),
-						onChange: ( v ) => {
-							setLocationDirty( true );
-							setForm( { ...form, countryCode: v } );
-						},
+						onChange: ( v ) => editLocation( { countryCode: v } ),
 						disabled: loadFailed,
 						required: true,
 						__nextHasNoMarginBottom: true,
 					} )
 				),
-			'' === form.locationType &&
+			! form.inPerson &&
+				! form.online &&
 				h(
 					'p',
 					{ className: 'wporg-settings-tab__empty' },
 					__( 'No location specified.', 'wordcamporg' )
-				),
-			'' !== form.locationType &&
-				h(
-					Button,
-					{
-						variant: 'link',
-						isDestructive: true,
-						disabled: loadFailed,
-						onClick: () => {
-							setLocationDirty( true );
-							setForm( {
-								...form,
-								locationType: '',
-								city: '',
-								countryCode: '',
-							} );
-						},
-					},
-					__( 'Clear location', 'wordcamporg' )
 				)
 		),
 		h(

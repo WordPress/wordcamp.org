@@ -113,6 +113,16 @@
 		gap: 16px;
 	}
 
+	&__location-types {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
 	&__location-fields {
 		display: grid;
 		grid-template-columns: 1fr 1fr;

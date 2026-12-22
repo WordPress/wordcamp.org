@@ -262,24 +262,6 @@ function save_settings( array $data ) {
 }
 
 /**
- * The Messages page: one message, or the list.
- */
-function render_messages_page(): void {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks what to show.
-	$message = is_numeric( $_GET['message_id'] ?? '' ) ? get_message( absint( $_GET['message_id'] ) ) : null;
-
-	echo '<div class="wrap">';
-
-	if ( $message ) {
-		render_message( $message );
-	} else {
-		render_list();
-	}
-
-	echo '</div>';
-}
-
-/**
  * The notice after something was saved or changed.
  */
 function render_success_notice( string $text ): void {
@@ -293,13 +275,14 @@ function render_success_notice( string $text ): void {
 }
 
 /**
- * The message list.
+ * The Messages page.
  */
-function render_list(): void {
+function render_messages_page(): void {
 	$table = new Messages_Table();
 	$table->prepare_items();
 	$page_url = Contact\get_page_url();
 	?>
+	<div class="wrap">
 	<h1 class="wp-heading-inline"><?php esc_html_e( 'Contact messages', 'wordcamporg' ); ?></h1>
 	<?php if ( $page_url ) : ?>
 		<a class="page-title-action" href="<?php echo esc_url( $page_url ); ?>"><?php esc_html_e( 'View Contact page', 'wordcamporg' ); ?></a>
@@ -334,47 +317,8 @@ function render_list(): void {
 		$table->display();
 		?>
 	</form>
-	<?php
-}
-
-/**
- * One message.
- */
-function render_message( WP_Post $post ): void {
-	$view   = get_message_view( $post );
-	$fields = Contact\get_message_fields( $post );
-	?>
-	<h1>
-		<?php
-		/* translators: %s: sender's name. */
-		echo esc_html( sprintf( __( 'Message from %s', 'wordcamporg' ), $fields['name'] ) );
-		?>
-	</h1>
-	<p><a href="<?php echo esc_url( get_url( array( 'view' => $view ) ) ); ?>"><?php esc_html_e( '← Back to messages', 'wordcamporg' ); ?></a></p>
-	<div class="card">
-		<p>
-			<strong><?php echo esc_html( $fields['name'] ); ?></strong>
-			&lt;<?php echo esc_html( $fields['email'] ); ?>&gt;<br>
-			<?php echo esc_html( get_message_date( $post ) ); ?>
-		</p>
-		<p style="overflow-wrap: anywhere"><?php echo nl2br( esc_html( $fields['message'] ) ); ?></p>
 	</div>
-	<p>
-		<?php if ( 'inbox' === $view ) : ?>
-			<a class="button button-primary" href="<?php echo esc_url( get_reply_url( $fields['email'] ) ); ?>"><?php esc_html_e( 'Reply by email', 'wordcamporg' ); ?></a>
-		<?php endif; ?>
-		<?php foreach ( get_actions( $view ) as $action => $label ) : ?>
-			<a class="button" href="<?php echo esc_url( get_action_url( $action, $post ) ); ?>"><?php echo esc_html( $label ); ?></a>
-		<?php endforeach; ?>
-	</p>
 	<?php
-}
-
-/**
- * When a message was sent, in the site's date and time format.
- */
-function get_message_date( WP_Post $post ): string {
-	return get_the_date( '', $post ) . ' ' . get_the_time( '', $post );
 }
 
 /**

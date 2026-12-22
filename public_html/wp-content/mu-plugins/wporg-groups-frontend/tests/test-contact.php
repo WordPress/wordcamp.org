@@ -142,7 +142,7 @@ class Test_Groups_Contact extends Groups_TestCase {
 
 		$this->assertSame( array( $lead->user_email ), $this->get_addressees() );
 		$this->assertStringStartsWith( self::MESSAGE['contact_message'], $this->sent[0]['message'] );
-		$this->assertStringContainsString( 'message_id=' . $messages[0]->ID, $this->sent[0]['message'] );
+		$this->assertStringContainsString( Admin\get_url(), $this->sent[0]['message'] );
 		$this->assertStringNotContainsString( 'Lea Lead', $this->sent[0]['message'] );
 		$this->assertContains( 'Reply-To: ' . self::MESSAGE['contact_email'], $this->sent[0]['headers'] );
 	}

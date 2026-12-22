@@ -143,37 +143,49 @@ class Messages_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The sender, linked to the message, with row actions.
+	 * The sender.
 	 *
 	 * @param WP_Post $item Message.
 	 */
 	protected function column_name( $item ) {
-		$fields   = Contact\get_message_fields( $item );
-		$view_url = get_url( array( 'message_id' => $item->ID ) );
-		$actions  = array( 'view' => sprintf( '<a href="%s">%s</a>', esc_url( $view_url ), esc_html__( 'View', 'wordcamporg' ) ) );
+		$fields = Contact\get_message_fields( $item );
+
+		return sprintf( '<strong>%s</strong><br>%s', esc_html( $fields['name'] ), esc_html( $fields['email'] ) );
+	}
+
+	/**
+	 * The actions under the sender.
+	 *
+	 * @param WP_Post $item        Message.
+	 * @param string  $column_name Current column.
+	 * @param string  $primary     Primary column.
+	 */
+	protected function handle_row_actions( $item, $column_name, $primary ) {
+		if ( $column_name !== $primary ) {
+			return '';
+		}
+
+		$actions = array();
+
+		if ( 'inbox' === $this->view ) {
+			$reply_url        = get_reply_url( Contact\get_message_fields( $item )['email'] );
+			$actions['reply'] = sprintf( '<a href="%s">%s</a>', esc_url( $reply_url ), esc_html__( 'Reply by email', 'wordcamporg' ) );
+		}
 
 		foreach ( get_actions( $this->view ) as $action => $label ) {
 			$actions[ $action ] = sprintf( '<a href="%s">%s</a>', esc_url( get_action_url( $action, $item ) ), esc_html( $label ) );
 		}
 
-		return sprintf(
-			'<strong><a class="row-title" href="%s">%s</a></strong><br>%s%s',
-			esc_url( $view_url ),
-			esc_html( $fields['name'] ),
-			esc_html( $fields['email'] ),
-			$this->row_actions( $actions )
-		);
+		return $this->row_actions( $actions );
 	}
 
 	/**
-	 * The start of the message.
+	 * The whole message.
 	 *
 	 * @param WP_Post $item Message.
 	 */
 	protected function column_message( $item ) {
-		$text = Contact\get_message_fields( $item )['message'];
-
-		return esc_html( mb_strlen( $text ) > 200 ? mb_substr( $text, 0, 200 ) . '…' : $text );
+		return nl2br( esc_html( Contact\get_message_fields( $item )['message'] ) );
 	}
 
 	/**
@@ -182,7 +194,7 @@ class Messages_Table extends WP_List_Table {
 	 * @param WP_Post $item Message.
 	 */
 	protected function column_date( $item ) {
-		return esc_html( get_message_date( $item ) );
+		return esc_html( get_the_date( '', $item ) . ' ' . get_the_time( '', $item ) );
 	}
 
 	/**

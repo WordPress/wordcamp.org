@@ -453,7 +453,7 @@ function send_notifications( int $post_id, string $name, string $email, string $
 		}
 
 		/* translators: %s: wp-admin URL. */
-		$lines[] = sprintf( __( 'See this message in wp-admin: %s', 'wordcamporg' ), Admin\get_url( array( 'message_id' => $post_id ) ) );
+		$lines[] = sprintf( __( 'See all messages in wp-admin: %s', 'wordcamporg' ), Admin\get_url() );
 
 		$sent = wp_mail(
 			array( $user->user_email ),

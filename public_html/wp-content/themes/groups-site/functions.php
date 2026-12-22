@@ -800,22 +800,14 @@ function add_local_navigation_menus( $menus ) {
 	 * provisioning creates, since `page-members.html` only resolves there;
 	 * the item is left out where that page is missing rather than linking
 	 * to a 404. The URL is relative so the navigation extension resolves it
-	 * to the page and marks the item current on the member list. Contact
-	 * works the same way.
+	 * to the page and marks the item current on the member list.
 	 */
-	$pages = array(
-		'members' => __( 'Members', 'wordcamporg' ),
-		'contact' => __( 'Contact', 'wordcamporg' ),
-	);
-	foreach ( $pages as $slug => $label ) {
-		$page = get_page_by_path( $slug );
-
-		if ( $page && 'publish' === $page->post_status ) {
-			$items[] = array(
-				'label' => $label,
-				'url'   => "/$slug/",
-			);
-		}
+	$members_page = get_page_by_path( 'members' );
+	if ( $members_page && 'publish' === $members_page->post_status ) {
+		$items[] = array(
+			'label' => __( 'Members', 'wordcamporg' ),
+			'url'   => '/members/',
+		);
 	}
 
 	/*

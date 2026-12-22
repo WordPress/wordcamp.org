@@ -56,7 +56,7 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Event hero | The same split on a `light-grey-2` band with a `light-grey-1` bottom border: title, host row, and “Part of {group}” on the left; the bare 16:9 image on the right |
 | Inner-page header | News posts, the events archive, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
-| Contact card | Last in the group home sidebar: a “Questions?” sidebar heading, the group's chat links, and “Contact the organizers →”. Hidden until the group has a link or a published Contact page |
+| Contact card | Last in the group home sidebar: a “Contact” sidebar heading, the group's chat links, and “Contact the organizers →”. Hidden until the group has a link or a published Contact page |
 | Contact form | Fields and notices up to 640px wide. Labels above fields, errors under the field they belong to, and a success notice in place of the form |
 | Search button | An icon-only search button takes the field's `light-grey-2` fill. Only a labelled “Search” button is primary blueberry |
 | Footer callout | A ruled list of links, not a row of buttons |
@@ -140,8 +140,8 @@ The group home shows a teaser of the group's About page between “My upcoming e
 
 ### Where a new feature goes
 
-- Something visitors use gets a page of its own, linked from the local navigation, like Members and Contact.
-- The group home links to that page. It doesn't repeat it.
+- Something visitors use gets a page of its own, like Members and Contact.
+- The group home links to that page. It doesn't repeat it. A page linked from the home sidebar, like Contact, doesn't also need a local navigation item.
 - Settings holds setup only. Lists that organizers work through, like contact messages, live in wp-admin, along with the setup for that list.
 - An action on one thing lives where that thing is shown, like the organizer tools on an event.
 

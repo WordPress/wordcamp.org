@@ -41,7 +41,7 @@ $wporg_wrapper = get_block_wrapper_attributes(
 ?>
 <div <?php echo $wporg_wrapper; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by core. ?>>
 	<?php if ( $wporg_is_card ) : ?>
-		<h2 class="wporg-group-contact__heading"><?php esc_html_e( 'Questions?', 'wordcamporg' ); ?></h2>
+		<h2 class="wporg-group-contact__heading"><?php esc_html_e( 'Contact', 'wordcamporg' ); ?></h2>
 	<?php elseif ( $wporg_links ) : ?>
 		<h2 class="wporg-section-heading"><?php esc_html_e( 'Chat with the group', 'wordcamporg' ); ?></h2>
 	<?php endif; ?>

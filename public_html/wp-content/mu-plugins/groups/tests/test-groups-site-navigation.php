@@ -179,24 +179,4 @@ class Test_Groups_Site_Navigation extends Groups_TestCase {
 		$this->assertArrayHasKey( 'global-navigation', $menus );
 		$this->assertSame( 'Kept', $menus['global-navigation'][0]['label'] );
 	}
-
-	/**
-	 * "Contact" follows "Members" for everyone, once its page is published.
-	 */
-	public function test_contact_follows_members() {
-		$this->create_members_page();
-		$page_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_name'   => 'contact',
-				'post_status' => 'draft',
-			)
-		);
-
-		$this->assertSame( array( 'All Events', 'Members', 'Log in' ), $this->get_labels() );
-
-		wp_publish_post( $page_id );
-
-		$this->assertSame( array( 'All Events', 'Members', 'Contact', 'Log in' ), $this->get_labels() );
-	}
 }

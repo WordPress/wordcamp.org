@@ -35,7 +35,6 @@ const RECIPIENTS_OPTION = 'wporg_groups_contact_recipients';
 const LEAD = 'lead';
 
 const MAX_LINKS          = 10;
-const MAX_RECIPIENTS     = 5;
 const MAX_NAME_LENGTH    = 100;
 const MAX_MESSAGE_LENGTH = 5000;
 
@@ -221,27 +220,12 @@ function get_recipients(): array {
  * Store who gets the emails.
  *
  * @param int[] $user_ids Chosen organizers. None goes back to the lead.
- * @return true|WP_Error
  */
-function save_recipients( array $user_ids ) {
+function save_recipients( array $user_ids ): void {
 	$chosen = array_intersect_key( get_organizers(), array_flip( $user_ids ) );
-
-	if ( count( $chosen ) > MAX_RECIPIENTS ) {
-		return new WP_Error(
-			'too_many_recipients',
-			sprintf(
-				/* translators: %d: the most organizers who can be chosen. */
-				__( 'Choose up to %d people to get the emails.', 'wordcamporg' ),
-				MAX_RECIPIENTS
-			)
-		);
-	}
-
 	$stored = array_map( static fn( $user ) => Lead_Organizer\is_lead( $user ) ? LEAD : $user->ID, array_values( $chosen ) );
 
 	update_option( RECIPIENTS_OPTION, $stored, false );
-
-	return true;
 }
 
 /**

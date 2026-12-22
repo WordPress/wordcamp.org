@@ -191,20 +191,6 @@ class Test_Groups_Contact extends Groups_TestCase {
 	}
 
 	/**
-	 * A group can't choose more people than the limit.
-	 */
-	public function test_too_many_recipients_are_refused() {
-		$ids = array();
-
-		for ( $i = 0; $i <= Contact\MAX_RECIPIENTS; $i++ ) {
-			$ids[] = $this->create_member( 'editor', "Organizer $i" )->ID;
-		}
-
-		$this->assertWPError( Admin\save_settings( array( 'recipients' => $ids ) ) );
-		$this->assertFalse( get_option( Contact\RECIPIENTS_OPTION ) );
-	}
-
-	/**
 	 * A refused message isn't saved, and the form keeps what was typed.
 	 */
 	public function test_invalid_message_shows_the_form_again() {

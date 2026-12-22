@@ -250,12 +250,7 @@ function save_settings( array $data ) {
 		return $links;
 	}
 
-	$saved = Contact\save_recipients( array_map( 'absint', (array) ( $data['recipients'] ?? array() ) ) );
-
-	if ( is_wp_error( $saved ) ) {
-		return $saved;
-	}
-
+	Contact\save_recipients( array_map( 'absint', (array) ( $data['recipients'] ?? array() ) ) );
 	update_option( Contact\LINKS_OPTION, $links );
 
 	return true;
@@ -356,11 +351,6 @@ function render_settings_page(): void {
 	$links      = Contact\get_links();
 	$errors     = get_settings_errors( SETTINGS_PAGE );
 
-	// Every organizer of a group without a lead, which is more than can be saved.
-	if ( count( $recipients ) > Contact\MAX_RECIPIENTS ) {
-		$recipients = array();
-	}
-
 	// After an error, show what was typed.
 	if ( $errors ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in `handle_settings_save()`; escaped below.
@@ -400,17 +390,7 @@ function render_settings_page(): void {
 								<?php endif; ?>
 							</label><br>
 						<?php endforeach; ?>
-						<p class="description">
-							<?php
-							echo esc_html(
-								sprintf(
-									/* translators: %d: the most organizers who can be chosen. */
-									__( 'Choose up to %d. If nobody is chosen, the lead organizer gets them.', 'wordcamporg' ),
-									Contact\MAX_RECIPIENTS
-								)
-							);
-							?>
-						</p>
+						<p class="description"><?php esc_html_e( 'If nobody is chosen, the lead organizer gets them.', 'wordcamporg' ); ?></p>
 					</fieldset>
 				</td>
 			</tr>

@@ -18,11 +18,11 @@ const TYPE_META_KEY    = 'wporg_group_location_type';
 const CITY_META_KEY    = 'wporg_group_location_city';
 const COUNTRY_META_KEY = 'wporg_group_location_country';
 
-// Set when an in-person group also meets online.
-const ALSO_ONLINE_META_KEY = 'wporg_group_location_also_online';
-
 const TYPE_PHYSICAL = 'physical';
 const TYPE_ONLINE   = 'online';
+
+// Meets both in person and online.
+const TYPE_HYBRID = 'hybrid';
 
 /**
  * Missing metadata is treated as an unspecified location.
@@ -41,7 +41,7 @@ function get_location( int $site_id = 0 ): ?array {
 		return array( 'type' => TYPE_ONLINE );
 	}
 
-	if ( TYPE_PHYSICAL !== $type ) {
+	if ( TYPE_PHYSICAL !== $type && TYPE_HYBRID !== $type ) {
 		return null;
 	}
 
@@ -53,10 +53,9 @@ function get_location( int $site_id = 0 ): ?array {
 	}
 
 	return array(
-		'type'        => TYPE_PHYSICAL,
+		'type'        => $type,
 		'city'        => $city,
 		'countryCode' => $country_code,
-		'alsoOnline'  => (bool) get_site_meta( $site_id, ALSO_ONLINE_META_KEY, true ),
 	);
 }
 
@@ -80,8 +79,7 @@ function get_country_options(): array {
 /**
  * Normalize and validate a submitted location.
  *
- * Online locations contain only their type; physical locations require a city or area and a recognized country,
- * and can also be online.
+ * Online locations contain only their type; physical and hybrid ones require a city or area and a recognized country.
  */
 function normalize_location( array $location ): array|WP_Error {
 	$type = sanitize_key( $location['type'] ?? '' );
@@ -90,7 +88,7 @@ function normalize_location( array $location ): array|WP_Error {
 		return array( 'type' => TYPE_ONLINE );
 	}
 
-	if ( TYPE_PHYSICAL !== $type ) {
+	if ( TYPE_PHYSICAL !== $type && TYPE_HYBRID !== $type ) {
 		return new WP_Error(
 			'wporg_groups_invalid_location_type',
 			__( 'Choose an in-person or online location.', 'wordcamporg' ),
@@ -104,7 +102,7 @@ function normalize_location( array $location ): array|WP_Error {
 	if ( '' === $city || '' === $country_code ) {
 		return new WP_Error(
 			'wporg_groups_incomplete_location',
-			__( 'A city or area and a country are required for an in-person group.', 'wordcamporg' ),
+			__( 'A city or area and a country are required for a group that meets in person.', 'wordcamporg' ),
 			array( 'status' => 400 )
 		);
 	}
@@ -118,17 +116,16 @@ function normalize_location( array $location ): array|WP_Error {
 	}
 
 	return array(
-		'type'        => TYPE_PHYSICAL,
+		'type'        => $type,
 		'city'        => $city,
 		'countryCode' => $country_code,
-		'alsoOnline'  => rest_sanitize_boolean( $location['alsoOnline'] ?? false ),
 	);
 }
 
 /**
  * Persist a normalized location for the current group.
  *
- * Saving an online location removes any stale in-person metadata.
+ * Saving an online location removes any stale city and country metadata.
  */
 function save_location( array $location ): void {
 	$site_id = get_current_blog_id();
@@ -138,14 +135,12 @@ function save_location( array $location ): void {
 	if ( TYPE_ONLINE === $location['type'] ) {
 		delete_site_meta( $site_id, CITY_META_KEY );
 		delete_site_meta( $site_id, COUNTRY_META_KEY );
-		delete_site_meta( $site_id, ALSO_ONLINE_META_KEY );
 
 		return;
 	}
 
 	update_site_meta( $site_id, CITY_META_KEY, $location['city'] );
 	update_site_meta( $site_id, COUNTRY_META_KEY, $location['countryCode'] );
-	update_site_meta( $site_id, ALSO_ONLINE_META_KEY, (int) $location['alsoOnline'] );
 }
 
 /**
@@ -157,7 +152,6 @@ function clear_location(): void {
 	delete_site_meta( $site_id, TYPE_META_KEY );
 	delete_site_meta( $site_id, CITY_META_KEY );
 	delete_site_meta( $site_id, COUNTRY_META_KEY );
-	delete_site_meta( $site_id, ALSO_ONLINE_META_KEY );
 }
 
 /**
@@ -191,7 +185,7 @@ function get_location_label( int $site_id = 0 ): string {
 		);
 	}
 
-	if ( '' === $label || ! $location['alsoOnline'] ) {
+	if ( '' === $label || TYPE_HYBRID !== $location['type'] ) {
 		return $label;
 	}
 

@@ -736,7 +736,6 @@ class Test_Groups_REST extends Groups_TestCase {
 				'type'        => 'physical',
 				'city'        => 'İstanbul',
 				'countryCode' => 'ZZ',
-				'alsoOnline'  => false,
 			),
 			$location
 		);
@@ -1015,16 +1014,15 @@ class Test_Groups_REST extends Groups_TestCase {
 	}
 
 	/**
-	 * A group saved as both in person and online shows both, until it goes back to one.
+	 * A group that meets both in person and online shows both.
 	 */
 	public function test_group_info_update_saves_in_person_and_online_group() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
 		$location = array(
-			'type'        => 'physical',
+			'type'        => 'hybrid',
 			'city'        => 'Geneva, Lausanne',
 			'countryCode' => 'CH',
-			'alsoOnline'  => true,
 		);
 
 		$this->assertSame( $location, $this->save_group_location( $location ) );
@@ -1033,10 +1031,9 @@ class Test_Groups_REST extends Groups_TestCase {
 			do_blocks( '<!-- wp:wporg/group-location /-->' )
 		);
 
-		$this->assertSame( array( 'type' => 'online' ), $this->save_group_location( array( 'type' => 'online' ) ) );
+		$location['type'] = 'physical';
 
-		unset( $location['alsoOnline'] );
-		$this->assertFalse( $this->save_group_location( $location )['alsoOnline'] );
+		$this->assertSame( $location, $this->save_group_location( $location ) );
 		$this->assertStringNotContainsString( 'Online', do_blocks( '<!-- wp:wporg/group-location /-->' ) );
 	}
 

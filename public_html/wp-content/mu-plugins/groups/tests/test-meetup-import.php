@@ -1792,7 +1792,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 						'type'        => 'physical',
 						'city'        => 'Greenfield',
 						'countryCode' => 'US',
-						'alsoOnline'  => false,
 					),
 					\WordCamp\Groups\Frontend\Group_Location\get_location()
 				);

@@ -259,7 +259,6 @@ class Test_Groups_Group_Info_REST extends WP_UnitTestCase {
 				'type'        => 'physical',
 				'city'        => 'İstanbul',
 				'countryCode' => 'TR',
-				'alsoOnline'  => false,
 			),
 			$response->get_data()['location']
 		);
@@ -360,7 +359,6 @@ class Test_Groups_Group_Info_REST extends WP_UnitTestCase {
 				'type'        => 'physical',
 				'city'        => 'Warsaw',
 				'countryCode' => 'ZZ',
-				'alsoOnline'  => false,
 			),
 			$this->dispatch( 'GET' )->get_data()['location']
 		);

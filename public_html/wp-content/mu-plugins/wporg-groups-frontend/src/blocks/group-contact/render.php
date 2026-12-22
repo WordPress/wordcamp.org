@@ -43,7 +43,7 @@ $wporg_wrapper = get_block_wrapper_attributes( array( 'class' => 'wporg-group-co
 	<?php if ( 'form' === $wporg_variant ) : ?>
 		<section id="<?php echo esc_attr( Contact\FORM_ID ); ?>" class="wporg-group-contact__form-section" aria-label="<?php esc_attr_e( 'Send a message', 'wordcamporg' ); ?>">
 			<?php if ( isset( $_GET[ Contact\SENT_ARG ] ) && ! $wporg_errors->has_errors() ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks a notice. ?>
-				<p class="wporg-group-contact__notice is-success" role="status"><?php esc_html_e( 'Message sent. An organizer will reply to you by email.', 'wordcamporg' ); ?></p>
+				<p class="wporg-group-contact__notice is-success" role="status"><?php esc_html_e( 'Message sent. An organizer will reply.', 'wordcamporg' ); ?></p>
 			<?php else : ?>
 				<?php if ( $wporg_errors->has_errors() ) : ?>
 					<p class="wporg-group-contact__notice is-error" role="alert">

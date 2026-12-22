@@ -409,7 +409,7 @@ function render_settings_page(): void {
 						echo esc_html(
 							sprintf(
 								/* translators: %d: the most links a group can have. */
-								__( 'Where people can talk with your group, like Slack or WhatsApp. Shown on your home page and Contact page. Up to %d. Clear both fields to remove a link.', 'wordcamporg' ),
+								__( 'Where people can talk with your group. Shown on your home page and Contact page. Up to %d. Clear both fields to remove a link.', 'wordcamporg' ),
 								Contact\MAX_LINKS
 							)
 						);

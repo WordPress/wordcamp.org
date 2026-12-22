@@ -526,9 +526,7 @@ page 302s to the login form and proves nothing.
 ## 8. Post-upgrade code audit (mandatory after every bump)
 
 Run locally after bumping the pin and again after the production rollout.
-It would have caught #1874's `Blocks\Event_Query` vs. `Event\Query` before
-production. The point is mechanically verifying *every* call site, not the
-ones you remember.
+Check *every* call site mechanically, not just the ones you remember.
 
 1. **List every GatherPress class imported**, across all three plugins:
    ```bash

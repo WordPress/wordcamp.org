@@ -1,6 +1,6 @@
 ---
 name: create-pr
-description: End-to-end workflow for shipping a non-trivial feature or fix as a pull request in this repo — plan and get sign-off, implement, verify with PHPUnit/phpcs/build, verify manually in a real browser session, open a draft PR with a structured description, and triage/respond to review comments. Use when asked to implement something and open a PR, or to "ship" a change end-to-end.
+description: End-to-end workflow for shipping a non-trivial feature or fix as a pull request in this repo — plan, implement, verify with PHPUnit/phpcs/build, verify manually in a real browser session, open a draft PR with a structured description, and triage/respond to review comments. Use when asked to implement something and open a PR, or to "ship" a change end-to-end.
 ---
 
 # Create a PR
@@ -10,8 +10,10 @@ Phases in order; each catches something the previous can't.
 ## 1. Plan
 
 Skip only for trivial changes. Read the closest existing analogues and copy
-their pattern. `AskUserQuestion` for genuine design forks, `EnterPlanMode`
-for anything multi-file, and explicit sign-off before writing code.
+their pattern. State the plan in a few lines, then start. `AskUserQuestion`
+for genuine design forks. Get sign-off first for steps that can't be undone
+or that others see beyond the requested branch, push and draft PR: merging,
+marking ready, force-pushing, deleting data.
 
 ## 2. Implement
 
@@ -61,8 +63,9 @@ pass the target network's URL or it silently lands on the wrong one.
 Known flakiness:
 - **Coordinates go stale** if the viewport resizes (even unprompted). Prefer
   `find` + click by `ref`; re-screenshot before blaming logic for a failed click.
-- **Login submit can silently no-op** (per-user session-limit quirk). Press
-  `Return` in the password field; confirm "Howdy" in the toolbar.
+- **Login submit can silently no-op.** An overlapping login as the same user
+  drops one of the two sessions. Press `Return` in the password field; if
+  "Howdy" isn't in the toolbar, log in again.
 - **Never click a `window.confirm()` button**: automation can't answer the
   native dialog (`Escape` dismisses it if triggered). Submit the form directly:
   ```js

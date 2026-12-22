@@ -34,7 +34,7 @@
 ## Customizer
 
 - Opening it on a camp whose theme is missing (Seattle, shinynew) switches it to `twentytwentyfour`.
-- Coming Soon preview on `:8443`: `wp.customize.previewer.previewUrl.set()` with `?wccsp-preview`.
+- Coming Soon preview on a non-default port: `wp.customize.previewer.previewUrl.set()` with `?wccsp-preview`.
 - Unsaved tabs leave `auto-draft` changesets: check saved state via WP-CLI or curl.
 - `invalid_nonce` or "not allowed to customize": page and admin-ajax saw different sessions. Mint `logged_in` and `secure_auth` from one `WP_Session_Tokens::create()` token; log out a winning httponly cookie from the admin bar.
 - Headless save: `$GLOBALS['wp_customize'] = new WP_Customize_Manager`, fire `customize_register`, `set_post_value()`, `save_changeset_post( array( 'status' => 'publish' ) )`. Without the global nothing saves.

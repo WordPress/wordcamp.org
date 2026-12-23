@@ -266,3 +266,87 @@ describe( 'group membership join', () => {
 		expect( mockContext.loading ).toBe( false );
 	} );
 } );
+
+describe( 'group membership join celebration', () => {
+	const confetti = () => document.querySelector( '.wporg-group-membership-confetti' );
+	let finishFalling;
+
+	beforeEach( () => {
+		window.sessionStorage.clear();
+		window.matchMedia = jest.fn( () => ( { matches: false } ) );
+		const finished = new Promise( ( resolve ) => {
+			finishFalling = resolve;
+		} );
+		window.Element.prototype.animate = jest.fn( () => ( { finished } ) );
+	} );
+
+	afterEach( () => {
+		confetti()?.remove();
+		delete window.matchMedia;
+		delete window.Element.prototype.animate;
+		jest.restoreAllMocks();
+	} );
+
+	async function join( response ) {
+		const originalLocation = window.location;
+		delete window.location;
+		window.location = { href: 'http://localhost/', origin: 'http://localhost', reload: jest.fn() };
+		mockContext = {
+			isLoggedIn: true,
+			isMember: false,
+			loading: false,
+			restNonce: 'rest-nonce',
+			joinApi: '/wp-json/wporg-groups/v1/members/join',
+		};
+		global.fetch = jest.fn().mockResolvedValue( response );
+
+		try {
+			await loadStore().actions.join();
+			return window.location.reload.mock.calls.length;
+		} finally {
+			window.location = originalLocation;
+		}
+	}
+
+	const joined = { ok: true, json: async () => ( { success: true, memberCount: 2 } ) };
+
+	test( 'drops confetti once, on the page load after joining', async () => {
+		expect( await join( joined ) ).toBe( 1 );
+		expect( confetti() ).toBeNull();
+
+		loadStore();
+		expect( confetti().getAttribute( 'aria-hidden' ) ).toBe( 'true' );
+		expect( confetti().children.length ).toBeGreaterThan( 0 );
+
+		finishFalling();
+		await new Promise( ( resolve ) => setTimeout( resolve ) );
+		expect( confetti() ).toBeNull();
+
+		loadStore();
+		expect( confetti() ).toBeNull();
+	} );
+
+	test( 'does not celebrate a failed join', async () => {
+		jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+		await join( { ok: false, json: async () => ( {} ) } );
+
+		loadStore();
+		expect( confetti() ).toBeNull();
+	} );
+
+	test( 'skips the confetti for visitors who prefer reduced motion', async () => {
+		await join( joined );
+		window.matchMedia.mockReturnValue( { matches: true } );
+
+		loadStore();
+		expect( confetti() ).toBeNull();
+	} );
+
+	test( 'still joins when session storage is blocked', async () => {
+		jest.spyOn( window.Storage.prototype, 'setItem' ).mockImplementation( () => {
+			throw new Error( 'Blocked' );
+		} );
+
+		expect( await join( joined ) ).toBe( 1 );
+	} );
+} );

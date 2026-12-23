@@ -390,6 +390,12 @@ function render_settings_page(): void {
 								<?php endif; ?>
 							</label><br>
 						<?php endforeach; ?>
+						<?php if ( count( $organizers ) > 1 ) : ?>
+							<p>
+								<button type="button" class="button button-small" data-select-recipients="all"><?php esc_html_e( 'Select all', 'wordcamporg' ); ?></button>
+								<button type="button" class="button button-small" data-select-recipients="none"><?php esc_html_e( 'Deselect all', 'wordcamporg' ); ?></button>
+							</p>
+						<?php endif; ?>
 						<p class="description"><?php esc_html_e( 'If nobody is chosen, the lead organizer gets them.', 'wordcamporg' ); ?></p>
 					</fieldset>
 				</td>
@@ -435,6 +441,14 @@ function render_settings_page(): void {
 					update();
 				} );
 				update();
+
+				document.querySelectorAll( '[data-select-recipients]' ).forEach( ( selectButton ) => {
+					selectButton.addEventListener( 'click', () => {
+						document.getElementsByName( 'recipients[]' ).forEach( ( checkbox ) => {
+							checkbox.checked = 'all' === selectButton.dataset.selectRecipients;
+						} );
+					} );
+				} );
 			} )();",
 			Contact\MAX_LINKS
 		)

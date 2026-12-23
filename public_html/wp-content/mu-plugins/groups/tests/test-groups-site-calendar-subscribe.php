@@ -12,7 +12,7 @@ require_once __DIR__ . '/../../wporg-groups-frontend/tests/class-groups-testcase
 require_once __DIR__ . '/trait-groups-site-patterns.php';
 
 /**
- * Coverage for the "Subscribe to calendar" link (#2503).
+ * Coverage for the "Subscribe to calendar" links (#2503).
  *
  * The group home and the events archive link to GatherPress's iCal feed of
  * the event archive. Each group is its own site, so that feed is the group's
@@ -130,24 +130,28 @@ class Test_Groups_Site_Calendar_Subscribe extends Groups_TestCase {
 	}
 
 	/**
-	 * The link hands the event archive's iCal feed to a calendar app over
-	 * `webcal://`, and the field holds the same feed's plain address.
+	 * Every link points at the event archive's iCal feed: Google Calendar's asks
+	 * to add it, the calendar app's opens it over `webcal://`, and the button
+	 * copies its plain address.
 	 */
 	public function test_pattern_links_the_event_archive_ical_feed() {
 		$this->set_permalink_structure( '/%postname%/' );
 
 		$feed_url = get_post_type_archive_feed_link( 'gatherpress_event', 'ical' );
-		$markup   = $this->render_pattern();
-
 		$this->assertSame( 'http://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/', $feed_url );
 
-		$processor = new WP_HTML_Tag_Processor( $markup );
-		$this->assertTrue( $processor->next_tag( 'details' ) );
+		$processor = new WP_HTML_Tag_Processor( $this->render_pattern() );
+		$this->assertTrue( $processor->next_tag( 'a' ) );
+		$this->assertSame(
+			'https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fevents.wordpress.test%2Fgroup%2Fsunshine-coast-qld%2Fevent%2Ffeed%2Fical%2F',
+			$processor->get_attribute( 'href' )
+		);
 		$this->assertTrue( $processor->next_tag( 'a' ) );
 		$this->assertSame( 'webcal://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/', $processor->get_attribute( 'href' ) );
-		$this->assertTrue( $processor->next_tag( 'textarea' ) );
-		$this->assertTrue( $processor->get_attribute( 'readonly' ) );
-		$this->assertStringContainsString( '>' . $feed_url . '</textarea>', $markup );
+		$this->assertTrue( $processor->next_tag( array( 'class_name' => 'groups-site-calendar-subscribe__copy' ) ) );
+		$this->assertSame( $feed_url, $processor->get_attribute( 'data-url' ) );
+		$this->assertStringContainsString( $feed_url, $processor->get_attribute( 'data-failed' ) );
+		$this->assertTrue( $processor->get_attribute( 'hidden' ), 'The button needs JavaScript, so it starts hidden.' );
 	}
 
 	/**
@@ -164,15 +168,19 @@ class Test_Groups_Site_Calendar_Subscribe extends Groups_TestCase {
 	}
 
 	/**
-	 * The address field survives an organizer's Site Editor save, which runs
-	 * the inlined pattern through kses.
+	 * The links survive a Site Editor save by someone without
+	 * `unfiltered_html`, which runs the inlined pattern through kses.
 	 */
-	public function test_address_survives_a_template_save_by_an_organizer() {
+	public function test_links_survive_a_filtered_template_save() {
 		$this->set_permalink_structure( '/%postname%/' );
 
-		$saved = wp_unslash( wp_filter_post_kses( wp_slash( $this->render_pattern() ) ) );
+		$markup = $this->render_pattern();
+		$saved  = wp_unslash( wp_filter_post_kses( wp_slash( $markup ) ) );
 
-		$this->assertStringContainsString( 'http://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/</textarea>', $saved );
+		$this->assertStringContainsString( 'cid=webcal%3A%2F%2Fevents.wordpress.test', $saved );
+		$this->assertStringContainsString( 'href="webcal://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/"', $saved );
+		$this->assertStringContainsString( 'data-url="http://events.wordpress.test/group/sunshine-coast-qld/event/feed/ical/"', $saved );
+		$this->assertStringContainsString( '<button type="button">', $saved );
 	}
 
 	/**
@@ -191,28 +199,29 @@ class Test_Groups_Site_Calendar_Subscribe extends Groups_TestCase {
 	}
 
 	/**
-	 * The group home and the events archive both show it.
+	 * The group home and the events archive both show them.
 	 *
 	 * @dataProvider data_templates
 	 *
 	 * @param string $template The template, relative to the theme.
 	 */
-	public function test_templates_show_the_link( string $template ) {
-		$blocks = $this->parse_groups_site_template( $template );
-		$found  = false;
+	public function test_templates_show_the_links( string $template ) {
+		$found = $this->find_blocks_by_class( $this->parse_groups_site_template( $template ), 'groups-site-calendar-subscribe' );
 
-		while ( $blocks && ! $found ) {
-			$block  = array_shift( $blocks );
-			$blocks = array_merge( $blocks, $block['innerBlocks'] );
-			$found  = 'core/details' === $block['blockName']
-				&& 'groups-site-calendar-subscribe' === ( $block['attrs']['className'] ?? '' );
-		}
-
-		$this->assertTrue( $found, "{$template} has no Subscribe to calendar link." );
+		$this->assertSame( array( 'core/group' ), array_column( $found, 'blockName' ), "{$template} has no Subscribe to calendar links." );
 	}
 
 	/**
-	 * The templates with the link.
+	 * On the group home they sit in the sidebar, not among the events.
+	 */
+	public function test_group_home_shows_the_links_in_the_sidebar() {
+		$sidebar = $this->find_blocks_by_class( $this->parse_groups_site_template( 'templates/front-page.html' ), 'groups-site-sidebar' );
+
+		$this->assertCount( 1, $this->find_blocks_by_class( $sidebar, 'groups-site-calendar-subscribe' ) );
+	}
+
+	/**
+	 * The templates with the links.
 	 */
 	public function data_templates(): array {
 		return array(

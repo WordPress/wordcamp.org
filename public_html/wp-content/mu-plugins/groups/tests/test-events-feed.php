@@ -593,6 +593,30 @@ class Test_Groups_Events_Feed extends Groups_TestCase {
 	}
 
 	/**
+	 * The importer places an online event at its group's city, so a group that also meets online has to send one.
+	 *
+	 * @covers \WordCamp\Groups\Events_Feed\get_group_location
+	 */
+	public function test_online_event_of_a_hybrid_group_includes_the_groups_city() {
+		$brisbane = $this->group_sites['brisbane'];
+
+		update_site_meta( $brisbane, 'wporg_group_location_type', 'hybrid' );
+		update_site_meta( $brisbane, 'wporg_group_location_city', 'Brisbane' );
+		update_site_meta( $brisbane, 'wporg_group_location_country', 'AU' );
+
+		$event_id = $this->create_site_event( $brisbane, array( 'is_online' => true ) );
+		$event    = $this->by_source_id( $this->get_page() )[ $this->source_id( $brisbane, $event_id ) ];
+
+		$this->assertSame(
+			array(
+				'city'         => 'Brisbane',
+				'country_code' => 'AU',
+			),
+			$event['group']['location']
+		);
+	}
+
+	/**
 	 * @covers \WordCamp\Groups\Events_Feed\get_event_venues
 	 */
 	public function test_hybrid_event_keeps_its_venue() {

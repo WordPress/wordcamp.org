@@ -91,6 +91,8 @@ export default function AboutTab() {
 			} );
 	}, [] );
 
+	const meetsInPerson = [ 'physical', 'hybrid' ].includes( form.locationType );
+
 	const handleSave = async () => {
 		setSaving( true );
 		setNotice( '' );
@@ -112,9 +114,9 @@ export default function AboutTab() {
 			if ( locationDirty ) {
 				if ( 'online' === form.locationType ) {
 					data.location = { type: 'online' };
-				} else if ( 'physical' === form.locationType ) {
+				} else if ( meetsInPerson ) {
 					data.location = {
-						type: 'physical',
+						type: form.locationType,
 						city: form.city,
 						countryCode: form.countryCode,
 					};
@@ -143,7 +145,7 @@ export default function AboutTab() {
 
 	const physicalLocationIsIncomplete =
 		locationDirty &&
-		'physical' === form.locationType &&
+		meetsInPerson &&
 		( '' === form.city.trim() || '' === form.countryCode );
 
 	if ( loading ) {
@@ -209,25 +211,27 @@ export default function AboutTab() {
 			{ className: 'wporg-settings-tab__location' },
 			h( 'h3', { className: 'wporg-settings-tab__section-title' }, __( 'Location', 'wordcamporg' ) ),
 			h( RadioControl, {
-				label: __( 'Where is this group based?', 'wordcamporg' ),
+				label: __( 'How does this group meet?', 'wordcamporg' ),
 				help: __( 'This appears in the group header. Individual event venues and online access details are managed with each event.', 'wordcamporg' ),
 				selected: form.locationType,
 				disabled: loadFailed,
 				options: [
 					{ label: __( 'In person', 'wordcamporg' ), value: 'physical' },
 					{ label: __( 'Online', 'wordcamporg' ), value: 'online' },
+					{ label: __( 'In person and online', 'wordcamporg' ), value: 'hybrid' },
 				],
 				onChange: ( v ) => {
 					setLocationDirty( true );
 					setForm( { ...form, locationType: v } );
 				},
 			} ),
-			'physical' === form.locationType &&
+			meetsInPerson &&
 				h(
 					'div',
 					{ className: 'wporg-settings-tab__location-fields' },
 					h( TextControl, {
-						label: __( 'City', 'wordcamporg' ),
+						label: __( 'City or area', 'wordcamporg' ),
+						help: __( 'One city, several cities, or a region.', 'wordcamporg' ),
 						value: form.city,
 						onChange: ( v ) => {
 							setLocationDirty( true );

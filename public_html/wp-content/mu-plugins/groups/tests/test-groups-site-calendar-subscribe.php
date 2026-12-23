@@ -198,17 +198,18 @@ class Test_Groups_Site_Calendar_Subscribe extends Groups_TestCase {
 	 * @param string $template The template, relative to the theme.
 	 */
 	public function test_templates_show_the_link( string $template ) {
-		$blocks = $this->parse_groups_site_template( $template );
-		$found  = false;
+		$found = $this->find_blocks_by_class( $this->parse_groups_site_template( $template ), 'groups-site-calendar-subscribe' );
 
-		while ( $blocks && ! $found ) {
-			$block  = array_shift( $blocks );
-			$blocks = array_merge( $blocks, $block['innerBlocks'] );
-			$found  = 'core/details' === $block['blockName']
-				&& 'groups-site-calendar-subscribe' === ( $block['attrs']['className'] ?? '' );
-		}
+		$this->assertSame( array( 'core/details' ), array_column( $found, 'blockName' ), "{$template} has no Subscribe to calendar link." );
+	}
 
-		$this->assertTrue( $found, "{$template} has no Subscribe to calendar link." );
+	/**
+	 * On the group home it sits in the sidebar, not among the events.
+	 */
+	public function test_group_home_shows_the_link_in_the_sidebar() {
+		$sidebar = $this->find_blocks_by_class( $this->parse_groups_site_template( 'templates/front-page.html' ), 'groups-site-sidebar' );
+
+		$this->assertCount( 1, $this->find_blocks_by_class( $sidebar, 'groups-site-calendar-subscribe' ) );
 	}
 
 	/**

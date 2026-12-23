@@ -371,9 +371,8 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	max-width: 320px;
 }
 
-.groups-site-sidebar .wporg-event-manage,
-.groups-site-sidebar .wporg-group-settings-block,
-.groups-site-sidebar .wporg-group-membership {
+/* Each item fills the rail, however short its content, so its hairline does. */
+.groups-site-sidebar > * {
 	width: 100%;
 }
 
@@ -490,9 +489,10 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 }
 
 /* Each direct child here is a distinct concern — membership status, event
-   management, settings, email preferences — not more lines in the same
-   list, so every one after the first gets its own hairline and padding on
-   top of the block gap, whichever combination a given visitor sees. */
+   management, settings, email preferences, the calendar subscription — not
+   more lines in the same list, so every one after the first gets its own
+   hairline and padding on top of the block gap, whichever combination a
+   given visitor sees. */
 
 .groups-site-sidebar > *:not(:first-child) {
 	padding-top: var(--wp--preset--spacing--20);
@@ -853,9 +853,10 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: pretty;
 }
 
-/* "Subscribe to calendar", on the events archive and the group home: a quiet
-   link-styled disclosure, so it doesn't compete with the event grid. Open, it
-   holds the webcal link and the feed address to copy. */
+/* "Subscribe to calendar", on the events archive and in the group home's
+   sidebar: a quiet link-styled disclosure, so it doesn't compete with the
+   event grid or the Join button. Open, it holds the webcal link and the feed
+   address to copy. */
 
 .groups-site-calendar-subscribe {
 	max-width: 56ch;
@@ -893,6 +894,10 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	font: inherit;
 	overflow-wrap: anywhere;
 	resize: none;
+
+	/* The address wraps to more lines in the sidebar than on the archive.
+	   Browsers without `field-sizing` use the field's `rows`. */
+	field-sizing: content;
 }
 
 .groups-site-events-empty {

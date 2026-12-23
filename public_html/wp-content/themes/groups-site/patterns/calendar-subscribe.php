@@ -5,10 +5,11 @@
  * Categories: groups-site
  * Inserter: no
  *
- * A "Subscribe to calendar" disclosure for the group's upcoming events, on
- * the group home and the events archive (#2503). "Add to calendar" on an
- * event page copies one event; a subscription keeps following the group, so
- * new and changed events show up in the member's calendar on their own.
+ * A "Subscribe to calendar" disclosure for the group's upcoming events, in
+ * the group home's sidebar and on the events archive (#2503). "Add to
+ * calendar" on an event page copies one event; a subscription keeps following
+ * the group, so new and changed events show up in the member's calendar on
+ * their own.
  *
  * The feed is GatherPress's iCal feed of the event archive. Each group is its
  * own site, so it only lists this group's events: the upcoming, published
@@ -53,7 +54,7 @@ $webcal_url = preg_replace( '#^https?://#i', 'webcal://', $feed_url );
 
 	<!-- wp:html -->
 	<label for="groups-site-calendar-subscribe-url"><?php esc_html_e( 'For Google Calendar or another web calendar, add a calendar &ldquo;From URL&rdquo; and paste this address:', 'wordcamporg' ); ?></label>
-	<textarea id="groups-site-calendar-subscribe-url" class="groups-site-calendar-subscribe__url" rows="2" readonly><?php echo esc_textarea( $feed_url ); ?></textarea>
+	<textarea id="groups-site-calendar-subscribe-url" class="groups-site-calendar-subscribe__url" rows="3" readonly><?php echo esc_textarea( $feed_url ); ?></textarea>
 	<!-- /wp:html -->
 </details>
 <!-- /wp:details -->

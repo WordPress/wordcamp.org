@@ -854,7 +854,7 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: pretty;
 }
 
-/* "Subscribe to calendar": a row of links under the events archive's intro, a
+/* "Subscribe to calendar": a row of links at the end of the events archive, a
    column in the group home's sidebar. */
 
 .groups-site-calendar-subscribe {
@@ -862,8 +862,8 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	line-height: 1.55;
 }
 
-.groups-site-page-header .groups-site-calendar-subscribe {
-	margin-block-start: var(--wp--preset--spacing--20);
+.gatherpress-event-query + .groups-site-calendar-subscribe {
+	margin-block-start: var(--wp--preset--spacing--60);
 }
 
 .groups-site-calendar-subscribe__links {

@@ -2,6 +2,7 @@
 
 namespace WordCamp\WCPT\Tests;
 
+use WP_REST_Request;
 use WP_UnitTestCase;
 
 require_once dirname( __DIR__ ) . '/trait-wordcamp-fixtures.php';
@@ -96,7 +97,11 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 	 */
 	public function test_organizer_cannot_upload_on_own_regular_post() {
 		$organizer = $this->become_contributor();
-		$post      = self::factory()->post->create( array( 'post_author' => $organizer ) );
+		$draft     = array(
+			'post_author' => $organizer,
+			'post_status' => 'draft',
+		);
+		$post      = self::factory()->post->create( $draft );
 
 		$request = array(
 			'post'   => $post,
@@ -105,7 +110,52 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 
 		$this->set_request( 'post.php', $request );
 
+		$this->assertTrue( current_user_can( 'edit_post', $post ) );
 		$this->assertFalse( current_user_can( 'upload_files' ) );
+	}
+
+	/**
+	 * Being the author isn't enough, they also have to be able to edit the camp.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\allow_uploads_for_own_wordcamp
+	 */
+	public function test_author_who_cannot_edit_the_wordcamp_cannot_upload() {
+		$organizer = $this->become_contributor();
+		$wordcamp  = $this->create_wordcamp( $organizer );
+
+		wp_get_current_user()->set_role( 'subscriber' );
+
+		$request = array(
+			'post'   => $wordcamp,
+			'action' => 'edit',
+		);
+
+		$this->set_request( 'post.php', $request );
+
+		$this->assertFalse( current_user_can( 'edit_post', $wordcamp ) );
+		$this->assertFalse( current_user_can( 'upload_files' ) );
+	}
+
+	/**
+	 * REST requests don't count, even when they run inside the camp's edit screen.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\get_wordcamp_from_request
+	 */
+	public function test_organizer_cannot_upload_through_rest() {
+		$organizer = $this->become_contributor();
+		$wordcamp  = $this->create_wordcamp( $organizer );
+
+		$request = array(
+			'post'   => $wordcamp,
+			'action' => 'edit',
+		);
+
+		$this->set_request( 'post.php', $request );
+		$this->assertTrue( current_user_can( 'upload_files' ) );
+
+		$response = rest_do_request( new WP_REST_Request( 'POST', '/wp/v2/media' ) );
+
+		$this->assertSame( 'rest_cannot_create', $response->as_error()->get_error_code() );
 	}
 
 	/**
@@ -225,6 +275,143 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 
 		$this->assertTrue( current_user_can( 'edit_post', $wordcamp ) );
 		$this->assertFalse( current_user_can( 'upload_files' ) );
+	}
+
+	/**
+	 * The media modal asks for the current image's details without naming the camp.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\get_wordcamp_for_attachment
+	 */
+	public function test_organizer_can_see_current_image_set_by_someone_else() {
+		$wrangler  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$organizer = $this->become_contributor();
+		$wordcamp  = $this->create_wordcamp( $organizer );
+		$image     = $this->create_image( $wrangler );
+
+		$this->set_details_request( $image );
+		$this->assertFalse( current_user_can( 'upload_files' ) );
+
+		set_post_thumbnail( $wordcamp, $image );
+		$this->assertSame( $image, get_post_thumbnail_id( $wordcamp ) );
+
+		$response = $this->run_ajax_handler( 'wp_ajax_get_attachment' );
+
+		$this->assertTrue( $response['success'] );
+		$this->assertSame( $image, $response['data']['id'] );
+	}
+
+	/**
+	 * Organizers can see the details of their own uploads.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\get_wordcamp_for_attachment
+	 */
+	public function test_organizer_can_see_details_of_own_upload() {
+		$organizer = $this->become_contributor();
+		$image     = $this->create_image( $organizer );
+
+		$this->set_details_request( $image );
+		$this->assertFalse( current_user_can( 'upload_files' ), 'Someone without a camp gets nothing.' );
+
+		$this->create_wordcamp( $organizer );
+		$this->assertTrue( current_user_can( 'upload_files' ) );
+	}
+
+	/**
+	 * The image of someone else's camp stays closed.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\get_wordcamp_for_attachment
+	 */
+	public function test_organizer_cannot_see_details_of_other_images() {
+		$other     = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		$organizer = $this->become_contributor();
+		$image     = $this->create_image( $other );
+		$wordcamp  = $this->create_wordcamp( $other );
+		$this->create_wordcamp( $organizer );
+
+		set_post_thumbnail( $wordcamp, $image );
+		$this->assertSame( $image, get_post_thumbnail_id( $wordcamp ) );
+
+		$this->set_details_request( $image );
+
+		$response = $this->run_ajax_handler( 'wp_ajax_get_attachment' );
+
+		$this->assertFalse( $response['success'] );
+	}
+
+	/**
+	 * Organizers can't attach their upload to a post they can't edit.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_off_other_posts
+	 */
+	public function test_organizer_cannot_move_upload_to_other_post() {
+		$other     = self::factory()->user->create( array( 'role' => 'author' ) );
+		$organizer = $this->become_contributor();
+		$wordcamp  = $this->create_wordcamp( $organizer );
+		$image     = $this->create_image( $organizer, $wordcamp );
+
+		$this->move_image( $image, self::factory()->post->create( array( 'post_author' => $other ) ) );
+		$this->assertSame( $wordcamp, wp_get_post_parent_id( $image ) );
+
+		$this->move_image( $image, $this->create_wordcamp( $other ) );
+		$this->assertSame( $wordcamp, wp_get_post_parent_id( $image ) );
+	}
+
+	/**
+	 * Organizers can move their upload between their own camps, or detach it.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_off_other_posts
+	 */
+	public function test_organizer_can_move_upload_between_own_wordcamps() {
+		$organizer = $this->become_contributor();
+		$image     = $this->create_image( $organizer, $this->create_wordcamp( $organizer ) );
+		$second    = $this->create_wordcamp( $organizer );
+
+		$this->move_image( $image, $second );
+		$this->assertSame( $second, wp_get_post_parent_id( $image ) );
+
+		$this->move_image( $image, 0 );
+		$this->assertSame( 0, wp_get_post_parent_id( $image ) );
+	}
+
+	/**
+	 * Users who could already upload can attach their files as before.
+	 *
+	 * @dataProvider data_real_uploaders
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_off_other_posts
+	 *
+	 * @param string $source Where their `upload_files` comes from.
+	 */
+	public function test_moving_uploads_is_unchanged_for_real_uploaders( $source ) {
+		$other = self::factory()->user->create( array( 'role' => 'author' ) );
+		$user  = $this->become_real_uploader( $source );
+		$image = $this->create_image( $user, $this->create_wordcamp( $user ) );
+		$post  = self::factory()->post->create( array( 'post_author' => $other ) );
+
+		$this->move_image( $image, $post );
+
+		$this->assertSame( $post, wp_get_post_parent_id( $image ) );
+	}
+
+	/**
+	 * Code that runs without a user, like cron, can still move attachments.
+	 *
+	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_off_other_posts
+	 */
+	public function test_moving_uploads_is_unchanged_without_a_user() {
+		$image = $this->create_image( $this->become_contributor() );
+		$post  = self::factory()->post->create();
+
+		wp_set_current_user( 0 );
+
+		wp_update_post(
+			array(
+				'ID'          => $image,
+				'post_parent' => $post,
+			)
+		);
+
+		$this->assertSame( $post, wp_get_post_parent_id( $image ) );
 	}
 
 	/**
@@ -351,14 +538,18 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 	 * Create an image in the media library.
 	 *
 	 * @param int $author_id Who uploaded it.
+	 * @param int $parent_id The post it's attached to.
 	 *
 	 * @return int The attachment ID.
 	 */
-	protected function create_image( $author_id ) {
+	protected function create_image( $author_id, $parent_id = 0 ) {
 		return self::factory()->attachment->create(
 			array(
+				// Core refuses a featured image without a file.
+				'file'           => 'image.jpg',
 				'post_author'    => $author_id,
 				'post_mime_type' => 'image/jpeg',
+				'post_parent'    => $parent_id,
 			)
 		);
 	}
@@ -402,11 +593,61 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Pretend the media modal is asking for the details of one attachment.
+	 *
+	 * @param int $attachment The attachment ID.
+	 */
+	protected function set_details_request( $attachment ) {
+		$request = array(
+			'action' => 'get-attachment',
+			'id'     => $attachment,
+		);
+
+		$this->set_request( 'admin-ajax.php', $request );
+	}
+
+	/**
+	 * Attach an image to another post through core's `save-attachment` handler.
+	 *
+	 * @param int $image      The attachment ID.
+	 * @param int $new_parent The post to attach it to.
+	 */
+	protected function move_image( $image, $new_parent ) {
+		$request = array(
+			'action'  => 'save-attachment',
+			'id'      => $image,
+			'nonce'   => wp_create_nonce( 'update-post_' . $image ),
+			'changes' => array( 'parent' => $new_parent ),
+		);
+
+		$this->set_request( 'admin-ajax.php', $request );
+
+		$response = $this->run_ajax_handler( 'wp_ajax_save_attachment' );
+
+		$this->assertTrue( $response['success'] );
+	}
+
+	/**
 	 * Run core's `query-attachments` handler and return the IDs it responds with.
 	 *
 	 * @return int[]
 	 */
 	protected function get_library_ids() {
+		$response = $this->run_ajax_handler( 'wp_ajax_query_attachments' );
+
+		$this->assertTrue( $response['success'] );
+
+		return wp_list_pluck( $response['data'], 'id' );
+	}
+
+	/**
+	 * Run one of core's AJAX handlers and return its response.
+	 *
+	 * @param callable $handler The handler's function name.
+	 *
+	 * @return array
+	 */
+	protected function run_ajax_handler( $handler ) {
 		require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
 
 		$die_handler = function () {
@@ -421,17 +662,15 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 		ob_start();
 
 		try {
-			// `wp_send_json()` and the handler send headers, which PHPUnit's own output has already sent.
-			@wp_ajax_query_attachments(); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			// The handlers send headers, which PHPUnit's own output has already sent.
+			@$handler(); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		} catch ( \WPDieException $exception ) {
 			unset( $exception );
 		} finally {
 			$response = json_decode( ob_get_clean(), true );
 		}
 
-		$this->assertTrue( $response['success'] );
-
-		return wp_list_pluck( $response['data'], 'id' );
+		return $response;
 	}
 
 	/**

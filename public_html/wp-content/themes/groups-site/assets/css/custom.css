@@ -890,6 +890,7 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	background: none;
 	color: var(--wp--preset--color--blueberry-1);
 	font: inherit;
+	text-align: start;
 	text-decoration: underline;
 	text-decoration-thickness: 1px;
 	text-underline-offset: 0.15em;
@@ -900,9 +901,10 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-decoration: none;
 }
 
-.groups-site-calendar-subscribe__copy [role="status"] {
-	display: block;
+.groups-site-calendar-subscribe .groups-site-calendar-subscribe__status {
+	margin: 0;
 	color: var(--wp--preset--color--charcoal-4);
+	overflow-wrap: anywhere;
 }
 
 .groups-site-events-empty {

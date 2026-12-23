@@ -54,8 +54,9 @@ $failed_text = sprintf( __( 'Couldn&rsquo;t copy the address. It&rsquo;s %s', 'w
 		<li><a href="<?php echo esc_url( $google_url ); ?>" rel="nofollow"><?php esc_html_e( 'Add to Google Calendar', 'wordcamporg' ); ?>&nbsp;<span aria-hidden="true">↗</span></a></li>
 		<li><a href="<?php echo esc_url( $webcal_url ); ?>"><?php esc_html_e( 'Open in your calendar app', 'wordcamporg' ); ?></a></li>
 		<?php // Shown by calendar-subscribe.js: without JavaScript it couldn't copy anything. ?>
-		<li class="groups-site-calendar-subscribe__copy" data-url="<?php echo esc_url( $feed_url ); ?>" data-copied="<?php esc_attr_e( 'Copied. Paste it where your calendar asks for a URL.', 'wordcamporg' ); ?>" data-failed="<?php echo esc_attr( $failed_text ); ?>" hidden><button type="button"><?php esc_html_e( 'Copy feed address', 'wordcamporg' ); ?></button> <span role="status"></span></li>
+		<li class="groups-site-calendar-subscribe__copy" data-url="<?php echo esc_url( $feed_url ); ?>" data-copied="<?php esc_attr_e( 'Copied. Paste it where your calendar asks for a URL.', 'wordcamporg' ); ?>" data-failed="<?php echo esc_attr( $failed_text ); ?>" hidden><button type="button"><?php esc_html_e( 'Copy feed address', 'wordcamporg' ); ?></button></li>
 	</ul>
+	<div class="groups-site-calendar-subscribe__status" role="status"></div>
 	<!-- /wp:html -->
 </div>
 <!-- /wp:group -->

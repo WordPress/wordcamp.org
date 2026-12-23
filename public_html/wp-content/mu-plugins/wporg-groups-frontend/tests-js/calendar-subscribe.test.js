@@ -17,21 +17,26 @@ function mockClipboard( writeText ) {
 
 describe( 'copy feed address button', () => {
 	beforeEach( () => {
-		document.body.innerHTML = `<ul>
-			<li class="groups-site-calendar-subscribe__copy" data-url="${ FEED_URL }" data-copied="Copied." data-failed="It's ${ FEED_URL }" hidden>
-				<button type="button">Copy feed address</button> <span role="status"></span>
-			</li>
-		</ul>`;
+		document.body.innerHTML = `<div class="groups-site-calendar-subscribe">
+			<ul>
+				<li class="groups-site-calendar-subscribe__copy" data-url="${ FEED_URL }" data-copied="Copied." data-failed="It's ${ FEED_URL }" hidden>
+					<button type="button">Copy feed address</button>
+				</li>
+			</ul>
+			<div role="status"></div>
+		</div>`;
 	} );
 
 	afterEach( () => {
 		delete window.navigator.clipboard;
 	} );
 
-	it( 'stays hidden without a clipboard to copy to', () => {
+	it( 'gives the address without a clipboard to copy to', () => {
 		load();
+		document.querySelector( 'button' ).click();
 
-		expect( document.querySelector( 'li' ).hidden ).toBe( true );
+		expect( document.querySelector( 'li' ).hidden ).toBe( false );
+		expect( document.querySelector( '[role="status"]' ).textContent ).toContain( FEED_URL );
 	} );
 
 	it( 'copies the address and says so', async () => {

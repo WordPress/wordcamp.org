@@ -338,6 +338,12 @@ function create_group_site( string $title, string $slug, string $organizer_login
 		Logger\log( 'about_page_failed', compact( 'title', 'slug', 'organizer_login', 'site_id' ) );
 	}
 
+	$contact_page = \WordCamp\Groups\Frontend\Contact\create_page( $organizer->ID );
+
+	if ( is_wp_error( $contact_page ) ) {
+		Logger\log( 'contact_page_failed', compact( 'title', 'slug', 'organizer_login', 'site_id' ) );
+	}
+
 	if ( $switched_locale ) {
 		restore_previous_locale();
 	}

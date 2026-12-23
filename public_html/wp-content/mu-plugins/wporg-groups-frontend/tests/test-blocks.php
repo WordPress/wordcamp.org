@@ -25,6 +25,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		'wporg/event-short-link',
 		'wporg/event-speakers',
 		'wporg/event-topics',
+		'wporg/group-contact',
 		'wporg/group-members',
 		'wporg/group-membership',
 		'wporg/group-location',

@@ -68,6 +68,10 @@ class Test_Group_Site_Provisioning extends Groups_TestCase {
 		$this->assertNotNull( $members_page );
 		$this->assertSame( 'publish', $members_page->post_status );
 
+		$contact_page = get_page_by_path( 'contact' );
+		$this->assertSame( 'publish', $contact_page->post_status );
+		$this->assertTrue( has_block( 'wporg/group-contact', $contact_page ) );
+
 		// The About page is seeded as a draft: invisible to visitors until
 		// published, but the organizer starts from example prose with an
 		// editor's note at the end instead of a blank editor.

@@ -70,6 +70,16 @@ function enqueue_assets() {
 		);
 	}
 
+	if ( is_front_page() || is_post_type_archive( 'gatherpress_event' ) ) {
+		wp_enqueue_script(
+			'groups-site-calendar-subscribe',
+			get_theme_file_uri( 'assets/js/calendar-subscribe.js' ),
+			array(),
+			filemtime( get_theme_file_path( 'assets/js/calendar-subscribe.js' ) ),
+			true
+		);
+	}
+
 	if ( is_singular( 'gatherpress_event' ) ) {
 		wp_enqueue_script(
 			'groups-site-online-event-link',

@@ -475,6 +475,7 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 .groups-site-event-sidebar .wporg-sponsors__heading,
 .groups-site-become-organizer__heading,
 .wporg-group-contact__heading,
+.groups-site-calendar-subscribe__heading,
 .groups-site-sidebar .wporg-group-membership__heading,
 .groups-site-sidebar .wporg-group-membership__preference-heading {
 	box-sizing: border-box;
@@ -853,51 +854,55 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: pretty;
 }
 
-/* "Subscribe to calendar", on the events archive and in the group home's
-   sidebar: a quiet link-styled disclosure, so it doesn't compete with the
-   event grid or the Join button. Open, it holds the webcal link and the feed
-   address to copy. */
+/* "Subscribe to calendar": a row of links under the events archive's intro, a
+   column in the group home's sidebar. */
 
 .groups-site-calendar-subscribe {
-	max-width: 56ch;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
 }
 
-.groups-site-calendar-subscribe summary {
-	width: fit-content;
+.groups-site-page-header .groups-site-calendar-subscribe {
+	margin-block-start: var(--wp--preset--spacing--20);
+}
+
+.groups-site-calendar-subscribe__links {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--wp--preset--spacing--20);
+	padding: 0;
+	list-style: none;
+}
+
+.groups-site-sidebar .groups-site-calendar-subscribe__links {
+	flex-direction: column;
+}
+
+.groups-site-calendar-subscribe__links li {
+	padding: 4px 0;
+	overflow-wrap: anywhere;
+}
+
+/* The button sits among links and reads as one of them. */
+.groups-site-calendar-subscribe__copy button {
+	padding: 0;
+	border: 0;
+	background: none;
 	color: var(--wp--preset--color--blueberry-1);
-	font-weight: 600;
+	font: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.15em;
 	cursor: pointer;
 }
 
-.groups-site-calendar-subscribe summary:hover {
-	color: var(--wp--preset--color--deep-blueberry);
-	text-decoration: underline;
+.groups-site-calendar-subscribe__copy button:hover {
+	text-decoration: none;
 }
 
-.groups-site-calendar-subscribe > * + * {
-	margin-block-start: var(--wp--preset--spacing--10);
-}
-
-.groups-site-calendar-subscribe label {
+.groups-site-calendar-subscribe__copy [role="status"] {
 	display: block;
-}
-
-.groups-site-calendar-subscribe__url {
-	box-sizing: border-box;
-	width: 100%;
-	margin-block-start: 4px;
-	padding: 8px 12px;
-	border: 1px solid var(--wp--preset--color--light-grey-1);
-	border-radius: 2px;
-	background: var(--wp--preset--color--light-grey-2);
-	color: var(--wp--preset--color--charcoal-1);
-	font: inherit;
-	overflow-wrap: anywhere;
-	resize: none;
-
-	/* The address wraps to more lines in the sidebar than on the archive.
-	   Browsers without `field-sizing` use the field's `rows`. */
-	field-sizing: content;
+	color: var(--wp--preset--color--charcoal-4);
 }
 
 .groups-site-events-empty {

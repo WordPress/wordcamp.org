@@ -6,6 +6,9 @@
 
 import { store, getContext } from '@wordpress/interactivity';
 import { fetchGatherPressNonce, goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
+import { celebrateAfterReload, celebrateIfJustJoined } from './confetti';
+
+celebrateIfJustJoined();
 
 store( 'wporg/group-membership', {
 	state: {
@@ -63,6 +66,7 @@ store( 'wporg/group-membership', {
 					ctx.isMember = true;
 					ctx.roleLabel = ctx.memberLabel;
 					ctx.memberCount = data.memberCount;
+					celebrateAfterReload();
 					// Reload to get the full member UI server-rendered.
 					window.location.reload();
 				}

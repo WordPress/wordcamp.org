@@ -1648,11 +1648,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 		$this->watch_publish_notifications();
 
 		try {
-			Meetup_Import\import_events( $this->site_id, $events );
+			$results = Meetup_Import\import_events( $this->site_id, $events );
 		} finally {
 			$queued = $this->stop_watching_publish_notifications();
 		}
 
+		// Reported as the preview said, not as a refreshed draft.
+		$this->assertSame( 'created', $results[0]['status'] );
+		$this->assertSame( 'Published as a past event', Meetup_Import\describe_status( $results[0]['status'], true ) );
 		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 		$this->assertSame( array(), $queued );
 
@@ -2994,7 +2997,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 		);
 		$results = Meetup_Import\import_events( $this->site_id, $events, true );
 
-		$this->assertSame( 'updated', $results[0]['status'] );
+		$this->assertSame( 'created', $results[0]['status'] );
 		$this->assertSame( 3, $results[0]['rsvps']['saved'] );
 		$this->assertSame( 'publish', $this->find_event( '300000001' )->post_status );
 		$this->assertSame( array(), $this->sent_mail );

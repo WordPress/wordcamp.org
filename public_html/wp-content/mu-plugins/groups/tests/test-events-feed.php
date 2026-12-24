@@ -1072,7 +1072,7 @@ class Test_Groups_Events_Feed extends Groups_TestCase {
 
 	/**
 	 * An unlisted group's events are left out (#2566), so the importer drops
-	 * them from events.wordpress.org, and its site can't be used as a cursor.
+	 * them from events.wordpress.org, even when its site is used as a cursor.
 	 * The daily group stats still cover it.
 	 *
 	 * @covers \WordCamp\Groups\Events_Feed\get_feed_site_ids
@@ -1091,7 +1091,7 @@ class Test_Groups_Events_Feed extends Groups_TestCase {
 		$this->assertArrayNotHasKey( $this->source_id( $hobart, $unlisted ), $events );
 		$this->assertNotContains( $hobart, Events_Feed\get_feed_site_ids() );
 		$this->assertContains( $hobart, Events_Feed\get_group_site_ids() );
-		$this->assertWPError( $this->get_page( $hobart ) );
+		$this->assertSame( array(), $this->get_page( $hobart )['events'] );
 
 		// Listed again, its events come back.
 		$this->assertTrue( update_group_listing( $hobart, false ) );
@@ -1126,6 +1126,48 @@ class Test_Groups_Events_Feed extends Groups_TestCase {
 
 		$this->assertNull( $second['next'] );
 		$this->assertSame( array( 'On the second page' ), array_column( $second['events'], 'title' ) );
+	}
+
+	/**
+	 * A group archived or unlisted after a page named it as `next` must not
+	 * break the rest of the pass: the next page starts after it.
+	 *
+	 * @covers \WordCamp\Groups\Events_Feed\get_feed
+	 */
+	public function test_cursor_site_that_left_the_feed_continues_the_pass() {
+		$extra  = array();
+		$needed = Events_Feed\SITES_PER_PAGE + 1 - count( Events_Feed\get_group_site_ids() );
+
+		// Enough sites for a second page.
+		for ( $i = 0; $i < $needed; $i++ ) {
+			$extra[] = $this->create_group_site( 'extra-' . $i );
+		}
+
+		$this->group_sites = array_merge( $this->group_sites, $extra );
+		$site_ids          = Events_Feed\get_group_site_ids();
+		$last              = end( $site_ids );
+		$this->create_site_event( $last, array( 'title' => 'On the second page' ) );
+
+		$cursor = $this->get_page()['next'];
+
+		$this->assertSame( $site_ids[ Events_Feed\SITES_PER_PAGE - 1 ], $cursor );
+
+		update_blog_status( $cursor, 'archived', '1' );
+
+		$archived = $this->get_page( $cursor );
+
+		$this->assertIsArray( $archived, 'An archived cursor site must not fail the pass.' );
+		$this->assertNull( $archived['next'] );
+		$this->assertSame( array( 'On the second page' ), array_column( $archived['events'], 'title' ) );
+
+		update_blog_status( $cursor, 'archived', '0' );
+		$this->assertTrue( update_group_listing( $cursor, true ) );
+		wp_cache_flush_group( Events_Feed\CACHE_GROUP );
+
+		$unlisted = $this->get_page( $cursor );
+
+		$this->assertIsArray( $unlisted, 'An unlisted cursor site must not fail the pass.' );
+		$this->assertSame( array( 'On the second page' ), array_column( $unlisted['events'], 'title' ) );
 	}
 
 	/**

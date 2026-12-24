@@ -202,7 +202,22 @@ function get_feed( WP_REST_Request $request ) {
 	$site_ids = get_feed_site_ids();
 
 	if ( 0 !== $after && ! in_array( $after, $site_ids, true ) ) {
-		return new WP_Error( 'wporg_groups_events_feed_invalid_cursor', 'Invalid cursor.', array( 'status' => 400 ) );
+		$site = get_site( $after );
+
+		if ( ! $site || GROUPS_NETWORK_ID !== (int) $site->network_id || GROUPS_ROOT_BLOG_ID === $after ) {
+			return new WP_Error( 'wporg_groups_events_feed_invalid_cursor', 'Invalid cursor.', array( 'status' => 400 ) );
+		}
+
+		// A group that was archived or unlisted after a page named it as
+		// `next`. Continue from the feed site before it: that lists exactly
+		// the sites after this one, and keeps the cache key one of the feed's.
+		$earlier = array_filter(
+			$site_ids,
+			static function ( int $site_id ) use ( $after ): bool {
+				return $site_id < $after;
+			}
+		);
+		$after   = $earlier ? max( $earlier ) : 0;
 	}
 
 	$cache_key = 'page:' . $after;

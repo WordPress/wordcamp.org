@@ -60,6 +60,51 @@ if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
 }
 
 /*
+ * A date whose event is no longer published (unpublished after the RSVP was
+ * made, say) drops out here, before the past list is cut, so it doesn't take
+ * one of the two places and a list that loses every entry takes its heading
+ * with it. IDs only, so a long history adds no posts to load.
+ */
+$wporg_candidate_ids = array_values(
+	array_unique(
+		array_merge(
+			array_column( $wporg_upcoming, 'event_id' ),
+			array_column( $wporg_past, 'event_id' )
+		)
+	)
+);
+
+$wporg_published_ids = array_flip(
+	get_posts(
+		array(
+			'post_type'      => 'gatherpress_event',
+			'post_status'    => 'publish',
+			'post__in'       => $wporg_candidate_ids,
+			'posts_per_page' => count( $wporg_candidate_ids ),
+			'fields'         => 'ids',
+		)
+	)
+);
+
+$wporg_resolved = static function ( array $entries ) use ( $wporg_published_ids ): array {
+	return array_values(
+		array_filter(
+			$entries,
+			static function ( array $entry ) use ( $wporg_published_ids ): bool {
+				return isset( $wporg_published_ids[ $entry['event_id'] ] );
+			}
+		)
+	);
+};
+
+$wporg_upcoming = $wporg_resolved( $wporg_upcoming );
+$wporg_past     = $wporg_resolved( $wporg_past );
+
+if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
+	return;
+}
+
+/*
  * Two past dates here, so a long history doesn't push the rest of the front
  * page down; the full list has its own page (#2489). Cut before the posts
  * query so a long history adds no posts to load here.
@@ -99,25 +144,6 @@ foreach ( $wporg_event_posts as $wporg_event_post ) {
 	$wporg_events_by_id[ $wporg_event_post->ID ] = $wporg_event_post;
 }
 
-/*
- * A date whose event is no longer published — unpublished after the RSVP was
- * made, say — drops out here rather than in the card loop, so a list that
- * loses every entry takes its heading with it instead of leaving one standing
- * over nothing.
- */
-$wporg_resolved = static function ( array $entries ) use ( $wporg_events_by_id ): array {
-	return array_values(
-		array_filter(
-			$entries,
-			static function ( array $entry ) use ( $wporg_events_by_id ): bool {
-				return isset( $wporg_events_by_id[ $entry['event_id'] ] );
-			}
-		)
-	);
-};
-
-$wporg_upcoming = $wporg_resolved( $wporg_upcoming );
-$wporg_past     = $wporg_resolved( $wporg_past );
 $wporg_sections = array();
 
 // Upcoming first: what the member still has to turn up to outranks what

@@ -975,6 +975,37 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
+	 * An unpublished event doesn't take one of the two places. The list is
+	 * filled from the dates the member can still open, and links to the full
+	 * list only when there are more of those.
+	 */
+	public function test_my_events_block_fills_the_attended_list_past_an_unpublished_event() {
+		$this->attend_three_past_events();
+
+		$newest_id = get_posts(
+			array(
+				'post_type' => 'gatherpress_event',
+				'title'     => 'Newest meetup',
+				'fields'    => 'ids',
+			)
+		)[0];
+
+		wp_update_post(
+			array(
+				'ID'          => $newest_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
+
+		$this->assertStringNotContainsString( 'Newest meetup', $output );
+		$this->assertStringContainsString( 'Middle meetup', $output );
+		$this->assertStringContainsString( 'Oldest meetup', $output );
+		$this->assertStringNotContainsString( home_url( '/attended-events/' ), $output );
+	}
+
+	/**
 	 * Logs in a member who attended three past events, a week apart.
 	 */
 	private function attend_three_past_events(): void {

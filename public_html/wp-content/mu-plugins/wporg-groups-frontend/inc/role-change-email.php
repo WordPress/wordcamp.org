@@ -24,7 +24,7 @@ function bootstrap(): void {
 }
 
 /**
- * Tell an organizer that another organizer lowered their role.
+ * Tell an organizer that someone else lowered their role.
  *
  * @param int    $site_id  Group site ID.
  * @param int    $user_id  The person whose role changed.
@@ -46,7 +46,7 @@ function notify_demoted_organizer( int $site_id, int $user_id, string $old_role,
 	$lines = array(
 		sprintf(
 			/* translators: 1: group name, 2: role name, e.g. "Member". */
-			__( 'Another organizer changed your role in the WordPress group "%1$s" from Organizer to %2$s.', 'wordcamporg' ),
+			__( 'Your role in the WordPress group "%1$s" was changed from Organizer to %2$s.', 'wordcamporg' ),
 			$group,
 			get_role_tier_label( $new_role )
 		),

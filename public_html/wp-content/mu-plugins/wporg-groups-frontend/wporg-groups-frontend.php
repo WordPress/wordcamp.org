@@ -48,6 +48,7 @@ require_once __DIR__ . '/inc/attendance-record.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
 require_once __DIR__ . '/inc/member-bans.php';
+require_once __DIR__ . '/inc/role-change-email.php';
 require_once __DIR__ . '/inc/class-members-controller.php';
 require_once __DIR__ . '/inc/class-ownership-transfer-controller.php';
 require_once __DIR__ . '/inc/notifications.php';
@@ -108,6 +109,7 @@ function bootstrap(): void {
 	Event_Email\bootstrap();
 	Group_Message\bootstrap();
 	Contact\bootstrap();
+	Role_Change_Email\bootstrap();
 	Contact\Admin\bootstrap();
 
 	add_action(

@@ -2252,16 +2252,21 @@ function parse_group_urlname( string $input ): string {
 		$path     = preg_replace( '#[?\#].*$#', '', $path );
 		$segments = array_values( array_filter( explode( '/', trim( $path, '/' ) ) ) );
 
-		if ( ! empty( $segments ) ) {
-			if ( preg_match( '/^[a-z]{2,3}-[a-z]{2,4}$/i', $segments[0] ) ) {
-				array_shift( $segments );
-			} elseif (
-				preg_match( '/^[a-z]{2}$/i', $segments[0] ) &&
-				isset( $segments[1] ) &&
-				! in_array( strtolower( $segments[1] ), $page_names, true )
-			) {
-				array_shift( $segments );
-			}
+		// Drop a locale: always for the /pl-PL/ form, and for other locale-like
+		// segments only when a group follows, as urlnames such as "wp-rio" or
+		// "wp" look like a locale too.
+		if (
+			isset( $segments[0] ) &&
+			(
+				preg_match( '/^[a-z]{2,3}-[A-Z]{2}$/', $segments[0] ) ||
+				(
+					isset( $segments[1] ) &&
+					preg_match( '/^(?:[a-z]{2}|[a-z]{2,3}-[a-z]{2,4})$/i', $segments[0] ) &&
+					! in_array( strtolower( $segments[1] ), $page_names, true )
+				)
+			)
+		) {
+			array_shift( $segments );
 		}
 
 		if ( empty( $segments ) || in_array( strtolower( $segments[0] ), $page_names, true ) ) {

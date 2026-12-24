@@ -261,4 +261,67 @@ class Test_Group_Stats extends Groups_TestCase {
 
 		$this->assertSame( 'Online', Group_Stats\build_summary( $this->site_id )['location'] );
 	}
+
+	/**
+	 * A run that slips into the next hour still refreshes the sites due in the hour it was late for.
+	 *
+	 * @covers \WordCamp\Groups\Group_Stats\refresh_due_sites
+	 */
+	public function test_late_run_refreshes_the_hour_it_missed() {
+		$due_at = strtotime( '2026-03-02 00:00:00 UTC' ) + ( $this->site_id % 24 ) * HOUR_IN_SECONDS;
+
+		Group_Stats\refresh_due_sites( $due_at - 30 * MINUTE_IN_SECONDS );
+		$this->assertSame( '', get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
+
+		// The run for the site's hour comes after that hour ends.
+		Group_Stats\refresh_due_sites( $due_at + HOUR_IN_SECONDS + 5 * MINUTE_IN_SECONDS );
+		$this->assertNotEmpty( get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
+	}
+
+	/**
+	 * Two runs in the same hour refresh its sites once.
+	 *
+	 * @covers \WordCamp\Groups\Group_Stats\refresh_due_sites
+	 */
+	public function test_second_run_in_the_same_hour_does_nothing() {
+		$due_at = strtotime( '2026-03-02 00:00:00 UTC' ) + ( $this->site_id % 24 ) * HOUR_IN_SECONDS;
+
+		Group_Stats\refresh_due_sites( $due_at + MINUTE_IN_SECONDS );
+		$this->assertNotEmpty( get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
+
+		delete_site_meta( $this->site_id, Group_Stats\META_KEY );
+
+		Group_Stats\refresh_due_sites( $due_at + 50 * MINUTE_IN_SECONDS );
+		$this->assertSame( '', get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
+	}
+
+	/**
+	 * A site that throws does not stop the run, and the run still records its hours.
+	 *
+	 * @covers \WordCamp\Groups\Group_Stats\refresh_due_sites
+	 */
+	public function test_site_that_throws_does_not_hold_up_later_hours() {
+		$due_at = strtotime( '2026-03-02 00:00:00 UTC' ) + ( $this->site_id % 24 ) * HOUR_IN_SECONDS;
+		$site   = $this->site_id;
+		$die    = static function ( $meta_id, $object_id ) use ( $site ) {
+			if ( $site === (int) $object_id ) {
+				throw new \RuntimeException( 'Broken site.' );
+			}
+		};
+
+		Group_Stats\refresh_due_sites( $due_at - 30 * MINUTE_IN_SECONDS );
+		delete_site_meta( $this->site_id, Group_Stats\META_KEY );
+		add_action( 'added_blog_meta', $die, 10, 2 );
+
+		try {
+			Group_Stats\refresh_due_sites( $due_at + 2 * HOUR_IN_SECONDS + 5 * MINUTE_IN_SECONDS );
+		} finally {
+			remove_action( 'added_blog_meta', $die, 10 );
+		}
+
+		$this->assertSame(
+			intdiv( $due_at, HOUR_IN_SECONDS ) + 2,
+			(int) get_option( Group_Stats\LAST_HOUR_OPTION )
+		);
+	}
 }

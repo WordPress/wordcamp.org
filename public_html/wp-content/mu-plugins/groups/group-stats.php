@@ -39,6 +39,9 @@ const CRON_HOOK = 'wporg_groups_refresh_stats';
 /** One-off refresh of one site. Central schedules it for "Sync now". */
 const REFRESH_HOOK = 'wporg_groups_refresh_site_stats';
 
+/** Option on the groups root holding the last hour refreshed, in hours since the epoch. */
+const LAST_HOUR_OPTION = 'wporg_groups_stats_last_hour';
+
 add_action( 'init', __NAMESPACE__ . '\schedule_refresh' );
 add_action( CRON_HOOK, __NAMESPACE__ . '\refresh_due_sites' );
 add_action( REFRESH_HOOK, __NAMESPACE__ . '\refresh_site' );
@@ -57,15 +60,39 @@ function schedule_refresh(): void {
 /**
  * Refresh the sites due this hour, so each site is refreshed once a day.
  *
+ * Cron can run late or skip a run, so this also catches up on the hours since
+ * the last run (up to a day), and a second run in the same hour does nothing.
+ *
  * @param int|null $now Unix time.
  */
 function refresh_due_sites( ?int $now = null ): void {
-	$hour = (int) gmdate( 'G', $now ?? time() );
+	$hour     = intdiv( $now ?? time(), HOUR_IN_SECONDS );
+	$last     = (int) get_option( LAST_HOUR_OPTION, $hour - 1 );
+	$site_ids = get_group_site_ids();
 
-	foreach ( get_group_site_ids() as $site_id ) {
-		if ( $site_id % 24 === $hour ) {
-			refresh_site( $site_id );
+	// Record each hour once its sites are done, so a run that dies partway retries
+	// the rest. A site that throws is logged and skipped so it cannot hold up the
+	// hours after it.
+	for ( $due_hour = max( $last + 1, $hour - 23 ); $due_hour <= $hour; $due_hour++ ) {
+		foreach ( $site_ids as $site_id ) {
+			if ( $site_id % 24 !== $due_hour % 24 ) {
+				continue;
+			}
+
+			try {
+				refresh_site( $site_id );
+			} catch ( Throwable $throwable ) {
+				Logger\log(
+					'group_stats_failed',
+					array(
+						'site_id' => $site_id,
+						'error'   => $throwable->getMessage(),
+					)
+				);
+			}
 		}
+
+		update_option( LAST_HOUR_OPTION, $due_hour, false );
 	}
 }
 

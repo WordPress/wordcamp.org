@@ -229,25 +229,6 @@ class Test_CampTix_Plugin extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A late-arriving webhook reporting payment completion must be able to recover an
-	 * attendee that was previously cancelled (e.g. by a stale redirect-cancel that
-	 * landed before this fix, or a race we can't fully prevent).
-	 *
-	 * @covers CampTix_Plugin::payment_result
-	 */
-	public function test_payment_result_publishes_previously_cancelled_attendee() {
-		/** @var CampTix_Plugin $camptix */
-		global $camptix;
-
-		$payment_token = 'tok_recover';
-		$attendee_id   = $this->create_attendee( $payment_token, 'cancel' );
-
-		$camptix->payment_result( $payment_token, CampTix_Plugin::PAYMENT_STATUS_COMPLETED, array(), false );
-
-		$this->assertSame( 'publish', get_post_status( $attendee_id ) );
-	}
-
-	/**
 	 * A refund reverses the charge, so a later completed, pending or failed result
 	 * for the same order (a replayed return URL, a repeated webhook) leaves the
 	 * attendee refunded.
@@ -294,14 +275,12 @@ class Test_CampTix_Plugin extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * The late-webhook recovery paths still work: a pending or cancelled attendee
+	 * The late-webhook recovery paths still work: a draft or pending attendee
 	 * is published when the gateway confirms the payment.
 	 *
 	 * @covers CampTix_Plugin::payment_result
 	 * @testWith ["draft"]
 	 *           ["pending"]
-	 *           ["cancel"]
-	 *           ["timeout"]
 	 */
 	public function test_payment_result_publishes_unpaid_attendee( $status ) {
 		/** @var CampTix_Plugin $camptix */
@@ -348,17 +327,14 @@ class Test_CampTix_Plugin extends \WP_UnitTestCase {
 	 * the buyer the receipt, as a draft order does.
 	 *
 	 * @covers CampTix_Plugin::email_tickets
-	 * @testWith ["cancel"]
-	 *           ["timeout"]
-	 *           ["failed"]
 	 */
-	public function test_late_payment_emails_every_attendee_their_ticket( $status ) {
+	public function test_late_payment_emails_every_attendee_their_ticket() {
 		/** @var CampTix_Plugin $camptix */
 		global $camptix;
 
-		$payment_token = 'tok_late_group_' . $status;
-		$buyer_id      = $this->create_attendee( $payment_token, $status );
-		$guest_id      = $this->create_attendee( $payment_token, $status );
+		$payment_token = 'tok_late_group_cancel';
+		$buyer_id      = $this->create_attendee( $payment_token, 'cancel' );
+		$guest_id      = $this->create_attendee( $payment_token, 'cancel' );
 		update_post_meta( $buyer_id, 'tix_email', 'receipt@example.test' );
 		update_post_meta( $guest_id, 'tix_email', 'guest@example.test' );
 

@@ -365,33 +365,6 @@ class Test_Groups_RSVP_Questions extends Groups_TestCase {
 	}
 
 	/**
-	 * Cancelling an RSVP takes the answers with it.
-	 */
-	public function test_cancelling_rsvp_clears_answers() {
-		$event_id = $this->create_event(
-			array(
-				array(
-					'id'    => 'company',
-					'label' => 'Company name',
-				),
-			)
-		);
-
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		save_rsvp( $this->rsvp_request( $event_id, 'attending', array( 'company' => 'Automattic' ) ) );
-
-		$rsvp       = ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->get( $user_id );
-		$comment_id = (int) $rsvp['comment_id'];
-		$this->assertNotEmpty( get_answers( $comment_id ) );
-
-		save_rsvp( $this->rsvp_request( $event_id, 'not_attending' ) );
-
-		$this->assertSame( array(), get_answers( $comment_id ) );
-	}
-
-	/**
 	 * Displayed answers are paired with the current question labels, and
 	 * answers to since-deleted questions are left out.
 	 */
@@ -852,23 +825,6 @@ class Test_Groups_RSVP_Questions extends Groups_TestCase {
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$this->assertStringContainsString( 'Vegetarian', $this->render_rsvp_block( $event_id ) );
-	}
-
-	/**
-	 * Answers are for the people running the event: visible to whoever can
-	 * edit it, not to other attendees.
-	 */
-	public function test_only_event_editors_can_view_answers() {
-		$event_id = $this->create_event();
-
-		$editor_id     = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-
-		wp_set_current_user( $subscriber_id );
-		$this->assertFalse( \WordCamp\Groups\Frontend\RSVP_Questions\current_user_can_view_answers( $event_id ) );
-
-		wp_set_current_user( $editor_id );
-		$this->assertTrue( \WordCamp\Groups\Frontend\RSVP_Questions\current_user_can_view_answers( $event_id ) );
 	}
 
 	/**

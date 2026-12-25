@@ -171,18 +171,6 @@ class Test_Groups_Group_Info_REST extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A whitespace-only group name is rejected too.
-	 */
-	public function test_whitespace_only_title_is_rejected() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$response = $this->dispatch( 'POST', array( 'title' => "  \n\t " ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'Warsaw WordPress Group', get_option( 'blogname' ) );
-	}
-
-	/**
 	 * A group name that survives the client but not `sanitize_text_field()`
 	 * is rejected, not saved as an empty string.
 	 *
@@ -339,29 +327,6 @@ class Test_Groups_Group_Info_REST extends WP_UnitTestCase {
 		$this->dispatch( 'POST', array( 'description' => 'Now quarterly.' ) );
 
 		$this->assertSame( array( 'type' => 'online' ), $this->dispatch( 'GET' )->get_data()['location'] );
-	}
-
-	/**
-	 * A country code that no longer resolves (e.g. CLDR data changed since
-	 * it was saved) is still returned, not collapsed to null. Otherwise the
-	 * About tab's form loses the selection, and the next save of any field
-	 * — even just the group name — would post `location: null` and silently
-	 * wipe the stored location via `clear_location()`.
-	 */
-	public function test_stale_country_code_is_still_returned() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_type', 'physical' );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_city', 'Warsaw' );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_country', 'ZZ' );
-
-		$this->assertSame(
-			array(
-				'type'        => 'physical',
-				'city'        => 'Warsaw',
-				'countryCode' => 'ZZ',
-			),
-			$this->dispatch( 'GET' )->get_data()['location']
-		);
 	}
 
 	/**

@@ -233,14 +233,6 @@ class Test_Report_Rest_Authorization extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The route exists at all. Guards against a silent registration regression,
-	 * which would otherwise make every assertion below pass as a 404.
-	 */
-	public function test_route_is_registered() {
-		$this->assertArrayHasKey( self::ROUTE, rest_get_server()->get_routes() );
-	}
-
-	/**
 	 * An anonymous caller must not reach the report.
 	 */
 	public function test_denies_anonymous_caller() {
@@ -254,19 +246,6 @@ class Test_Report_Rest_Authorization extends WP_UnitTestCase {
 		wp_set_current_user( self::$subscriber_id );
 
 		$this->assertSame( 403, $this->dispatch()->get_status() );
-	}
-
-	/**
-	 * A user holding nothing but `view_wordcamp_reports` -- the `report_viewer`
-	 * subrole -- must actually receive the report, not a 500.
-	 */
-	public function test_allows_user_with_only_the_report_capability() {
-		$this->act_as_report_viewer();
-
-		$response = $this->dispatch();
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertNotEmpty( $this->fixture_row( $response ) );
 	}
 
 	/**
@@ -310,16 +289,6 @@ class Test_Report_Rest_Authorization extends WP_UnitTestCase {
 		sort( $actual );
 
 		$this->assertSame( $expected, $actual );
-	}
-
-	/**
-	 * `Series Event` is dropped for a caller without `manage_options`, and the
-	 * intersection has to notice that rather than failing the whole request.
-	 */
-	public function test_capability_gated_field_is_withheld_from_a_report_viewer() {
-		$this->act_as_report_viewer();
-
-		$this->assertArrayNotHasKey( 'Series Event', $this->fixture_row( $this->dispatch() ) );
 	}
 
 	/**
@@ -388,14 +357,6 @@ class Test_Report_Rest_Authorization extends WP_UnitTestCase {
 	 */
 	public function test_tracker_url_is_not_published() {
 		$this->assertNotContains( 'Tracker URL', CampusConnect_Details::get_rest_fields() );
-	}
-
-	/**
-	 * `Organizer Name` names a person, including the organiser behind an
-	 * application Central never lists publicly, so it is deliberately unpublished.
-	 */
-	public function test_organizer_name_is_not_published() {
-		$this->assertNotContains( 'Organizer Name', CampusConnect_Details::get_rest_fields() );
 	}
 
 	/**

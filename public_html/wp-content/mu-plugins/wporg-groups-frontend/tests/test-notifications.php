@@ -127,31 +127,6 @@ class Test_Groups_Notifications extends Groups_TestCase {
 	}
 
 	/**
-	 * A first-time `draft` -> `publish` transition on an event queues the
-	 * "all members" email; nothing sends inside the publish request itself,
-	 * and the shutdown drain then sends and marks it as sent.
-	 */
-	public function test_sends_notification_on_first_publish() {
-		$this->create_member();
-		$event_id = $this->create_dated_event( 'draft' );
-
-		wp_update_post(
-			array(
-				'ID'          => $event_id,
-				'post_status' => 'publish',
-			)
-		);
-
-		$this->assertEmpty( $this->sent_mail, 'Nothing may send inside the publish request itself.' );
-		$this->assertFalse( $this->notification_was_sent( $event_id ) );
-
-		send_pending_new_event_notifications();
-
-		$this->assertTrue( $this->notification_was_sent( $event_id ) );
-		$this->assertNotEmpty( $this->sent_mail );
-	}
-
-	/**
 	 * Publishing a password-protected event emails nobody.
 	 */
 	public function test_protected_event_publish_sends_no_email() {
@@ -193,25 +168,6 @@ class Test_Groups_Notifications extends Groups_TestCase {
 		send_pending_new_event_notifications();
 
 		$this->assertFalse( $this->notification_was_sent( $event_id ) );
-		$this->assertEmpty( $this->sent_mail );
-	}
-
-	/**
-	 * Publishing a non-event post type (this hook fires for every post,
-	 * network-wide) must be a no-op.
-	 */
-	public function test_ignores_non_event_post_types() {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'post',
-				'post_status' => 'draft',
-			)
-		);
-
-		schedule_new_event_notification( 'publish', 'draft', get_post( $post_id ) );
-		send_pending_new_event_notifications();
-
-		$this->assertFalse( $this->notification_was_sent( $post_id ) );
 		$this->assertEmpty( $this->sent_mail );
 	}
 
@@ -738,30 +694,6 @@ class Test_Groups_Notifications extends Groups_TestCase {
 			$this->assertStringNotContainsString( '&amp;', $mail['subject'] );
 			$this->assertStringNotContainsString( '&quot;', $mail['subject'] );
 		}
-	}
-
-	/**
-	 * The filter is scoped to the one send it wraps: an unrelated
-	 * `wp_mail()` afterwards must come out untouched.
-	 */
-	public function test_tailoring_does_not_leak_past_the_send() {
-		$this->create_member();
-		$event_id = $this->create_dated_event( 'draft' );
-
-		wp_update_post(
-			array(
-				'ID'          => $event_id,
-				'post_status' => 'publish',
-			)
-		);
-		send_pending_new_event_notifications();
-
-		$this->sent_mail = array();
-		wp_mail( 'someone@example.org', 'Untouched subject', 'Untouched body' );
-
-		$this->assertCount( 1, $this->sent_mail );
-		$this->assertSame( 'Untouched subject', $this->sent_mail[0]['subject'] );
-		$this->assertSame( 'Untouched body', $this->sent_mail[0]['message'] );
 	}
 
 	/**

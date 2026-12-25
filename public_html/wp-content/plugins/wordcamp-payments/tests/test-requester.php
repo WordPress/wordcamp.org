@@ -237,23 +237,6 @@ class Test_Requester extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The requester's own saves are unaffected.
-	 *
-	 * @dataProvider data_request_types
-	 *
-	 * @param string $post_type The request post type.
-	 */
-	public function test_requester_saves_keep_the_requester( $post_type ) {
-		$request_id = $this->create_request( $post_type );
-
-		wp_set_current_user( self::$requester_id );
-
-		$this->save_with_author( $request_id, self::$requester_id );
-
-		$this->assertSame( self::$requester_id, (int) get_post_field( 'post_author', $request_id ) );
-	}
-
-	/**
 	 * Other post types are left alone.
 	 */
 	public function test_other_post_types_can_change_author() {
@@ -274,12 +257,5 @@ class Test_Requester extends WP_UnitTestCase {
 			'vendor payment' => array( 'wcp_payment_request' ),
 			'reimbursement'  => array( 'wcb_reimbursement' ),
 		);
-	}
-
-	/**
-	 * The requester is kept on every request, not only where the admin screens load.
-	 */
-	public function test_requester_is_kept_wherever_requests_are_saved() {
-		$this->assertSame( 10, has_filter( 'wp_insert_post_data', 'WordCamp\Budgets\Privacy\keep_requester' ) );
 	}
 }

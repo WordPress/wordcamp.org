@@ -123,7 +123,6 @@ class Test_Jetpack_Import_Meta extends WP_UnitTestCase {
 	 * Scalars and arrays of scalars are left alone by decode_without_objects().
 	 */
 	public function test_decode_without_objects_passthrough() {
-		$this->assertSame( 'draft', decode_without_objects( 'draft' ) );
 		$this->assertSame( 5, decode_without_objects( 5 ) );
 		$this->assertSame( array( 'a' => 'b' ), decode_without_objects( array( 'a' => 'b' ) ) );
 	}

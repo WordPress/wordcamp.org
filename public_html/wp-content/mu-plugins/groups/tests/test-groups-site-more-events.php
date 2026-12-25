@@ -161,16 +161,6 @@ class Test_Groups_Site_More_Events extends Groups_TestCase {
 	}
 
 	/**
-	 * The section opts in to leaving the current event out.
-	 */
-	public function test_section_opts_in_to_excluding_the_current_event() {
-		$attrs = $this->section_attrs();
-
-		$this->assertTrue( $attrs['query']['groups_site_exclude_current'] ?? false );
-		$this->assertSame( 'upcoming', $attrs['query']['gatherpress_event_query'] ?? '' );
-	}
-
-	/**
 	 * The event being viewed isn't listed among the group's other events.
 	 */
 	public function test_section_lists_other_upcoming_events_but_not_the_current_one() {

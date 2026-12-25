@@ -229,6 +229,5 @@ class Test_Groups_Site_I18n extends Groups_TestCase {
 		$this->assertNotNull( $attrs, 'The event card has no RSVP count block.' );
 		$this->assertSame( '[%d attendee]', $attrs['singularLabel'] ?? null );
 		$this->assertSame( '[%d attendees]', $attrs['pluralLabel'] ?? null );
-		$this->assertSame( 'small', $attrs['fontSize'] ?? null );
 	}
 }

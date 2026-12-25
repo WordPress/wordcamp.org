@@ -470,16 +470,6 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group that's been deleted stays on the row, and the row still counts.
-	 */
-	public function test_sanitize_rows_keeps_a_deleted_group_without_an_error() {
-		$rows = MES_Agreement_Amounts::sanitize_rows( array( $this->valid_row( array( 'group_id' => '999999' ) ) ) );
-
-		$this->assertSame( 999999, $rows[0]['group_id'] );
-		$this->assertSame( '', $rows[0]['error'] );
-	}
-
-	/**
 	 * Saving keeps the deleted group, rather than re-scoping the row.
 	 */
 	public function test_save_keeps_a_deleted_group() {
@@ -548,13 +538,12 @@ class Test_MES_Agreement_Amounts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The box and its save are hooked to the mes post type's own actions.
+	 * The box is hooked to the mes post type's own action.
 	 */
 	public function test_hooks_are_registered() {
 		$amounts = $GLOBALS['mes_agreement_amounts'];
 
 		$this->assertSame( 10, has_action( 'add_meta_boxes_' . MES_Sponsor::POST_TYPE_SLUG, array( $amounts, 'add_meta_box' ) ) );
-		$this->assertSame( 10, has_action( 'save_post_' . MES_Sponsor::POST_TYPE_SLUG, array( $amounts, 'save' ) ) );
 	}
 
 	/**

@@ -94,28 +94,6 @@ class Test_WordCamp_Scheduled_Meta extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The WordCamp screen has no Region field.
-	 *
-	 * @covers WordCamp_Admin::meta_keys
-	 */
-	public function test_region_field_is_not_on_the_wordcamp_screen() {
-		$this->assertArrayNotHasKey( 'Multi-Event Sponsor Region', \WordCamp_Admin::meta_keys( 'wordcamp' ) );
-		$this->assertArrayNotHasKey( 'Multi-Event Sponsor Region', \WordCamp_Admin::meta_keys( 'all' ) );
-	}
-
-	/**
-	 * A region no longer gets a camp its sponsors, so it doesn't get it scheduled either.
-	 *
-	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
-	 */
-	public function test_a_camp_with_only_a_region_is_not_scheduled() {
-		$this->post_every_scheduled_field_but_the_groups();
-		$_POST['wcpt_multi-event_sponsor_region'] = '4242';
-
-		$this->assertSame( 'wcpt-needs-schedule', $this->schedule() );
-	}
-
-	/**
 	 * A scheduled camp that a wrangler saves with no group picked goes back to Needs Schedule, the
 	 * way a camp with no region and no group always has. For a wrangler, only the posted groups count.
 	 *

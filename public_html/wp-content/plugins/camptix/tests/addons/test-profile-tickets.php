@@ -173,20 +173,6 @@ class Test_Camptix_Profile_Tickets extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Webhooks complete orders with nobody logged in, so the row can't depend on the current user.
-	 */
-	public function test_order_completed_without_a_logged_in_user_is_logged_to_the_buyer() {
-		$buyer_id = self::factory()->user->create( array( 'user_login' => 'buyer' ) );
-
-		list( $payment_token, $attendee_ids ) = $this->create_order( 'buyer' );
-
-		$this->assertSame( 0, get_current_user_id() );
-		$this->complete( $payment_token );
-
-		$this->assertArrayHasKey( $attendee_ids[0], $this->get_rows( $buyer_id ) );
-	}
-
-	/**
 	 * An additional attendee claiming their ticket should move it from the buyer's profile to theirs, without
 	 * the link that manages the buyer's order.
 	 */

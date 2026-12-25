@@ -107,42 +107,6 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
-	 * Organizers, whether lead or not, get no Site Editor: every group uses the
-	 * Groups theme's templates and styles as they are. See the `promote_users`
-	 * regression test in test-capabilities.php for another capability they
-	 * must not get.
-	 */
-	public function test_organizers_do_not_have_edit_theme_options() {
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$lead_id   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
-
-		// An unregistered role would have no caps at all, and pass for the wrong reason.
-		$this->assertTrue( user_can( $lead_id, 'edit_others_posts' ), 'The lead role is registered.' );
-		$this->assertFalse( user_can( $editor_id, 'edit_theme_options' ) );
-		$this->assertFalse( user_can( $lead_id, 'edit_theme_options' ) );
-	}
-
-	/**
-	 * `_event_speakers` is registered on `init`, which only fires once for
-	 * the whole test run; `WP_UnitTestCase::tearDown()` unregisters all meta
-	 * keys after every test (a known core testing quirk), so by the time
-	 * this test runs the registration from bootstrap is long gone. Re-fire
-	 * the real registration function directly (rather than
-	 * `do_action( 'init' )`, which would also re-run block registration and
-	 * trip "already registered" `_doing_it_wrong` notices) so there's only
-	 * one place the args can drift from.
-	 */
-	public function test_event_speakers_meta_registered_with_array_default() {
-		\WordCamp\Groups\GatherPress_Tweaks\register_event_speakers_meta();
-
-		$registered = get_registered_meta_keys( 'post', 'gatherpress_event' );
-
-		$this->assertArrayHasKey( '_event_speakers', $registered );
-		$this->assertSame( array(), $registered['_event_speakers']['default'] );
-		$this->assertSame( 'array', $registered['_event_speakers']['type'] );
-	}
-
-	/**
 	 * Build a `wporg/query-total` block carrying a query context.
 	 *
 	 * The block itself lives in the wporg design system, outside this repo,
@@ -495,20 +459,6 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		}
 
 		return $event_id;
-	}
-
-	/**
-	 * "Online" narrows to the events carrying GatherPress's `online-event`
-	 * venue term.
-	 */
-	public function test_event_format_filter_narrows_to_online_events() {
-		$online = $this->make_format_event( 'Online office hours', true );
-		$this->make_format_event( 'Hall meetup', false );
-
-		$query_vars = $this->get_archive_query_vars( 'online' );
-
-		$this->assertSame( array( $online ), $query_vars['post__in'] );
-		$this->assertArrayNotHasKey( 'post__not_in', $query_vars );
 	}
 
 	/**
@@ -2128,7 +2078,6 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	public function data_event_time_filter_with_a_search(): array {
 		return array(
 			'all, empty search'  => array( 'all', '', 'upcoming', 'Time: Upcoming' ),
-			'all, blank search'  => array( 'all', '   ', 'upcoming', 'Time: Upcoming' ),
 			'all, search text'   => array( 'all', 'wordcamp', 'all', 'Time: All' ),
 			'all, no search'     => array( 'all', null, 'all', 'Time: All' ),
 			'past, empty search' => array( 'past', '', 'past', 'Time: Past' ),

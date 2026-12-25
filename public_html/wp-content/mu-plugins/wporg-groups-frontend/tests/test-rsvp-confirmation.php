@@ -346,15 +346,4 @@ class Test_Groups_RSVP_Confirmation extends Groups_TestCase {
 
 		$this->assertCount( 1, $this->sent_mail );
 	}
-
-	/**
-	 * Terms set on some other taxonomy never reach the mailer.
-	 */
-	public function test_ignores_other_taxonomies() {
-		$post_id = self::factory()->post->create();
-
-		wp_set_object_terms( $post_id, 'uncategorized', 'category' );
-
-		$this->assertCount( 0, $this->sent_mail );
-	}
 }

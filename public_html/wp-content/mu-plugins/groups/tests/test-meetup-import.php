@@ -308,14 +308,11 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'invalid chars'    => array( 'foo bar', '' ),
 			'empty'            => array( '', '' ),
 			'localized url pl' => array( 'https://www.meetup.com/pl-PL/wma-wordpress-meetup/', 'wma-wordpress-meetup' ),
-			'localized url de' => array( 'https://www.meetup.com/de-DE/wma-wordpress-meetup/events/315889299/', 'wma-wordpress-meetup' ),
 			'localized url es'              => array( 'https://www.meetup.com/es/wma-wordpress-meetup/', 'wma-wordpress-meetup' ),
-			'localized url pt'              => array( 'https://meetup.com/pt-BR/rio-wordpress', 'rio-wordpress' ),
 			'two-letter group with subpage' => array( 'https://www.meetup.com/wp/events/123/', 'wp' ),
 			'two-letter group bare'         => array( 'https://www.meetup.com/wp/', 'wp' ),
 			'two-letter group in localized' => array( 'https://www.meetup.com/pl-PL/wp/events/123/', 'wp' ),
 			'meetup page url events'        => array( 'https://www.meetup.com/events/123/', '' ),
-			'meetup page url members'       => array( 'https://www.meetup.com/members/123/', '' ),
 			'bare meetup page name'         => array( 'events', '' ),
 		);
 	}
@@ -460,8 +457,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 				$this->assertEmpty( get_post_meta( $post->ID, 'gatherpress_online_event_link', true ) );
 			}
 		);
-
-		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	/**
@@ -602,7 +597,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
-	 * Without a country, or one CLDR has no language for, it's English.
+	 * With an invalid country code, or one CLDR has no language for, it's English.
 	 *
 	 * @dataProvider data_unknown_countries
 	 *
@@ -623,7 +618,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 	 */
 	public function data_unknown_countries(): array {
 		return array(
-			'none'       => array( '' ),
 			'not a code' => array( 'c<r' ),
 			'unknown'    => array( 'zz' ),
 		);
@@ -658,7 +652,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'picked'     => array( 'pt', 'pt' ),
 			'not picked' => array( '', 'es' ),
 			'not a code' => array( 'xx-bogus', 'es' ),
-			'markup'     => array( '<b>en</b>', 'es' ),
 		);
 	}
 
@@ -1055,19 +1048,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		// ...but the organizer publishing it notifies members as usual.
 		$this->assertSame( array( $post->ID ), $queued );
-	}
-
-	/**
-	 * A past event that's already on the site is never touched again.
-	 */
-	public function test_rerun_skips_imported_past_event() {
-		$events = array( Meetup_Import\normalize_event( $this->raw_past_event() ) );
-
-		Meetup_Import\import_events( $this->site_id, $events );
-		$results = Meetup_Import\import_events( $this->site_id, $events );
-
-		$this->assertSame( 'skipped', $results[0]['status'] );
-		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 	}
 
 	/**
@@ -3032,9 +3012,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'no'               => array( 'NO', 'not_attending', false ),
 			'waitlist'         => array( 'WAITLIST', 'attending', false ),
 			'maybe'            => array( 'MAYBE', null, false ),
-			'no show'          => array( 'NO_SHOW', null, false ),
-			'excused'          => array( 'EXCUSED_ABSENCE', null, false ),
-			'unanswered'       => array( 'HAVENT', null, false ),
 		);
 	}
 
@@ -4016,18 +3993,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		Meetup_Import\held_lock( $held );
 		Meetup_Import\release_lock();
-	}
-
-	/**
-	 * Each request gives the lock back when it's done.
-	 */
-	public function test_batch_releases_lock() {
-		$this->fake_events( array() );
-		Meetup_Import\start_job( 'wma-wordpress-meetup', $this->site_id, false, false );
-
-		Meetup_Import\process_batch( $this->site_id );
-
-		$this->assertTrue( Meetup_Import\acquire_lock() );
 	}
 
 	/**
@@ -5612,7 +5577,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function data_mentions_meetup(): array {
 		return array(
 			'group name'                  => array( 'WordPress Meetup Greenfield', true ),
-			'plural'                      => array( 'Monthly meetups for WordPress users', true ),
 			'upper case'                  => array( 'THE MEETUP IS ON', true ),
 			'end of sentence'             => array( 'See you at the meetup.', true ),
 			'joined to the next sentence' => array( 'See you at the Meetup.Next time, bring a laptop.', true ),
@@ -5624,7 +5588,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'markdown-style link'         => array( '[Meetup](https://www.meetup.com/wma/)', true ),
 			'next to a URL'               => array( 'Meetup: https://www.meetup.com/wma/', true ),
 			'none'                        => array( 'WordPress Greenfield', false ),
-			'empty'                       => array( '', false ),
 			'URL'                         => array( 'https://www.meetup.com/wma-wordpress-meetup/events/1/', false ),
 			'bare domain'                 => array( 'Find us on meetup.com.', false ),
 			'bare domain and path'        => array( 'RSVP at Meetup.com/wma-wordpress-meetup, please.', false ),

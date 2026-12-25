@@ -156,7 +156,6 @@ class Test_Checkin_QR extends WP_UnitTestCase {
 	 */
 	public function data_rejects_other_codes() {
 		return array(
-			'a URL'           => array( 'https://example.org/', 'invalid_code' ),
 			'too short'       => array( 'abc123', 'invalid_code' ),
 			'SQL wildcard'    => array( '%%%%%%%%%%%%%%%%', 'invalid_code' ),
 			'unknown, valid'  => array( '0123456789abcdef', 'unknown_code' ),

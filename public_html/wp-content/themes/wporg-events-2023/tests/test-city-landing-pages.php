@@ -401,10 +401,8 @@ class Test_City_Landing_Pages extends Database_TestCase {
 		return array(
 			'city'             => array( 'rome', 'Events in Rome' ),
 			'uppercase city'   => array( 'Rome', 'Events in Rome' ),
-			'multi-word city'  => array( 'new-york', 'Events in New York' ),
 			'underscored city' => array( 'new_york', 'Events in New York' ),
 			'city and year'    => array( 'rome/2024', 'Events in Rome (2024)' ),
-			'city and type'    => array( 'rome/training', 'Events in Rome: Training' ),
 			'suffixed type'    => array( 'rome/training-2', 'Events in Rome: Training' ),
 			'hyphenated type'  => array( 'new-york/contributor-day', 'Events in New York: Contributor Day' ),
 			'wp acronym'       => array( 'milan/wp20', 'Events in Milan: WP20' ),

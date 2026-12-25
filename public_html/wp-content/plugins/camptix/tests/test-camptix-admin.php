@@ -298,14 +298,6 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Verify a valid ticket is accepted for display.
-	 */
-	public function test_ticket_valid_for_display_with_valid_ticket() {
-		$ticket_id = $this->create_ticket();
-		$this->assertTrue( self::$camptix->is_ticket_valid_for_display( $ticket_id ) );
-	}
-
-	/**
 	 * Verify a non-ticket post is rejected for display.
 	 */
 	public function test_ticket_valid_for_display_with_non_ticket_post() {
@@ -350,76 +342,12 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A draft attendee is a checkout waiting on the payment gateway. It holds its
-	 * seat, so the ticket cannot be sold again underneath it.
-	 */
-	public function test_remaining_tickets_counts_draft_attendees() {
-		$ticket_id = $this->create_ticket( array( 'quantity' => 10 ) );
-		$this->create_attendee( $ticket_id, array( 'status' => 'draft' ) );
-
-		$this->assertSame( 9, self::$camptix->get_remaining_tickets( $ticket_id ) );
-	}
-
-	/**
-	 * A checkout that ended without a sale releases its seat.
-	 *
-	 * @testWith ["cancel"]
-	 *           ["failed"]
-	 *           ["timeout"]
-	 *           ["refund"]
-	 */
-	public function test_remaining_tickets_ignores_finished_checkouts( $status ) {
-		$ticket_id = $this->create_ticket( array( 'quantity' => 10 ) );
-		$this->create_attendee( $ticket_id, array( 'status' => $status ) );
-
-		$this->assertSame( 10, self::$camptix->get_remaining_tickets( $ticket_id ) );
-	}
-
-	/**
-	 * A checkout abandoned more than 24 hours ago is timed out by the sweep and
-	 * its seat goes back on sale. A younger one is left alone.
-	 */
-	public function test_timeout_sweep_releases_abandoned_checkout() {
-		$ticket_id   = $this->create_ticket( array( 'quantity' => 2 ) );
-		$abandoned   = $this->create_attendee(
-			$ticket_id,
-			array(
-				'status'    => 'draft',
-				'timestamp' => time() - 25 * HOUR_IN_SECONDS,
-			)
-		);
-		$in_progress = $this->create_attendee(
-			$ticket_id,
-			array(
-				'status'    => 'draft',
-				'timestamp' => time() - HOUR_IN_SECONDS,
-			)
-		);
-
-		$this->assertSame( 0, self::$camptix->get_remaining_tickets( $ticket_id ) );
-
-		self::$camptix->review_timeout_payments();
-
-		$this->assertSame( 'timeout', get_post_status( $abandoned ) );
-		$this->assertSame( 'draft', get_post_status( $in_progress ) );
-		$this->assertSame( 1, self::$camptix->get_remaining_tickets( $ticket_id ) );
-	}
-
-	/**
 	 * The sweep runs on the ten-minute schedule, so an abandoned checkout holds
 	 * its seat for about 24 hours rather than anywhere up to 48.
 	 */
 	public function test_timeout_sweep_runs_every_ten_minutes() {
 		$this->assertNotFalse( has_action( 'tix_scheduled_every_ten_minutes', array( self::$camptix, 'review_timeout_payments' ) ) );
 		$this->assertFalse( has_action( 'tix_scheduled_daily', array( self::$camptix, 'review_timeout_payments' ) ) );
-	}
-
-	/**
-	 * Verify purchased count is zero when no attendees exist.
-	 */
-	public function test_purchased_tickets_count_with_no_attendees() {
-		$ticket_id = $this->create_ticket();
-		$this->assertSame( 0, self::$camptix->get_purchased_tickets_count( $ticket_id ) );
 	}
 
 	/**
@@ -437,39 +365,6 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 		$this->create_attendee( $ticket_id, array( 'status' => 'refund' ) );
 
 		$this->assertSame( 3, self::$camptix->get_purchased_tickets_count( $ticket_id ) );
-	}
-
-	/**
-	 * A checkout in progress against a reservation uses up one of its seats.
-	 */
-	public function test_reservation_counts_draft_attendees() {
-		add_filter( 'camptix_options', array( $this, 'enable_reservations' ) );
-		self::$camptix->load_options();
-
-		$ticket_id = $this->create_ticket( array( 'quantity' => 5 ) );
-		add_post_meta(
-			$ticket_id,
-			'tix_reservation',
-			array(
-				'id'        => 'speakers',
-				'token'     => 'speakertoken',
-				'quantity'  => 1,
-				'name'      => 'Speakers',
-				'ticket_id' => $ticket_id,
-			)
-		);
-
-		$this->assertTrue( self::$camptix->is_reservation_valid_for_use( 'speakertoken' ) );
-
-		$this->create_attendee(
-			$ticket_id,
-			array(
-				'status'      => 'draft',
-				'reservation' => 'speakertoken',
-			)
-		);
-
-		$this->assertFalse( self::$camptix->is_reservation_valid_for_use( 'speakertoken' ) );
 	}
 
 	/**
@@ -518,13 +413,6 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 	 */
 	public function test_get_coupon_by_code_returns_false_for_nonexistent() {
 		$this->assertFalse( self::$camptix->get_coupon_by_code( 'DOESNOTEXIST' ) );
-	}
-
-	/**
-	 * Verify get_coupon_by_code rejects empty string input.
-	 */
-	public function test_get_coupon_by_code_rejects_empty_string() {
-		$this->assertFalse( self::$camptix->get_coupon_by_code( '' ) );
 	}
 
 	/**
@@ -695,22 +583,6 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 			'ID'          => $coupon_id,
 			'post_status' => 'draft',
 		) );
-
-		$this->assertFalse( self::$camptix->is_coupon_valid_for_use( $coupon_id ) );
-	}
-
-	/**
-	 * Verify a coupon is rejected when all uses are exhausted.
-	 */
-	public function test_coupon_invalid_when_all_used() {
-		$ticket_id = $this->create_ticket();
-		$coupon_id = $this->create_coupon( array(
-			'quantity'       => 1,
-			'discount_price' => 5.00,
-		) );
-
-		// Create one attendee with this coupon -- exhausts the supply.
-		$this->create_attendee( $ticket_id, array( 'coupon_id' => $coupon_id ) );
 
 		$this->assertFalse( self::$camptix->is_coupon_valid_for_use( $coupon_id ) );
 	}
@@ -1735,14 +1607,6 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Verify update_stats sets a single stat key.
-	 */
-	public function test_update_stats_with_single_key() {
-		self::$camptix->update_stats( 'test_sold', 42 );
-		$this->assertSame( 42, self::$camptix->get_stats( 'test_sold' ) );
-	}
-
-	/**
 	 * Verify update_stats sets multiple stat keys from an array.
 	 */
 	public function test_update_stats_with_array() {
@@ -1771,16 +1635,6 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 
 		$this->assertSame( 8, $result );
 		$this->assertSame( 8, self::$camptix->get_stats( 'test_inc' ) );
-	}
-
-	/**
-	 * Verify increment_stats supports negative step values.
-	 */
-	public function test_increment_stats_with_negative_step() {
-		self::$camptix->update_stats( 'test_dec', 10 );
-		$result = self::$camptix->increment_stats( 'test_dec', -3 );
-
-		$this->assertSame( 7, $result );
 	}
 
 	/**

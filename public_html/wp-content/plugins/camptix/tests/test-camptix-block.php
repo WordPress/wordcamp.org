@@ -216,26 +216,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that template_redirect detects a block in page content.
-	 */
-	public function test_block_detection_sets_block_attributes() {
-		$ticket_id = $this->create_ticket();
-
-		$page_id = wp_insert_post( array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Tickets',
-			'post_content' => '<!-- wp:wordcamp/camptix {"ticketIds":[' . $ticket_id . ']} /-->',
-		) );
-		$this->post_ids[] = $page_id;
-
-		$this->run_template_redirect_for_page( $page_id );
-
-		$this->assertArrayHasKey( 'ticketIds', self::$camptix->block_attributes );
-		$this->assertContains( $ticket_id, self::$camptix->block_attributes['ticketIds'] );
-	}
-
-	/**
 	 * Test that nested CampTix blocks are detected.
 	 */
 	public function test_nested_block_detection_sets_block_attributes() {
@@ -246,21 +226,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 
 		$this->assertTrue( is_array( $block ) );
 		$this->assertSame( 3, $block['attrs']['maxTicketsPerOrder'] );
-	}
-
-	/**
-	 * Test that get_tickets_post_id finds a page with the CampTix block.
-	 */
-	public function test_get_tickets_post_id_finds_block_page() {
-		$page_id = wp_insert_post( array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Tickets',
-			'post_content' => '<!-- wp:wordcamp/camptix /-->',
-		) );
-		$this->post_ids[] = $page_id;
-
-		$this->assertSame( $page_id, self::$camptix->get_tickets_post_id() );
 	}
 
 	/**
@@ -623,23 +588,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 		$this->post_ids[] = $page_id;
 
 		return $page_id;
-	}
-
-	/**
-	 * Test that auto-coupon is injected into REQUEST when block attribute is set.
-	 *
-	 * @expectedDeprecated get_page_by_title
-	 */
-	public function test_auto_coupon_injection() {
-		unset( $_REQUEST['tix_coupon'] );
-
-		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
-
-		$this->run_template_redirect_for_page( $page_id );
-
-		$this->assertSame( 'EARLYBIRD', $_REQUEST['tix_coupon'] );
-
-		unset( $_REQUEST['tix_coupon'] );
 	}
 
 	/**

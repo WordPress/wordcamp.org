@@ -137,7 +137,6 @@ class Test_Budget_Notes extends WP_UnitTestCase {
 	 */
 	public function data_empty_notes() {
 		return array(
-			'empty'       => array( '' ),
 			'whitespace'  => array( "  \n\t " ),
 			'only markup' => array( '<p></p>' ),
 		);

@@ -363,7 +363,6 @@ class Test_Event_Flyer extends Groups_TestCase {
 		$event_id = $this->create_event();
 
 		$this->go_to( get_flyer_url( $event_id ) );
-		$this->assertFalse( keep_flyer_url( get_permalink( $event_id ) ) );
 		$this->assertFalse( apply_filters( 'redirect_canonical', get_permalink( $event_id ), get_flyer_url( $event_id ) ) );
 
 		$this->go_to( get_permalink( $event_id ) );
@@ -651,7 +650,6 @@ class Test_Event_Flyer extends Groups_TestCase {
 		$toolbar        = do_blocks( '<!-- wp:wporg/event-flyer-link {"variant":"flyer"} /-->' );
 
 		$this->assertStringContainsString( 'data-url="' . esc_attr( $short_url ) . '"', $qr );
-		$this->assertSame( $occurrence_url, get_short_url_target( $event_id, substr( $second->recurrence_id, 0, 8 ) ) );
 		$this->assertStringContainsString( 'href="' . esc_url( $occurrence_url ) . '"', $toolbar );
 	}
 

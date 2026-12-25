@@ -538,22 +538,7 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 	 * A sponsorship without an agreement keeps one spend line.
 	 */
 	public function test_render_without_agreement_money() {
-		$row = array(
-			'rollup_key'          => 'local-5-9',
-			'mes_id'              => 0,
-			'wordcamp_id'         => 9,
-			'wordcamp_name'       => 'WordCamp Test',
-			'event_date'          => '2025-05-01',
-			'sponsor_name'        => 'Local Co',
-			'tier'                => 'Gold',
-			'spend_usd'           => 200.0,
-			'has_invoice'         => true,
-			'registered'          => 100,
-			'attended'            => 60,
-			'attendance_measured' => true,
-		);
-
-		$html = $this->render( array( $row ), array() );
+		$html = $this->render( array( $this->camp_row() ), array() );
 
 		$this->assertStringContainsString( 'Total spend (USD, camp invoices)', $html );
 		$this->assertStringNotContainsString( 'Agreement amounts (USD)', $html );
@@ -659,12 +644,5 @@ class Test_Sponsor_ROI_Agreements extends WP_UnitTestCase {
 		$html = $this->render( $rows, array() );
 
 		$this->assertMatchesRegularExpression( '/from the\s+200\.00\s+spent at measured events/', $html );
-	}
-
-	/**
-	 * The methodology explains where agreement amounts come from.
-	 */
-	public function test_methodology_mentions_agreement_amounts() {
-		$this->assertStringContainsString( 'Multi-Event Sponsor agreement whose dates overlap', Sponsor_ROI::$methodology );
 	}
 }

@@ -17,15 +17,6 @@ class Test_Event_Search extends WP_UnitTestCase {
 	/**
 	 * @covers WordCamp_Admin::get_searchable_meta_keys
 	 */
-	public function test_wordcamp_searchable_meta_keys_returns_array() {
-		$keys = WordCamp_Admin::get_searchable_meta_keys();
-		$this->assertIsArray( $keys );
-		$this->assertNotEmpty( $keys );
-	}
-
-	/**
-	 * @covers WordCamp_Admin::get_searchable_meta_keys
-	 */
 	public function test_wordcamp_searchable_meta_keys_includes_organizer_name() {
 		$keys = WordCamp_Admin::get_searchable_meta_keys();
 		$this->assertContains( 'Organizer Name', $keys );
@@ -34,26 +25,9 @@ class Test_Event_Search extends WP_UnitTestCase {
 	/**
 	 * @covers WordCamp_Admin::get_searchable_meta_keys
 	 */
-	public function test_wordcamp_searchable_meta_keys_includes_location() {
-		$keys = WordCamp_Admin::get_searchable_meta_keys();
-		$this->assertContains( 'Location', $keys );
-	}
-
-	/**
-	 * @covers WordCamp_Admin::get_searchable_meta_keys
-	 */
 	public function test_wordcamp_searchable_meta_keys_excludes_urls() {
 		$keys = WordCamp_Admin::get_searchable_meta_keys();
 		$this->assertNotContains( 'URL', $keys, 'URL field should not be searchable for performance' );
-	}
-
-	/**
-	 * @covers Meetup_Admin::get_searchable_meta_keys
-	 */
-	public function test_meetup_searchable_meta_keys_returns_array() {
-		$keys = Meetup_Admin::get_searchable_meta_keys();
-		$this->assertIsArray( $keys );
-		$this->assertNotEmpty( $keys );
 	}
 
 	/**

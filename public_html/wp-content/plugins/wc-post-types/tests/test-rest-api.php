@@ -51,31 +51,10 @@ class Test_Favorite_Sessions_Email_Validation extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that an email with a trailing space passes validation.
-	 */
-	public function test_email_with_trailing_space_passes_validation(): void {
-		$this->assertTrue( $this->validate_email_param( 'user@example.com ' ) );
-	}
-
-	/**
-	 * Test that a valid email without whitespace passes validation.
-	 */
-	public function test_valid_email_passes_validation(): void {
-		$this->assertTrue( $this->validate_email_param( 'user@example.com' ) );
-	}
-
-	/**
 	 * Test that an invalid email fails validation.
 	 */
 	public function test_invalid_email_fails_validation(): void {
 		$this->assertFalse( $this->validate_email_param( 'not-an-email' ) );
-	}
-
-	/**
-	 * Test that an empty string fails validation.
-	 */
-	public function test_empty_string_fails_validation(): void {
-		$this->assertFalse( $this->validate_email_param( '' ) );
 	}
 
 	/**

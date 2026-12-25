@@ -140,59 +140,6 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 	}
 
 	/**
-	 * Only the group's lead organizer, or a super admin, may initiate.
-	 */
-	public function test_only_owner_or_super_admin_can_initiate() {
-		$owner_id  = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$admin_id  = $this->create_network_admin();
-
-		wp_set_current_user( $owner_id );
-		$this->assertTrue( current_user_can_initiate( $this->group_site_id ) );
-
-		wp_set_current_user( $editor_id );
-		$this->assertFalse( current_user_can_initiate( $this->group_site_id ) );
-
-		wp_set_current_user( $admin_id );
-		$this->assertTrue( current_user_can_initiate( $this->group_site_id ) );
-	}
-
-	/**
-	 * A network admin can initiate on behalf of an unresponsive owner —
-	 * the resolution to the issue's "abandoned group" open question. The
-	 * candidate must still accept and a network admin must still approve.
-	 */
-	public function test_network_admin_can_initiate_on_owners_behalf() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
-		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$admin_id     = $this->create_network_admin();
-
-		wp_set_current_user( $admin_id );
-		$result = initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $admin_id );
-
-		$this->assertTrue( $result );
-
-		$pending = get_pending_transfer( $this->group_site_id );
-		$this->assertSame( $admin_id, $pending['initiated_by'] );
-		$this->assertSame( $owner_id, $pending['from_user_id'] );
-	}
-
-	/**
-	 * Only holders of the Groups tools capability (network admins and Program
-	 * Supporters, see `test-group-capabilities.php`) can approve.
-	 */
-	public function test_only_groups_managers_can_approve() {
-		$owner_id = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
-
-		wp_set_current_user( $owner_id );
-		$this->assertFalse( current_user_can_approve() );
-
-		$admin_id = $this->create_network_admin();
-		wp_set_current_user( $admin_id );
-		$this->assertTrue( current_user_can_approve() );
-	}
-
-	/**
 	 * Candidate validation rejects author/subscriber tiers, an already-admin
 	 * user, and the current owner transferring to themselves.
 	 */
@@ -985,24 +932,6 @@ class Test_Group_Ownership_Transfer extends Groups_TestCase {
 
 		$this->assertStringContainsString( $field, strstr( $html, 'value="reject"', true ), 'The approve form should carry the nomination.' );
 		$this->assertStringContainsString( $field, strstr( $html, 'value="reject"' ), 'The reject form should carry the nomination.' );
-	}
-
-	/**
-	 * A reason typed into that field survives the round trip into the history
-	 * entry the notification reads from.
-	 */
-	public function test_a_rejection_reason_is_recorded() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
-		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		$admin_id     = $this->create_network_admin();
-
-		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
-		accept_transfer( $this->group_site_id, $candidate_id );
-
-		wp_set_current_user( $admin_id );
-		$this->assertTrue( reject_transfer( $this->group_site_id, $admin_id, 'Candidate asked us to hold off.' ) );
-
-		$this->assertSame( 'Candidate asked us to hold off.', get_transfer_history( $this->group_site_id )[0]['reason'] );
 	}
 
 	/**

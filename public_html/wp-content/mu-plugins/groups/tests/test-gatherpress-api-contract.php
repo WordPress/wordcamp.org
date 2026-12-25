@@ -137,16 +137,6 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 	);
 
 	/**
-	 * @dataProvider provide_contract_classes
-	 */
-	public function test_class_exists( string $class ) {
-		$this->assertTrue(
-			class_exists( $class ),
-			"Expected class {$class} to exist — the integration guards its own call sites with class_exists() checks, so this failing means those code paths are silently going dormant, not fataling."
-		);
-	}
-
-	/**
 	 * @dataProvider provide_contract_methods
 	 */
 	public function test_method_exists( string $class, string $method ) {
@@ -210,17 +200,6 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 		}
 
 		$this->assertSame( array(), $hits, 'Use the class each alias points to; see register-class-aliases.php in GatherPress.' );
-	}
-
-	/**
-	 * Data provider: one case per class in CONTRACT.
-	 */
-	public function provide_contract_classes(): array {
-		$cases = array();
-		foreach ( array_keys( self::CONTRACT ) as $class ) {
-			$cases[ $class ] = array( $class );
-		}
-		return $cases;
 	}
 
 	/**

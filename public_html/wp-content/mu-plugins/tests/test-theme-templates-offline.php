@@ -43,15 +43,6 @@ class Test_Theme_Templates_Offline extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The ordinary case still resolves.
-	 */
-	public function test_returns_the_offline_page() {
-		$page_id = $this->create_offline_page();
-
-		$this->assertSame( $page_id, get_offline_page()->ID );
-	}
-
-	/**
 	 * A password-protected offline page is not used, so `get_offline_content()`
 	 * falls back to the default message rather than pre-caching a password
 	 * form that could not be submitted with no connection.

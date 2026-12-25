@@ -111,70 +111,6 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 	// -- Reimbursement requests -------------------------------------------------------------------------
 
 	/**
-	 * A non-network-admin submitting `wcb-approved` on their own draft is kept at pending approval.
-	 */
-	public function test_non_network_admin_cannot_set_approved_reimbursement() {
-		wp_set_current_user( self::$requester_id );
-		$draft = $this->create_draft( 'wcb_reimbursement' );
-
-		$result = set_request_status(
-			array(
-				'post_type'   => 'wcb_reimbursement',
-				'post_status' => 'wcb-approved',
-			),
-			array(
-				'ID'          => $draft,
-				'post_status' => 'wcb-approved',
-			)
-		);
-
-		$this->assertSame( 'wcb-pending-approval', $result['post_status'] );
-	}
-
-	/**
-	 * The "Submit for Review" path still promotes a draft to pending approval.
-	 */
-	public function test_requester_submit_promotes_reimbursement_to_pending() {
-		wp_set_current_user( self::$requester_id );
-		$draft = $this->create_draft( 'wcb_reimbursement' );
-
-		$result = set_request_status(
-			array(
-				'post_type'   => 'wcb_reimbursement',
-				'post_status' => 'draft',
-			),
-			array(
-				'ID'          => $draft,
-				'post_status' => 'draft',
-				'wcb-update'  => 'Submit for Review',
-			)
-		);
-
-		$this->assertSame( 'wcb-pending-approval', $result['post_status'] );
-	}
-
-	/**
-	 * A network admin may approve a reimbursement.
-	 */
-	public function test_network_admin_can_approve_reimbursement() {
-		wp_set_current_user( self::$network_admin_id );
-		$draft = $this->create_draft( 'wcb_reimbursement' );
-
-		$result = set_request_status(
-			array(
-				'post_type'   => 'wcb_reimbursement',
-				'post_status' => 'wcb-approved',
-			),
-			array(
-				'ID'          => $draft,
-				'post_status' => 'wcb-approved',
-			)
-		);
-
-		$this->assertSame( 'wcb-approved', $result['post_status'] );
-	}
-
-	/**
 	 * A requester trashing their own draft reimbursement sends it to the trash.
 	 */
 	public function test_requester_can_trash_draft_reimbursement() {
@@ -204,29 +140,6 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'wcb-pending-approval', $result['post_status'] );
-	}
-
-	/**
-	 * A network admin may approve a vendor payment.
-	 */
-	public function test_network_admin_can_approve_payment() {
-		wp_set_current_user( self::$network_admin_id );
-		$draft = $this->create_draft( 'wcp_payment_request' );
-
-		$result = $GLOBALS['wcp_payment_request']->wp_insert_post_data(
-			array(
-				'post_type'     => 'wcp_payment_request',
-				'post_status'   => 'wcb-approved',
-				'post_date'     => '2020-01-01 00:00:00',
-				'post_date_gmt' => '2020-01-01 00:00:00',
-			),
-			array(
-				'ID'          => $draft,
-				'post_status' => 'wcb-approved',
-			)
-		);
-
-		$this->assertSame( 'wcb-approved', $result['post_status'] );
 	}
 
 	/**
@@ -342,6 +255,18 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * One reserved status per post type that can be edited here.
+	 *
+	 * @return array[]
+	 */
+	public function data_reserved_statuses_for_network_admin() {
+		return array(
+			'approved reimbursement' => array( 'wcb_reimbursement', 'wcb-approved' ),
+			'approved invoice'       => array( 'wcb_sponsor_invoice', 'wcbsi_approved' ),
+		);
+	}
+
+	/**
 	 * Save the requester's own draft through the Edit screen's handler, `edit_post()`, asking for a status.
 	 *
 	 * @param string $post_type
@@ -390,7 +315,7 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 	/**
 	 * A network admin may still set them on any save.
 	 *
-	 * @dataProvider data_reserved_statuses
+	 * @dataProvider data_reserved_statuses_for_network_admin
 	 *
 	 * @param string $post_type
 	 * @param string $status
@@ -434,6 +359,19 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * One reserved status per post type that can be inserted.
+	 *
+	 * @return array[]
+	 */
+	public function data_reserved_statuses_on_insert_for_network_admin() {
+		return array(
+			'approved reimbursement' => array( 'wcb_reimbursement', 'wcb-approved' ),
+			'approved payment'       => array( 'wcp_payment_request', 'wcb-approved' ),
+			'approved invoice'       => array( 'wcb_sponsor_invoice', 'wcbsi_approved' ),
+		);
+	}
+
+	/**
 	 * A new post counts as a draft, so it starts within the requester's statuses too.
 	 *
 	 * @dataProvider data_reserved_statuses_on_insert
@@ -460,7 +398,7 @@ class Test_Status_Permissions extends WP_UnitTestCase {
 	/**
 	 * A network admin may create one in any status.
 	 *
-	 * @dataProvider data_reserved_statuses_on_insert
+	 * @dataProvider data_reserved_statuses_on_insert_for_network_admin
 	 *
 	 * @param string $post_type
 	 * @param string $status

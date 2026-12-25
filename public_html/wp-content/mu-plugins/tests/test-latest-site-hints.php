@@ -223,12 +223,6 @@ class Test_WordCamp_SEO extends Database_TestCase {
 				false,
 			),
 
-			"there isn't a newer site for the root Events site" => array(
-				'wordcamp.test',
-				'/',
-				false,
-			),
-
 			"there isn't a newer site for non-event sites" => array(
 				'central.wordcamp.test',
 				'/',

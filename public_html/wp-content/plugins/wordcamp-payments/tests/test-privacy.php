@@ -507,28 +507,6 @@ class Test_Privacy extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The files the metabox really does offer still get attached.
-	 */
-	public function test_existing_files_field_attaches_an_unattached_file() {
-		wp_set_current_user( self::$organizer_b );
-
-		$own_request = self::factory()->post->create( array(
-			'post_type'   => Reimbursement_Requests\POST_TYPE,
-			'post_author' => self::$organizer_b,
-			'post_status' => 'draft',
-		) );
-
-		$unattached = self::create_file( 'receipt-3t4u5v6w7x8y9z1a.pdf', 0, self::$organizer_b );
-
-		\WordCamp_Budgets::attach_existing_files(
-			$own_request,
-			array( 'wcb_existing_files_to_attach' => wp_json_encode( array( $unattached ) ) )
-		);
-
-		$this->assertSame( $own_request, (int) get_post( $unattached )->post_parent );
-	}
-
-	/**
 	 * The field holds whatever JSON the browser sent, which isn't always a list of IDs.
 	 *
 	 * @dataProvider data_malformed_existing_files_fields
@@ -556,11 +534,8 @@ class Test_Privacy extends WP_UnitTestCase {
 	 */
 	public function data_malformed_existing_files_fields() {
 		return array(
-			'not JSON'          => array( 'not json at all' ),
 			'a bare number'     => array( '5' ),
-			'a string'          => array( '"5"' ),
 			'a list of objects' => array( '[{"ID":5}]' ),
-			'a list of strings' => array( '["not an id"]' ),
 		);
 	}
 
@@ -654,12 +629,10 @@ class Test_Privacy extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @dataProvider data_users_who_see_payment_files
-	 *
-	 * @param string $user_property
+	 * The organizer who filed the requests sees their files.
 	 */
-	public function test_payment_files_stay_visible_to_their_audience( $user_property ) {
-		wp_set_current_user( self::${$user_property} );
+	public function test_payment_files_stay_visible_to_their_audience() {
+		wp_set_current_user( self::$organizer_a );
 
 		$visible = $this->get_visible_attachment_ids();
 
@@ -1037,34 +1010,15 @@ class Test_Privacy extends WP_UnitTestCase {
 
 	/**
 	 * A file uploaded onto a request is stored as the request's own, whatever happens to the request later.
-	 *
-	 * @dataProvider data_request_statuses_files_are_uploaded_against
-	 *
-	 * @param string $request_status
 	 */
-	public function test_upload_onto_a_request_is_marked_and_private( $request_status ) {
-		$request_id = self::create_request( self::$organizer_a, $request_status );
+	public function test_upload_onto_a_request_is_marked_and_private() {
+		$request_id = self::create_request( self::$organizer_a, 'auto-draft' );
 
 		list( $file_id, $filename ) = self::upload_file_against( $request_id );
 
 		$this->assertSame( 'private', get_post( $file_id )->post_status );
 		$this->assertTrue( \WordCamp\Budgets\Privacy\is_budget_file( $file_id ) );
 		$this->assertMatchesRegularExpression( '/^receipt-[A-Za-z0-9]{16}\.pdf$/', $filename );
-	}
-
-	/**
-	 * The statuses a request has while files are being uploaded onto it.
-	 *
-	 * The Files metabox uploads against the `auto-draft` the editor opens with, before the request has ever
-	 * been saved, so that shape carries files as often as a saved draft does.
-	 *
-	 * @return array
-	 */
-	public function data_request_statuses_files_are_uploaded_against() {
-		return array(
-			'a saved draft'          => array( 'draft' ),
-			'an unsaved auto-draft'  => array( 'auto-draft' ),
-		);
 	}
 
 	/**

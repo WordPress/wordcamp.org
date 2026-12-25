@@ -169,9 +169,14 @@ class Test_CampTix_Visa_Letters_Security extends WP_UnitTestCase {
 		list( , $letter_id ) = $this->make_paid_letter( 'nononce' );
 		$this->attach_stub_pdf( $letter_id );
 
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
 		$_GET['letter_id'] = $letter_id;
 
+		$this->assertTrue( current_user_can( 'edit_post', $letter_id ) );
+
 		$this->expectException( 'WPDieException' );
+		$this->expectExceptionMessage( 'The link you followed has expired.' );
 		ctx_vl_download_letter();
 	}
 

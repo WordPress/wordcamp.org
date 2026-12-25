@@ -43,7 +43,8 @@ test.describe( 'event organizer (author role)', () => {
 		// "Upcoming events" is capped, so on a busy site it may not have a slot
 		// for this event. Once the organizer attends it, the home page shows it
 		// either there or in "My upcoming events", which has no cap.
-		await page.getByTestId( 'snackbar' ).getByRole( 'link', { name: 'View Event' } ).click();
+		const viewLink = page.getByTestId( 'snackbar' ).getByRole( 'link', { name: 'View Event' } );
+		await page.goto( await viewLink.getAttribute( 'href' ) );
 		await page.locator( '.wp-block-wporg-event-rsvp .wporg-event-rsvp__button' ).click();
 		await expect( page.locator( '.wporg-event-rsvp__status' ) ).toContainText( "You're attending" );
 

@@ -488,7 +488,7 @@ add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\exclude_current_eve
  *
  * @param \WP_Post[]|null $posts The dates to remember, or null to only read. One date of a series has its `gpre_occurrence`.
  *
- * @return \WP_Post[] The dates, soonest first: the wide card's, then the grid's.
+ * @return \WP_Post[] The dates: the wide card's as `next`, then the grid's.
  */
 function listed_events( ?array $posts = null ): array {
 	static $listed_events = array();
@@ -534,10 +534,14 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 
 	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) ) {
 		$query_vars['groups_site_exclude_next_event'] = true;
-		$query_vars['post__not_in']                   = array_merge(
-			(array) ( $query_vars['post__not_in'] ?? array() ),
-			wp_list_pluck( listed_events(), 'ID' )
-		);
+
+		// Not the grid's own events: core queries again after the grid, to decide whether to say there are none.
+		if ( isset( listed_events()['next'] ) ) {
+			$query_vars['post__not_in'] = array_merge(
+				(array) ( $query_vars['post__not_in'] ?? array() ),
+				array( listed_events()['next']->ID )
+			);
+		}
 	}
 
 	return $query_vars;
@@ -550,7 +554,13 @@ add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_q
  * @param \WP_Query $query The query starting its loop.
  */
 function remember_listed_events( $query ): void {
-	if ( $query instanceof \WP_Query && ( $query->get( 'groups_site_next_event' ) || $query->get( 'groups_site_exclude_next_event' ) ) ) {
+	if ( ! $query instanceof \WP_Query ) {
+		return;
+	}
+
+	if ( $query->get( 'groups_site_next_event' ) ) {
+		listed_events( array( 'next' => $query->posts[0] ) );
+	} elseif ( $query->get( 'groups_site_exclude_next_event' ) ) {
 		listed_events( array_merge( listed_events(), $query->posts ) );
 	}
 }
@@ -569,7 +579,7 @@ function exclude_listed_events_from_my_events( array $entries ): array {
 	foreach ( listed_events() as $post ) {
 		$entries = array_filter(
 			$entries,
-			static fn( array $entry ): bool => $entry['event_id'] !== $post->ID || $entry['recurrence_id'] !== ( $post->gpre_occurrence ?? '' )
+			static fn( array $entry ): bool => $entry['event_id'] !== $post->ID || ( $post->gpre_occurrence ?? '' ) !== $entry['recurrence_id']
 		);
 	}
 

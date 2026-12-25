@@ -166,6 +166,7 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 		$this->assertStringNotContainsString( 'Next Meetup', $home['grid'] );
 		$this->assertMatchesRegularExpression( '/Full Meetup.*on the waiting list.*Other Meetup/s', $home['grid'] );
 		$this->assertSame( 1, substr_count( $home['grid'], 'groups-site-event-my-status__badge' ) );
+		$this->assertStringNotContainsString( 'No upcoming events yet', $home['grid'] );
 
 		$this->assertSame( 1, substr_count( $home['mine'], 'class="wporg-my-events__card"' ) );
 		$this->assertStringContainsString( 'Later Meetup', $home['mine'] );
@@ -202,10 +203,20 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 	}
 
 	/**
-	 * The only event has no empty grid under it, and a group with none says so.
+	 * A group with no events says so. A canceled event alone is listed without
+	 * the wide card, and the only event has no empty grid under it.
 	 */
 	public function test_single_event_and_no_events() {
 		$this->assertStringContainsString( 'No upcoming events yet', $this->render_home()['grid'] );
+
+		$canceled = $this->create_event( 'Canceled Meetup', 1 );
+		wp_set_object_terms( $canceled, Status::STATUS_CANCELED, '_gatherpress_event_status' );
+		$home = $this->render_home();
+
+		$this->assertStringNotContainsString( 'groups-site-next-event-card', $home['card'] );
+		$this->assertStringContainsString( 'Canceled Meetup', $home['grid'] );
+		$this->assertStringNotContainsString( 'No upcoming events yet', $home['grid'] );
+		wp_delete_post( $canceled, true );
 
 		$this->create_event( 'Only Meetup', 2 );
 		$home = $this->render_home();

@@ -111,8 +111,8 @@ $first_time_legend = '<span class="description small">Y / N / ?</span>';
 			<tr>
 				<td>Type</td>
 				<td>Total</td>
-				<td>Female</td>
-				<td>Male</td>
+				<td>Women</td>
+				<td>Men</td>
 				<td>Unknown</td>
 			</tr>
 			<tr>

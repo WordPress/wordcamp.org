@@ -48,6 +48,8 @@ import SettingsApp from './components/settings-app';
 
 			window.__wporgSettingsOpen = openSettings;
 			document.addEventListener( 'click', handleClick );
+			// Tells `js/organizer-tools.js` that clicks are handled from here on.
+			root.dataset.ready = '';
 
 			return () => {
 				document.removeEventListener( 'click', handleClick );

@@ -29,6 +29,7 @@ import CheckInModal from './check-in-modal';
 import EventForm, { NS } from '../../components/event-form/event-form';
 
 	const AUTOSAVE_INTERVAL_MS = 5000;
+	const ROOT_ID = 'wporg-groups-event-modal-root';
 
 	/**
 	 * Modal containing the create/edit form. Mode is `'create'`, `'edit'` or
@@ -403,6 +404,8 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				setState( { open: true, mode: mode, eventId: eventId, recurrenceId: recurrenceId } );
 			};
 			document.addEventListener( 'click', onClick );
+			// Tells `js/organizer-tools.js` that clicks are handled from here on.
+			document.getElementById( ROOT_ID ).dataset.ready = '';
 			return () => {
 				document.removeEventListener( 'click', onClick );
 			};
@@ -461,7 +464,7 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 	}
 
 	function mount() {
-		const root = document.getElementById( 'wporg-groups-event-modal-root' );
+		const root = document.getElementById( ROOT_ID );
 		if ( ! root ) {
 			return;
 		}

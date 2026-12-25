@@ -30,6 +30,7 @@ require_once __DIR__ . '/inc/event-topics.php';
 require_once __DIR__ . '/inc/event-hosts.php';
 require_once __DIR__ . '/inc/event-speakers.php';
 require_once __DIR__ . '/inc/rsvp-labels.php';
+require_once __DIR__ . '/inc/rsvp-count.php';
 require_once __DIR__ . '/inc/rsvp-questions.php';
 require_once __DIR__ . '/inc/rsvp-window.php';
 require_once __DIR__ . '/inc/rsvp-confirmation.php';
@@ -86,6 +87,7 @@ function bootstrap(): void {
 	}
 
 	Blocks\bootstrap();
+	RSVP_Count\bootstrap();
 	Block_Directives\bootstrap();
 	REST\bootstrap();
 	Local_Sponsors\bootstrap();

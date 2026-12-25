@@ -2495,4 +2495,56 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'Your segment matched 2 recipients.' ), $messages );
 	}
+
+	/**
+	 * "is empty" matches attendees without an answer, on its own or next to another answer.
+	 *
+	 * @dataProvider data_empty_answer_question_types
+	 *
+	 * @param string $type The question type.
+	 */
+	public function test_segment_matches_unanswered_questions( $type ) {
+		$question_id = self::factory()->post->create( array(
+			'post_type'   => 'tix_question',
+			'post_status' => 'publish',
+		) );
+		update_post_meta( $question_id, 'tix_type', $type );
+
+		$ticket_id = $this->create_ticket();
+		$yes       = $this->create_attendee( $ticket_id );
+		$no        = $this->create_attendee( $ticket_id );
+		$blank     = $this->create_attendee( $ticket_id );
+		$missing   = $this->create_attendee( $ticket_id );
+
+		update_post_meta( $yes, 'tix_questions', array( $question_id => 'Yes' ) );
+		update_post_meta( $no, 'tix_questions', array( $question_id => 'No' ) );
+		update_post_meta( $blank, 'tix_questions', array( $question_id => '' ) );
+
+		$is_empty = array(
+			'field' => 'tix-question-' . $question_id,
+			'op'    => 'is empty',
+		);
+		$is_no    = array(
+			'field' => 'tix-question-' . $question_id,
+			'op'    => 'is',
+			'value' => 'No',
+		);
+
+		$this->assertEqualSets( array( $blank, $missing ), self::$camptix->get_segment( 'AND', array( $is_empty ) ) );
+		$this->assertEqualSets( array( $no, $blank, $missing ), self::$camptix->get_segment( 'OR', array( $is_no, $is_empty ) ) );
+		$this->assertEqualSets( array( $no ), self::$camptix->get_segment( 'AND', array( $is_no ) ) );
+	}
+
+	/**
+	 * Question types which offer "is empty" in Notify.
+	 *
+	 * @return array
+	 */
+	public function data_empty_answer_question_types() {
+		return array(
+			'text'   => array( 'text' ),
+			'select' => array( 'select' ),
+			'radio'  => array( 'radio' ),
+		);
+	}
 }

@@ -444,7 +444,7 @@ class Test_Groups_Check_In extends Groups_TestCase {
 		$expected['anonymous'] = array( $anonymous_rsvp, true );
 
 		// RSVPs without an account: by email, and with nobody behind them.
-		foreach ( array( 'guest@example.org' => true, '' => false ) as $email => $listed ) {
+		foreach ( array( 'guest@example.org', '' ) as $email ) {
 			$comment_id = wp_insert_comment(
 				array(
 					'comment_post_ID'      => $event_id,
@@ -454,7 +454,7 @@ class Test_Groups_Check_In extends Groups_TestCase {
 				)
 			);
 			wp_set_object_terms( $comment_id, 'attending', Rsvp_Status::TAXONOMY );
-			$expected[ "email '$email'" ] = array( $comment_id, $listed );
+			$expected[ "email '$email'" ] = array( $comment_id, '' !== $email );
 		}
 
 		$comment_id = wp_insert_comment(

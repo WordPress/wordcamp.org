@@ -92,6 +92,19 @@ jobs:
       # WordPress plugins and themes local development uses.
       run: composer install --no-scripts
 
+    - name: Start linting PHP
+      # In the background, because it can take over a minute on a big change; see .github/bin/background.sh.
+      env:
+        # `github.base_ref` is only set on pull requests; a push compares against the commit before it.
+        BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || github.event.before }}
+      run: |
+        # Lint a one-line file even when no PHP file changed, so a broken phpcs.xml.dist fails. Listing the sniffs
+        # with `-e` isn't enough: some bad settings only fail once a file is checked.
+        bash .github/bin/background.sh start lint-php bash -c '
+          echo "<?php" | public_html/wp-content/mu-plugins/vendor/bin/phpcs --standard=./phpcs.xml.dist -q - &&
+          php .github/bin/phpcs-branch.php
+        '
+
     - name: Hash the workspace manifests
       id: npm-manifests
       # Only the workspaces in package.json. A recursive glob also matches third-party plugins that Composer or
@@ -166,14 +179,7 @@ jobs:
           'public_html/wp-content/mu-plugins/gatherpress-recurring-events/assets/*.css'
 
     - name: Lint PHP
-      env:
-        # `github.base_ref` is only set on pull requests; a push compares against the commit before it.
-        BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || github.event.before }}
-      run: |
-        # Lint a one-line file even when no PHP file changed, so a broken phpcs.xml.dist fails. Listing the sniffs
-        # with `-e` isn't enough: some bad settings only fail once a file is checked.
-        echo '<?php' | public_html/wp-content/mu-plugins/vendor/bin/phpcs --standard=./phpcs.xml.dist -q -
-        php .github/bin/phpcs-branch.php
+      run: bash .github/bin/background.sh wait lint-php
 
     - name: Run the JavaScript tests
       # In this job so that only one job restores node_modules. Runs even when linting fails.

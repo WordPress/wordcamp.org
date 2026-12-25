@@ -21,7 +21,8 @@ GATHERPRESS_DIR="/app/public_html/wp-content/plugins/gatherpress"
 
 db_ready() {
 	if command -v mariadb-admin >/dev/null 2>&1; then
-		mariadb-admin ping -h "$DB_HOST" --silent >/dev/null 2>&1
+		# The database's certificate is self-signed, so the ping fails without `--skip-ssl`.
+		mariadb-admin ping -h "$DB_HOST" --skip-ssl --silent >/dev/null 2>&1
 	else
 		mysqladmin ping -h "$DB_HOST" --silent >/dev/null 2>&1
 	fi

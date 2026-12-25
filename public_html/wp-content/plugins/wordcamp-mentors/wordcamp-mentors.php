@@ -13,7 +13,7 @@
 namespace WordCamp\Mentors;
 defined( 'WPINC' ) || die();
 
-const JS_VERSION     = '20170323';
+const JS_VERSION     = '20261225';
 const CSS_VERSION    = '20170323';
 const DATA_VERSION   = '20170323';
 

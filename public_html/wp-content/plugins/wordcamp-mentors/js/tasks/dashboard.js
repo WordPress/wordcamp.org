@@ -23,6 +23,34 @@
 		tick: 5000,
 
 		/**
+		 * Time in ms between polls that fetch every task, rather than only the recently changed ones.
+		 *
+		 * The full list keeps the "x mins ago" labels current, and catches anything the smaller polls can't see.
+		 */
+		fullFetchInterval: 60000,
+
+		/**
+		 * How far back in ms the smaller polls ask for changes, by the server's clock.
+		 *
+		 * This has to be well over `fullFetchInterval`, so that each poll covers everything since the last full
+		 * list. Then it doesn't matter if polls in between failed, or if the browser's clock is wrong.
+		 */
+		changeWindow: 120000,
+
+		/**
+		 * Unix timestamp in ms of when the last full list of tasks was requested.
+		 *
+		 * The first list comes with the page. If the browser can't say when it asked for the page, then the first
+		 * poll fetches everything.
+		 */
+		lastFullFetch: ( window.performance && window.performance.timeOrigin ) || 0,
+
+		/**
+		 * Whether a poll is waiting for its response.
+		 */
+		polling: false,
+
+		/**
 		 * Unix timestamp of the last activity within the app.
 		 */
 		lastActive: 0,
@@ -41,7 +69,8 @@
 				orderby: 'menu_order',
 				order: 'asc'
 			},
-			remove: false
+			remove: false,
+			timeout: 30000
 		},
 
 		/**
@@ -125,10 +154,47 @@
 			var elapsed = Date.now() - this.lastActive;
 
 			if ( elapsed < 30000 ) {
-				this.tasks.fetch( this.taskRequest );
+				this.pollCollection();
 			} else if ( ! this.hibernating ) {
 				this.trigger( 'hibernate' );
 			}
+
+			return this;
+		},
+
+		/**
+		 * Fetch the tasks that changed recently, or all of them if it's been a while since the last full list.
+		 *
+		 * @returns {wordcamp.mentors.views.List}
+		 */
+		pollCollection: function() {
+			var view    = this,
+				now     = Date.now(),
+				elapsed = now - this.lastFullFetch,
+				// It's negative if the browser's clock was set back.
+				isFull  = elapsed < 0 || elapsed >= this.fullFetchInterval,
+				request = $.extend( true, {}, this.taskRequest );
+
+			// Don't pile up requests on a slow connection.
+			if ( this.polling ) {
+				return this;
+			}
+
+			if ( ! isFull ) {
+				request.data.modified_within = this.changeWindow / 1000;
+			}
+
+			this.polling = true;
+
+			this.tasks.fetch( request )
+				.done( function() {
+					if ( isFull ) {
+						view.lastFullFetch = now;
+					}
+				} )
+				.always( function() {
+					view.polling = false;
+				} );
 
 			return this;
 		},

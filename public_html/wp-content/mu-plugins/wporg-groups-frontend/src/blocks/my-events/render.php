@@ -52,7 +52,12 @@ if ( ! in_array( $wporg_variant, array( 'combined', 'upcoming', 'past' ), true )
 $wporg_shows_upcoming = 'past' !== $wporg_variant;
 $wporg_shows_past     = 'upcoming' !== $wporg_variant;
 
-$wporg_upcoming = get_upcoming_events( $wporg_member_id );
+/**
+ * Filters the upcoming dates "My upcoming events" lists, for a page that already shows one of them.
+ *
+ * @param array $entries The dates, as `get_upcoming_events()` returns them.
+ */
+$wporg_upcoming = apply_filters( 'wporg_groups_frontend_my_upcoming_events', get_upcoming_events( $wporg_member_id ) );
 $wporg_past     = $wporg_shows_past ? get_past_events( $wporg_member_id ) : array();
 
 if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {

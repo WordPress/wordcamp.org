@@ -842,11 +842,15 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 }
 
 /* ==========================================================================
-   Next event — the front page's featured event
+   Next event — the wide card that opens the front page's "Upcoming events"
    ========================================================================== */
 
 .groups-site-next-event .wp-block-post-template {
 	margin: 0;
+}
+
+.groups-site-next-event + .groups-site-other-events {
+	margin-block-start: var(--wp--preset--spacing--20);
 }
 
 .groups-site-next-event-card {

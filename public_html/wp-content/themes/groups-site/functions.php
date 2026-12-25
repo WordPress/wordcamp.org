@@ -486,18 +486,16 @@ add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\exclude_current_eve
 /**
  * Get or set the event the front page's "Next event" card shows.
  *
- * @param int|null $post_id The event to remember, or null to only read.
+ * @param \WP_Post|null $post The event to remember, or null to only read.
  *
- * @return int The event's ID, or 0 when the card isn't on the page.
+ * @return \WP_Post|null The event, or null when the card isn't on the page. One date of a series has its `gpre_occurrence`.
  */
-function next_event_id( ?int $post_id = null ): int {
-	static $next_event_id = 0;
+function next_event( ?\WP_Post $post = null ): ?\WP_Post {
+	static $next_event = null;
 
-	if ( null !== $post_id ) {
-		$next_event_id = $post_id;
-	}
+	$next_event = $post ?? $next_event;
 
-	return $next_event_id;
+	return $next_event;
 }
 
 /**
@@ -532,10 +530,10 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 		);
 	}
 
-	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) && next_event_id() ) {
+	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) && next_event() ) {
 		$query_vars['post__not_in'] = array_merge(
 			(array) ( $query_vars['post__not_in'] ?? array() ),
-			array( next_event_id() )
+			array( next_event()->ID )
 		);
 	}
 
@@ -550,29 +548,54 @@ add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_q
  */
 function remember_next_event( $query ): void {
 	if ( $query instanceof \WP_Query && $query->get( 'groups_site_next_event' ) && $query->posts ) {
-		next_event_id( $query->posts[0]->ID );
+		next_event( $query->posts[0] );
 	}
 }
 add_action( 'loop_start', __NAMESPACE__ . '\remember_next_event' );
 
 /**
- * Drop the front page's "Upcoming events" section when the "Next event" card already shows the only one.
+ * Leave the date in the "Next event" card out of "My upcoming events", since the card shows the member's status.
  *
- * @param string $block_content The rendered block.
- * @param array  $parsed_block  The parsed block.
+ * Only that date: a member's other dates of the same series stay listed. A series
+ * they organize has no recurrence ID until its first date passes.
+ *
+ * @param array $entries The member's upcoming dates.
+ *
+ * @return array The dates to list.
+ */
+function exclude_next_event_from_my_events( array $entries ): array {
+	$next_event = next_event();
+
+	if ( ! $next_event ) {
+		return $entries;
+	}
+
+	return array_filter(
+		$entries,
+		static fn( array $entry ): bool => $entry['event_id'] !== $next_event->ID ||
+			! in_array( $entry['recurrence_id'], array( '', $next_event->gpre_occurrence ?? '' ), true )
+	);
+}
+add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclude_next_event_from_my_events' );
+
+/**
+ * Drop the front page's grid of other events, with its "No upcoming events" message, when the "Next event" card shows the only one.
+ *
+ * @param string $block_content The rendered Query Loop block.
+ * @param array  $parsed_block  The block that produced it.
  *
  * @return string The block, or an empty string.
  */
-function hide_upcoming_events_after_only_event( $block_content, $parsed_block ) {
+function hide_empty_other_events( $block_content, $parsed_block ) {
 	$class_name = $parsed_block['attrs']['className'] ?? '';
 
-	if ( ! next_event_id() || ! in_array( 'groups-site-upcoming-events', explode( ' ', $class_name ), true ) ) {
+	if ( ! next_event() || ! in_array( 'groups-site-other-events', explode( ' ', $class_name ), true ) ) {
 		return $block_content;
 	}
 
 	return false === strpos( $block_content, 'wp-block-post-template' ) ? '' : $block_content;
 }
-add_filter( 'render_block_core/group', __NAMESPACE__ . '\hide_upcoming_events_after_only_event', 10, 2 );
+add_filter( 'render_block_core/query', __NAMESPACE__ . '\hide_empty_other_events', 10, 2 );
 
 /**
  * Lazy-load other events' images on an event page.
@@ -622,7 +645,7 @@ function lazy_load_other_event_thumbnail( $loading_attrs ): array {
 }
 
 /**
- * Drop the "More events from this group" and "Next event" sections when they have nothing to show.
+ * Drop the "More events from this group" section, or the "Next event" card's block, when it has nothing to show.
  *
  * The Post Template renders nothing for an empty query, but the section's
  * heading and links would still render around it.

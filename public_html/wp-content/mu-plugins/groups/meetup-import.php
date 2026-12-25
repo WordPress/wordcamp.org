@@ -3613,9 +3613,10 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 		update_post_meta( $post_id, PEOPLE_MATCHED_META, PEOPLE_NEVER_MATCHED );
 	}
 
+	// A marked draft left by an interrupted run is published now, so it counts as created.
 	return array(
 		'event'   => $event,
-		'status'   => $existing ? 'updated' : 'created',
+		'status'   => $existing && ! $publish ? 'updated' : 'created',
 		'post_id'  => $post_id,
 		'venue_id' => $venue_id,
 		'message'  => implode( '; ', array_filter( array( empty( $event['recurrence'] ) ? '' : describe_recurrence( $event ), $photo_error ) ) ),

@@ -112,13 +112,15 @@ jobs:
           node_modules
           public_html/wp-content/**/node_modules
         # Includes the manifests, so a package.json edit without a lockfile update reaches `npm ci`, which rejects it.
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
+        key: node-modules-v2-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
     - name: Install npm dependencies
       id: npm-install
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
+          # PHP builds for WordPress Playground: a quarter of node_modules, and CI never runs them.
+          rm -rf node_modules/@php-wasm
         fi
 
     - name: Build all workspaces

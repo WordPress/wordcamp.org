@@ -141,13 +141,15 @@ jobs:
         path: |
           node_modules
           public_html/wp-content/**/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
+        key: node-modules-v2-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
     - name: Build the groups frontend blocks
       if: steps.groups-blocks-cache.outputs.cache-hit != 'true'
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
+          # PHP builds for WordPress Playground: a quarter of node_modules, and CI never runs them.
+          rm -rf node_modules/@php-wasm
         fi
         npm run build --workspace=public_html/wp-content/mu-plugins/wporg-groups-frontend
 

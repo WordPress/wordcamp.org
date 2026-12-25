@@ -422,6 +422,49 @@ describe( 'event RSVP custom registration questions', () => {
 		expect( mockContext.questionsError ).toBe( 'Please answer the required questions.' );
 	} );
 
+	test( 'lets someone who just joined the group answer and try again', async () => {
+		const { actions, state } = loadStore();
+		const { diet, rsvp } = renderModalWithQuestions();
+		mockElement = rsvp;
+		mockContext.isMember = false;
+		mockContext.joinApi = '/wp-json/wporg-groups/v1/members/join';
+		global.fetch
+			.mockResolvedValueOnce( {
+				ok: true,
+				json: async () => ( { nonce: 'nonce' } ),
+			} )
+			.mockResolvedValueOnce( {
+				ok: true,
+				json: async () => ( { success: true } ),
+			} );
+
+		await actions.toggleRsvp();
+
+		expect( mockContext.isMember ).toBe( true );
+		expect( mockContext.questionsError ).toBe( 'Please answer the required questions.' );
+		expect( state.isButtonDisabled ).toBe( false );
+
+		diet.value = 'Vegetarian';
+		// The nonce is cached by now, so only the RSVP and the attendee refresh are fetched.
+		global.fetch
+			.mockResolvedValueOnce( {
+				ok: true,
+				status: 200,
+				json: async () => ( {
+					success: true,
+					status: 'attending',
+					responses: { attending: { count: 1 } },
+				} ),
+			} )
+			.mockResolvedValueOnce( {
+				ok: true,
+				json: async () => ( { success: false } ),
+			} );
+		await actions.toggleRsvp();
+
+		expect( mockContext.currentUserStatus ).toBe( 'attending' );
+	} );
+
 	test( 'identifies which required question is unanswered', async () => {
 		const { actions } = loadStore();
 		const { company, diet, rsvp } = renderModalWithQuestions();

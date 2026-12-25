@@ -131,18 +131,18 @@ class Test_CampTix_Stats extends WP_UnitTestCase {
 		$other_blog    = self::factory()->blog->create();
 
 		switch_to_blog( $other_blog );
-		update_option( 'camptix_options', array_merge(
-			self::$camptix->get_default_options(),
-			array( 'reservations_enabled' => true )
-		) );
+		$options                         = self::$camptix->get_default_options();
+		$options['reservations_enabled'] = true;
+		update_option( 'camptix_options', $options );
 		$ticket_id = $this->create_ticket( 10 );
-		add_post_meta( $ticket_id, 'tix_reservation', array(
+		$reservation = array(
 			'id'        => 'speakers',
 			'token'     => 'speakertoken',
 			'quantity'  => 4,
 			'name'      => 'Speakers',
 			'ticket_id' => $ticket_id,
-		) );
+		);
+		add_post_meta( $ticket_id, 'tix_reservation', $reservation );
 		$attendees = $this->create_attendees( $ticket_id, 2 );
 		wp_update_post( array( 'ID' => $attendees[0] ) );
 		restore_current_blog();
@@ -191,11 +191,13 @@ class Test_CampTix_Stats extends WP_UnitTestCase {
 	 * @return int[] Post IDs.
 	 */
 	protected function create_attendees( $ticket_id, $count, $status = 'publish' ) {
-		return self::factory()->post->create_many( $count, array(
+		$attendee = array(
 			'post_type'   => 'tix_attendee',
 			'post_status' => $status,
 			'meta_input'  => array( 'tix_ticket_id' => $ticket_id ),
-		) );
+		);
+
+		return self::factory()->post->create_many( $count, $attendee );
 	}
 
 	/**

@@ -61,12 +61,22 @@
 		<div class="wp-block-column groups-site-main-column-wrapper" style="flex-basis:74%">
 			<!-- wp:group {"className":"groups-site-main-column","style":{"spacing":{"blockGap":"var:preset|spacing|60"}},"layout":{"type":"constrained"}} -->
 			<div class="wp-block-group groups-site-main-column">
+				<!-- wp:query {"query":{"postType":"gatherpress_event","perPage":1,"offset":0,"order":"asc","orderBy":"datetime","gatherpress_event_query":"upcoming","include_unfinished":1,"inherit":false,"groups_site_next_event":true},"namespace":"gatherpress-event-query","className":"groups-site-next-event"} -->
+				<div class="wp-block-query groups-site-next-event">
+					<!-- wp:pattern {"slug":"groups-site/next-event-heading"} /-->
+
+					<!-- wp:post-template -->
+						<!-- wp:pattern {"slug":"groups-site/next-event-card"} /-->
+					<!-- /wp:post-template -->
+				</div>
+				<!-- /wp:query -->
+
 				<!-- wp:wporg/my-events {"variant":"upcoming","lock":{"move":true,"remove":true}} /-->
 
 				<!-- wp:pattern {"slug":"groups-site/front-page-about"} /-->
 
-				<!-- wp:group {"className":"groups-site-section","anchor":"upcoming","layout":{"type":"constrained","justifyContent":"left"}} -->
-				<div id="upcoming" class="wp-block-group groups-site-section">
+				<!-- wp:group {"className":"groups-site-section groups-site-upcoming-events","anchor":"upcoming","layout":{"type":"constrained","justifyContent":"left"}} -->
+				<div id="upcoming" class="wp-block-group groups-site-section groups-site-upcoming-events">
 					<!-- wp:group {"style":{"spacing":{"margin":{"bottom":"var:preset|spacing|30"}}},"layout":{"type":"flex","justifyContent":"space-between","flexWrap":"wrap","verticalAlignment":"center"}} -->
 					<div class="wp-block-group" style="margin-bottom:var(--wp--preset--spacing--30)">
 						<!-- wp:pattern {"slug":"groups-site/upcoming-events-heading"} /-->
@@ -75,7 +85,7 @@
 					</div>
 					<!-- /wp:group -->
 
-					<!-- wp:query {"query":{"postType":"gatherpress_event","perPage":3,"offset":0,"order":"asc","orderBy":"datetime","gatherpress_event_query":"upcoming","include_unfinished":1,"inherit":false},"namespace":"gatherpress-event-query","className":"gatherpress-event-query"} -->
+					<!-- wp:query {"query":{"postType":"gatherpress_event","perPage":3,"offset":0,"order":"asc","orderBy":"datetime","gatherpress_event_query":"upcoming","include_unfinished":1,"inherit":false,"groups_site_exclude_next_event":true},"namespace":"gatherpress-event-query","className":"gatherpress-event-query"} -->
 					<div class="wp-block-query gatherpress-event-query">
 						<!-- wp:post-template {"layout":{"type":"grid","columnCount":3}} -->
 							<!-- wp:pattern {"slug":"groups-site/event-card"} /-->

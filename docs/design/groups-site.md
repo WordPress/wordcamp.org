@@ -53,6 +53,7 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Modal | Approximately 520px maximum width, 8px radius, 24px 32px 32px content padding. The event modal is up to 704px wide and the full-height Group Settings modal up to 688px, so their 640px forms fit |
 | Organizer tools | Organizer-only actions on a page: a small uppercase label above a wrapping row of 20px icon + Inter 14px `charcoal-3` text buttons, `blueberry-1` with underline on hover. Not full buttons, so they don't compete with visitor actions such as Attend |
 | Group home hero | Split layout on the plain page background: group details on the left; on the right, the group's 16:9 cover image (set in Settings → Design) in a white card with a share row, set on an 8px-radius color mat. The mat is a block background color (`pomegranate-3` by default), so a network admin can retint it in the Site Editor without CSS. Organizers have no Site Editor |
+| Next event card | The first section on the group home: one wide card for the next event people can attend, so canceled dates are skipped. The title uses the `heading-4` token. The image fills the left 45%, with the text and the Attend controls beside it. Without an image, the Attend controls take the right side instead. Stacks up to 781px. The whole card isn't a link, because it holds controls |
 | Event hero | The same split on a `light-grey-2` band with a `light-grey-1` bottom border: title, host row, and “Part of {group}” on the left; the bare 16:9 image on the right |
 | Inner-page header | News posts, the events archive, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
@@ -114,7 +115,7 @@ The card placeholder is a provisional treatment. The August 2026 design review d
 
 ### Heading hierarchy
 
-- Every main-column section heading—including “My upcoming events,” “Upcoming events,” “About this group,” “News,” and “Sponsors”—uses the main-section `h2` treatment: EB Garamond with the `heading-3` visual token.
+- Every main-column section heading—including “Next event,” “My upcoming events,” “Upcoming events,” “About this group,” “News,” and “Sponsors”—uses the main-section `h2` treatment: EB Garamond with the `heading-3` visual token.
 - Reserve Inter 16px, weight 600 for utility and sidebar headings.
 - Frontend blocks get this treatment from the shared `.wporg-section-heading` class in [`section-heading.css`](../../public_html/wp-content/mu-plugins/wporg-groups-frontend/src/components/section-heading.css). Use it instead of restyling the heading per block.
 
@@ -137,7 +138,9 @@ The card placeholder is a provisional treatment. The August 2026 design review d
 
 ### About content
 
-The group home shows a teaser of the group's About page between “My upcoming events” and “Upcoming events”, with a “Read more” link to the full page. “Recently attended” comes after “Upcoming events”, so a member with nothing booked still sees what's next before their history. It shows the two most recent, with a “View all” link beside the heading to the full “Events I attended” page. The `wporg/page-content` block renders it in excerpt mode, so the prose is edited in one place. Keep newcomer content reachable from the home page this way; do not move it behind navigation alone.
+The group home opens with “Next event”, so what's on is the first thing after the hero, on phones too. “Upcoming events” lists the other events and is hidden when there are none. A featured series isn't repeated there with its later dates.
+
+The home shows a teaser of the group's About page between “My upcoming events” and “Upcoming events”, with a “Read more” link to the full page. “Recently attended” comes after “Upcoming events”, so a member with nothing booked still sees what's next before their history. It shows the two most recent, with a “View all” link beside the heading to the full “Events I attended” page. The `wporg/page-content` block renders it in excerpt mode, so the prose is edited in one place. Keep newcomer content reachable from the home page this way; do not move it behind navigation alone.
 
 ### Where a new feature goes
 

@@ -484,6 +484,97 @@ function exclude_current_event_from_query( array $query_vars, \WP_Block $block )
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\exclude_current_event_from_query', 10, 2 );
 
 /**
+ * Get or set the event the front page's "Next event" card shows.
+ *
+ * @param int|null $post_id The event to remember, or null to only read.
+ *
+ * @return int The event's ID, or 0 when the card isn't on the page.
+ */
+function next_event_id( ?int $post_id = null ): int {
+	static $next_event_id = 0;
+
+	if ( null !== $post_id ) {
+		$next_event_id = $post_id;
+	}
+
+	return $next_event_id;
+}
+
+/**
+ * Pick the event for the front page's "Next event" card, and leave it out of the grid below.
+ *
+ * The card skips canceled events, canceled dates of a series, and events behind
+ * a password, none of which can be attended from it. The grid leaves out every
+ * date of a featured series, as "More events from this group" does.
+ *
+ * @param array     $query_vars The query variables built from the block.
+ * @param \WP_Block $block      The post template block.
+ *
+ * @return array The query variables.
+ */
+function filter_next_event_queries( array $query_vars, \WP_Block $block ): array {
+	$block_query = $block->context['query'] ?? array();
+
+	if ( ! empty( $block_query['groups_site_next_event'] ) ) {
+		$query_vars['groups_site_next_event'] = true;
+		$query_vars['gpre_skip_cancelled']    = true;
+		$query_vars['has_password']           = false;
+		$query_vars['tax_query']              = array_merge(
+			(array) ( $query_vars['tax_query'] ?? array() ),
+			array(
+				array(
+					'taxonomy' => '_gatherpress_event_status',
+					'field'    => 'slug',
+					'terms'    => 'canceled',
+					'operator' => 'NOT IN',
+				),
+			)
+		);
+	}
+
+	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) && next_event_id() ) {
+		$query_vars['post__not_in'] = array_merge(
+			(array) ( $query_vars['post__not_in'] ?? array() ),
+			array( next_event_id() )
+		);
+	}
+
+	return $query_vars;
+}
+add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_queries', 10, 2 );
+
+/**
+ * Remember which event the "Next event" card is about to show.
+ *
+ * @param \WP_Query $query The query starting its loop.
+ */
+function remember_next_event( $query ): void {
+	if ( $query instanceof \WP_Query && $query->get( 'groups_site_next_event' ) && $query->posts ) {
+		next_event_id( $query->posts[0]->ID );
+	}
+}
+add_action( 'loop_start', __NAMESPACE__ . '\remember_next_event' );
+
+/**
+ * Drop the front page's "Upcoming events" section when the "Next event" card already shows the only one.
+ *
+ * @param string $block_content The rendered block.
+ * @param array  $parsed_block  The parsed block.
+ *
+ * @return string The block, or an empty string.
+ */
+function hide_upcoming_events_after_only_event( $block_content, $parsed_block ) {
+	$class_name = $parsed_block['attrs']['className'] ?? '';
+
+	if ( ! next_event_id() || ! in_array( 'groups-site-upcoming-events', explode( ' ', $class_name ), true ) ) {
+		return $block_content;
+	}
+
+	return false === strpos( $block_content, 'wp-block-post-template' ) ? '' : $block_content;
+}
+add_filter( 'render_block_core/group', __NAMESPACE__ . '\hide_upcoming_events_after_only_event', 10, 2 );
+
+/**
  * Lazy-load other events' images on an event page.
  *
  * A block theme renders the whole single template inside the main query's
@@ -531,10 +622,10 @@ function lazy_load_other_event_thumbnail( $loading_attrs ): array {
 }
 
 /**
- * Drop the "More events from this group" section when it has nothing to show.
+ * Drop the "More events from this group" and "Next event" sections when they have nothing to show.
  *
  * The Post Template renders nothing for an empty query, but the section's
- * heading and "View all events" link would still render around it.
+ * heading and links would still render around it.
  *
  * @param string $block_content The rendered Query Loop block.
  * @param array  $parsed_block  The block that produced it.
@@ -544,7 +635,7 @@ function lazy_load_other_event_thumbnail( $loading_attrs ): array {
 function hide_empty_more_events_section( $block_content, $parsed_block ) {
 	$class_name = $parsed_block['attrs']['className'] ?? '';
 
-	if ( ! in_array( 'groups-site-more-events', explode( ' ', $class_name ), true ) ) {
+	if ( ! array_intersect( array( 'groups-site-more-events', 'groups-site-next-event' ), explode( ' ', $class_name ) ) ) {
 		return $block_content;
 	}
 

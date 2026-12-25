@@ -89,6 +89,10 @@ final class Query {
 		$clauses['where']   = preg_replace_callback( $pattern, $replace, $clauses['where'] );
 		$clauses['orderby'] = preg_replace_callback( $pattern, $replace, $clauses['orderby'] );
 
+		if ( $query->get( 'gpre_skip_cancelled' ) ) {
+			$clauses['where'] .= " AND ( gpre_occ_query.status IS NULL OR gpre_occ_query.status <> 'cancelled' )";
+		}
+
 		// Disable post-queries caching so occurrence queries never serve stale or mismatched post ID lists.
 		// Occurrence rows carry per-row recurrence data that a cached post ID list cannot represent.
 		$query->set( 'cache_results', false );

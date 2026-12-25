@@ -842,6 +842,90 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 }
 
 /* ==========================================================================
+   Next event — the front page's featured event
+   ========================================================================== */
+
+.groups-site-next-event .wp-block-post-template {
+	margin: 0;
+}
+
+.groups-site-next-event-card {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border: 1px solid var(--wp--preset--color--light-grey-1);
+	border-radius: 4px;
+}
+
+.groups-site-next-event-card > .groups-site-next-event-card__body {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+}
+
+/* The grid cards' title link covers the whole card. Here it would cover the
+   RSVP controls too. */
+
+.groups-site-next-event .wp-block-post-title a::after {
+	content: none;
+}
+
+.groups-site-next-event-card .wp-block-post-excerpt__excerpt {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.groups-site-next-event-card .groups-site-card-meta:not(:has(*)) {
+	display: none;
+}
+
+.groups-site-next-event-card .wp-block-wporg-event-rsvp {
+	margin-block-start: var(--wp--preset--spacing--20);
+}
+
+@media (min-width: 782px) {
+	.groups-site-next-event-card {
+		flex-direction: row;
+	}
+
+	/* The image fills its side of the card, however tall the text gets. */
+	.groups-site-next-event-card > .wp-block-post-featured-image {
+		position: relative;
+		flex: 0 0 45%;
+		aspect-ratio: auto !important;
+		margin: 0;
+	}
+
+	.groups-site-next-event-card > .wp-block-post-featured-image img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100% !important;
+		object-fit: cover;
+	}
+
+	.groups-site-next-event-card .wp-block-wporg-event-rsvp .wp-block-button {
+		max-width: 280px;
+	}
+
+	/* Without an image, the RSVP controls take the free side instead. */
+	.groups-site-next-event-card:has(> .groups-site-featured-placeholder) .groups-site-next-event-card__body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 280px;
+		column-gap: var(--wp--preset--spacing--40);
+	}
+
+	.groups-site-next-event-card:has(> .groups-site-featured-placeholder) .wp-block-wporg-event-rsvp {
+		grid-column: 2;
+		grid-row: 1 / span 4;
+		align-self: center;
+		margin-block-start: 0;
+	}
+}
+
+/* ==========================================================================
    Events archive — hero intro and empty state
    ========================================================================== */
 

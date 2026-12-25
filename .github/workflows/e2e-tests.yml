@@ -18,6 +18,7 @@ on:
     - playwright.config.js
     - .github/workflows/e2e-tests.yml
     - .github/bin/background.sh
+    - .github/bin/npm-run-parallel.sh
     # Dependency bumps (Playwright, @wordpress/scripts) change what the specs run against.
     - .nvmrc
     - package.json
@@ -34,9 +35,14 @@ permissions:
 
 jobs:
   e2e:
-    name: Playwright E2E
+    name: Playwright E2E (${{ matrix.shard }}/3)
 
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     # A normal run takes 3-6 minutes; without a limit a stall holds the check for 6 hours. A run where every
     # spec times out and retries takes about 27, and a timed-out job skips the trace upload, so allow 35.
@@ -140,12 +146,14 @@ jobs:
           node_modules
           public_html/wp-content/**/node_modules
         # Includes the manifests, so a package.json edit without a lockfile update reaches `npm ci`, which rejects it.
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
+        key: node-modules-v2-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
     - name: Install dependencies
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
+          # PHP builds for WordPress Playground: a quarter of node_modules, and CI never runs them.
+          rm -rf node_modules/@php-wasm
         fi
 
     - name: Start installing the Playwright browser
@@ -158,7 +166,7 @@ jobs:
       # The site fatals on boot (including for wp-cli) if any mu-plugin's
       # built assets are missing — not just wporg-groups-frontend's — so
       # build every workspace, same as `npm run setup` does for local dev.
-      run: npm run build
+      run: bash .github/bin/npm-run-parallel.sh build
 
     - name: Download WordPress core (latest stable) into public_html/mu
       # Was a fresh `develop trunk` clone -- bleeding-edge core can (and
@@ -244,13 +252,13 @@ jobs:
       run: bash .github/bin/background.sh wait playwright
 
     - name: Run Playwright tests
-      run: npx playwright test
+      run: npx playwright test --shard=${{ matrix.shard }}/3
 
     - name: Upload Playwright report
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-report
+        name: playwright-report-${{ matrix.shard }}
         path: playwright-report/
         retention-days: 14
 
@@ -265,6 +273,6 @@ jobs:
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-traces
+        name: playwright-traces-${{ matrix.shard }}
         path: test-results/
         retention-days: 14

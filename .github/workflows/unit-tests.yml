@@ -6,6 +6,7 @@ on:
     paths:
     - public_html/**
     - .github/workflows/**
+    - .github/bin/background.sh
     - phpunit*
     - composer.json
     - composer-dev.json
@@ -18,6 +19,7 @@ on:
     paths:
     - public_html/**
     - .github/workflows/**
+    - .github/bin/background.sh
     - phpunit*
     - composer.json
     - composer-dev.json
@@ -44,24 +46,19 @@ jobs:
         # named by another shard, so new suites are covered without editing this list.
         shard: ['groups', 'groups-network-mu-plugins', 'other']
 
-    services:
-      mariadb:
-        image: mariadb:lts
-        env:
-          MARIADB_ROOT_PASSWORD: root
-          MARIADB_DATABASE: wcorg_test
-        ports:
-          - 3306/tcp
-        # Keep the data in memory. The tests create and drop many tables, which is slow on the runner's disk.
-        options: >-
-          --tmpfs /var/lib/mysql
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=2s
-          --health-timeout=5s
-          --health-retries=25
-
     steps:
     - uses: actions/checkout@v4
+
+    - name: Start the test database
+      # Started here, not under `services`, so the steps below don't wait for it. The data stays in memory: the
+      # tests create and drop many tables, which is slow on the runner's disk.
+      # Pulls sometimes fail, so they're retried. `docker run` makes the last attempt, and its exit code counts.
+      run: |
+        bash .github/bin/background.sh start database bash -c '
+          for attempt in 1 2; do docker pull --quiet mariadb:lts && break; sleep 5; done
+          docker run --detach --name test-db --publish 127.0.0.1:13306:3306 --tmpfs /var/lib/mysql \
+            --env MARIADB_ROOT_PASSWORD=root --env MARIADB_DATABASE=wcorg_test mariadb:lts
+        '
 
     - name: Set PHP version
       uses: shivammathur/setup-php@v2
@@ -91,17 +88,14 @@ jobs:
       # left notices in the admin bar that covered the editor's Publish button.
       run: rm -rf "${{ steps.composer-cache.outputs.dir }}/files/wordpress-plugin" "${{ steps.composer-cache.outputs.dir }}/files/wordpress-theme"
 
-    - name: Install dependencies
+    - name: Start installing PHP dependencies
       # The lock file is removed so that the latest wporg-mu-plugins dev-build is always installed.
       run: |
         rm composer.lock || true
-        composer install
+        bash .github/bin/background.sh start composer composer install
 
     - name: Install WordPress
-      env:
-        DB_PORT: ${{ job.services.mariadb.ports['3306'] }}
-      run: |
-        bash .docker/bin/install-wp-tests.sh wcorg_test root root "127.0.0.1:${DB_PORT}" latest true
+      run: bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:13306 latest true
 
     - name: Install GatherPress
       # Pinned to the same release used by local dev (see the
@@ -150,15 +144,26 @@ jobs:
         path: |
           node_modules
           public_html/wp-content/**/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
+        key: node-modules-v2-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
     - name: Build the groups frontend blocks
       if: steps.groups-blocks-cache.outputs.cache-hit != 'true'
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
+          # PHP builds for WordPress Playground: a quarter of node_modules, and CI never runs them.
+          rm -rf node_modules/@php-wasm
         fi
         npm run build --workspace=public_html/wp-content/mu-plugins/wporg-groups-frontend
+
+    - name: Wait for the PHP dependencies
+      run: bash .github/bin/background.sh wait composer
+
+    - name: Wait for the database
+      timeout-minutes: 2
+      run: |
+        bash .github/bin/background.sh wait database
+        until docker exec test-db healthcheck.sh --connect --innodb_initialized; do sleep 0.5; done
 
     - name: Running unit tests
       run: |

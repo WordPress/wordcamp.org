@@ -5,6 +5,8 @@ namespace WordCamp\Groups\Tests;
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Venue\Venue;
 use WordCamp\Groups\Meetup_Import;
+use WordCamp\Groups\Meetup_Import\Welcome_Email;
+use WordCamp\Groups\Messaging;
 use WordPressdotorg\GatherPress_Recurring_Events\Database;
 use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WPDieException;
@@ -131,6 +133,11 @@ class Test_Meetup_Import extends Groups_TestCase {
 		foreach ( Meetup_Import\get_jobs() as $job ) {
 			Meetup_Import\cancel_job( (int) $job['site_id'] );
 		}
+
+		unset( $GLOBALS['super_admins'] );
+		delete_site_option( Messaging\JOBS_OPTION );
+		delete_site_option( Messaging\SUMMARY_OPTION );
+		wp_clear_scheduled_hook( Messaging\CRON_HOOK );
 
 		foreach ( $this->other_site_ids as $site_id ) {
 			wp_delete_site( $site_id );
@@ -4227,6 +4234,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'confirm' => array( 'handle_confirm', Meetup_Import\CONFIRM_ACTION ),
 			'cancel'  => array( 'handle_cancel', Meetup_Import\CANCEL_ACTION ),
 			'step'    => array( 'handle_step', Meetup_Import\STEP_ACTION ),
+			'welcome' => array( 'Welcome_Email\handle_send', Welcome_Email\SEND_ACTION ),
 		);
 	}
 
@@ -5794,5 +5802,201 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		$this->assertSame( array( 'skip' ), wp_list_pluck( $job['plan']['events'], 'status' ) );
 		$this->assertSame( array( 'Group name: Western Mass WordPress Meetups' ), wp_list_pluck( Meetup_Import\meetup_mentions( $job ), 'label' ) );
+	}
+
+	/**
+	 * Finish an import, as a network admin, of a group with two Meetup members: one it adds, one who joined on their own.
+	 */
+	protected function finish_import( bool $match_members = true ): void {
+		$GLOBALS['super_admins'] = array( 'meetupimporter' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		wp_set_current_user( self::factory()->user->create( array( 'user_login' => 'meetupimporter' ) ) );
+		update_blog_option( $this->site_id, 'blogname', "Kraków's WordPress & Friends" );
+
+		self::factory()->user->create( array( 'user_email' => 'imported@example.org' ) );
+		add_user_to_blog( $this->site_id, self::factory()->user->create( array( 'user_email' => 'joined@example.org' ) ), 'subscriber' );
+
+		$this->fake_events( array() );
+		add_filter(
+			'wcorg_meetup_import_pre_fetch_members',
+			static function () {
+				return array(
+					array(
+						'id'    => 'm1',
+						'email' => 'imported@example.org',
+					),
+					array(
+						'id'    => 'm2',
+						'email' => 'joined@example.org',
+					),
+				);
+			}
+		);
+
+		$this->run_import( $match_members );
+	}
+
+	/**
+	 * Import the faked Meetup group, from preview to done.
+	 */
+	protected function run_import( bool $match_members ): void {
+		$job = Meetup_Import\start_job( 'wma-wordpress-meetup', $this->site_id, false, true, $match_members );
+		Meetup_Import\process_batch( $this->site_id );
+		Meetup_Import\confirm_job( $this->site_id, $job['id'] );
+		$this->run_batches();
+	}
+
+	/**
+	 * The test site's welcome email page, or its import page, as the browser gets it.
+	 */
+	protected function render_page( string $page = 'Welcome_Email\render_page' ): string {
+		$_GET['site_id'] = (string) $this->site_id;
+
+		try {
+			ob_start();
+			call_user_func( "WordCamp\Groups\Meetup_Import\\$page" );
+			return ob_get_clean();
+		} finally {
+			unset( $_GET['site_id'] );
+		}
+	}
+
+	/**
+	 * Click one of the welcome email's buttons, and return the notice it leads to.
+	 */
+	protected function click_welcome_email( string $button = 'send' ): string {
+		$_POST                = array(
+			'site_id' => (string) $this->site_id,
+			$button   => '1',
+		);
+		$_REQUEST['_wpnonce'] = wp_create_nonce( Welcome_Email\SEND_ACTION );
+
+		try {
+			$location = $this->catch_redirect( 'WordCamp\Groups\Meetup_Import\Welcome_Email\handle_send' );
+		} finally {
+			$_POST = array();
+			unset( $_REQUEST['_wpnonce'] );
+		}
+
+		wp_parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+
+		return $query['notice'];
+	}
+
+	/**
+	 * The welcome email is previewed, then sent once, to the members the import added.
+	 */
+	public function test_welcome_email_is_previewed_and_sent_once() {
+		$this->finish_import();
+
+		$this->assertStringContainsString( esc_url( Welcome_Email\page_url( $this->site_id ) ), $this->render_page( 'render_admin_page' ) );
+
+		$page = $this->render_page();
+		$this->assertStringContainsString( 'value="Send to 1 member"', $page );
+		$this->assertStringNotContainsString( 'disabled', $page );
+		$this->assertStringContainsString( esc_html( "Kraków's WordPress & Friends has moved" ), $page );
+		$this->assertSame( array(), $this->sent_mail );
+
+		$this->assertSame( 'queued', $this->click_welcome_email() );
+		$this->assertSame( 'already_sent', $this->click_welcome_email() );
+
+		while ( Messaging\get_jobs() ) {
+			Messaging\process_batch();
+		}
+
+		// An import without members still shows that it was sent.
+		$this->run_import( false );
+		$page = $this->render_page();
+
+		$this->assertCount( 1, $this->sent_mail );
+		$mail = $this->sent_mail[0];
+		$this->assertStringContainsString( '<imported@example.org>', $mail['to'][0] );
+		$this->assertStringStartsWith( "Kraków's WordPress & Friends has moved", $mail['subject'] );
+		$this->assertStringContainsString( "Meetup.com to say Kraków's WordPress & Friends is moving", $mail['message'] );
+		$this->assertStringContainsString( "\n" . get_home_url( $this->site_id, '/' ) . "\n", $mail['message'] );
+		$this->assertStringContainsString( "\nhttps://www.meetup.com/wma-wordpress-meetup/\n", $mail['message'] );
+
+		$this->assertStringContainsString( 'It can only be sent once per group.', $page );
+		$this->assertStringNotContainsString( 'name="send"', $page );
+	}
+
+	/**
+	 * The welcome email goes out in the site's language, and only once all of it is translated.
+	 */
+	public function test_welcome_email_needs_a_full_translation() {
+		$untranslated = 'Email notifications are off by default';
+		$languages    = static function () {
+			return array( 'pl_PL' );
+		};
+		$translate    = static function ( $translation, $text ) use ( &$untranslated ) {
+			$is_missing = $untranslated && str_starts_with( $text, $untranslated );
+
+			return 'pl_PL' === determine_locale() && ! $is_missing ? "[pl] $text" : $translation;
+		};
+		$switcher     = $GLOBALS['wp_locale_switcher'];
+
+		add_filter( 'get_available_languages', $languages );
+		add_filter( 'gettext', $translate, 10, 2 );
+		$GLOBALS['wp_locale_switcher'] = new \WP_Locale_Switcher(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- it reads the installed languages once.
+		$GLOBALS['wp_locale_switcher']->init();
+
+		try {
+			$this->finish_import();
+			update_blog_option( $this->site_id, 'WPLANG', 'pl_PL' );
+
+			$page = $this->render_page();
+			$this->assertStringContainsString( 'fully translated into', $page );
+			$this->assertMatchesRegularExpression( '/name="send"[^>]*disabled/', $page );
+			$this->assertSame( 'untranslated', $this->click_welcome_email() );
+			$this->assertSame( array(), Messaging\get_jobs() );
+
+			$untranslated = '';
+
+			$this->assertDoesNotMatchRegularExpression( '/name="send"[^>]*disabled/', $this->render_page() );
+			$this->assertSame( 'queued', $this->click_welcome_email() );
+			$this->assertStringStartsWith( '[pl] ', Messaging\get_jobs()[0]['subject'] );
+			$this->assertSame( 6, substr_count( Messaging\get_jobs()[0]['subject'] . Messaging\get_jobs()[0]['body'], '[pl] ' ) );
+			$this->assertSame( 'en_US', determine_locale() );
+		} finally {
+			remove_filter( 'locale', array( $GLOBALS['wp_locale_switcher'], 'filter_locale' ) );
+			remove_filter( 'determine_locale', array( $GLOBALS['wp_locale_switcher'], 'filter_locale' ) );
+			$GLOBALS['wp_locale_switcher'] = $switcher; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			remove_filter( 'gettext', $translate );
+			remove_filter( 'get_available_languages', $languages );
+		}
+	}
+
+	/**
+	 * A group emailed by hand can be marked, which sends nothing and removes the buttons.
+	 */
+	public function test_welcome_email_can_be_marked_as_sent() {
+		$this->finish_import();
+
+		$this->assertSame( 'marked', $this->click_welcome_email( 'mark_sent' ) );
+		$this->assertSame( array(), Messaging\get_jobs() );
+		$this->assertSame( 'already_sent', $this->click_welcome_email() );
+		$this->assertStringNotContainsString( 'name="send"', $this->render_page() );
+	}
+
+	/**
+	 * A group's first import, without its members, doesn't offer the welcome email.
+	 */
+	public function test_welcome_email_needs_an_import_with_members() {
+		$this->finish_import( false );
+
+		$this->assertStringNotContainsString( Welcome_Email\PAGE_SLUG, $this->render_page( 'render_admin_page' ) );
+		$this->assertStringNotContainsString( 'name="send"', $this->render_page() );
+		$this->assertSame( 'unavailable', $this->click_welcome_email() );
+	}
+
+	/**
+	 * Members of an archived group aren't invited to it.
+	 */
+	public function test_welcome_email_needs_an_active_group() {
+		$this->finish_import();
+		update_blog_status( $this->site_id, 'archived', '1' );
+
+		$this->assertStringNotContainsString( Welcome_Email\PAGE_SLUG, $this->render_page( 'render_admin_page' ) );
+		$this->assertStringNotContainsString( 'name="send"', $this->render_page() );
+		$this->assertSame( 'unavailable', $this->click_welcome_email() );
 	}
 }

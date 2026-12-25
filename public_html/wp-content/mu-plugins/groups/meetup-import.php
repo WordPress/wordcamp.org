@@ -20,7 +20,8 @@
  *   that they can leave, so it's the import after that wait. Someone who
  *   leaves isn't added back by a later import (#2305).
  *
- * Nothing here sends an email: events are published with the new-event
+ * The import itself sends no emails (`meetup-import-welcome-email.php` adds a
+ * page for that): events are published with the new-event
  * notification marked as already handled, and
  * matched members are opted out of this group's event updates until they
  * choose otherwise.
@@ -1437,7 +1438,7 @@ function render_admin_page() {
 		<?php render_notice(); ?>
 
 		<p>
-			<?php esc_html_e( 'Copies a Meetup group into a group site: its location, About text, and photo where the site has none yet, and its upcoming events and venues, published. Optionally also its past events, and the people in it who have WordPress.org accounts. No emails are sent. An import runs from its page, a batch at a time, so keep that page open until it finishes: closing it pauses the import, and opening it again carries on. A preview nobody imports, or an import left paused, expires after a day. Running an import again adds new events and leaves the ones already on the site alone.', 'wordcamporg' ); ?>
+			<?php esc_html_e( 'Copies a Meetup group into a group site: its location, About text, and photo where the site has none yet, and its upcoming events and venues, published. Optionally also its past events, and the people in it who have WordPress.org accounts. The import itself sends no emails. An import runs from its page, a batch at a time, so keep that page open until it finishes: closing it pauses the import, and opening it again carries on. A preview nobody imports, or an import left paused, expires after a day. Running an import again adds new events and leaves the ones already on the site alone.', 'wordcamporg' ); ?>
 		</p>
 
 		<?php if ( $site_id ) : ?>
@@ -1693,6 +1694,8 @@ function render_job( array $job ): void {
 	<?php if ( 'fetching' === $status || 'expired' === $status ) : ?>
 		<?php return; ?>
 	<?php endif; ?>
+
+	<?php Welcome_Email\render_link( $job ); ?>
 
 	<?php if ( ! empty( $section['group_results'] ) ) : ?>
 		<h3><?php esc_html_e( 'Group', 'wordcamporg' ); ?></h3>

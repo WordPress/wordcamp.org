@@ -46,7 +46,8 @@ test.describe( 'event organizer (author role)', () => {
 		const viewLink = page.getByTestId( 'snackbar' ).getByRole( 'link', { name: 'View Event' } );
 		await page.goto( await viewLink.getAttribute( 'href' ) );
 		await page.locator( '.wp-block-wporg-event-rsvp .wporg-event-rsvp__button' ).click();
-		await expect( page.locator( '.wporg-event-rsvp__status' ) ).toContainText( "You're attending" );
+		// The button's own text changes before the RSVP is saved. This notice waits for the server.
+		await expect( page.getByRole( 'status' ) ).toHaveText( /attending/i );
 
 		await page.goto( '' );
 		await expect( page.locator( '#main' ).getByRole( 'heading', { name: title } ) ).toBeVisible();

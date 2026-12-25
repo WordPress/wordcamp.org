@@ -519,12 +519,24 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 		$query_vars['gpre_skip_cancelled'] = true;
 		$query_vars['has_password']        = false;
 		$query_vars['no_found_rows']       = true;
-		$query_vars['tax_query'][]         = array(
-			'taxonomy' => '_gatherpress_event_status',
-			'field'    => 'slug',
-			'terms'    => 'canceled',
-			'operator' => 'NOT IN',
+
+		// Looked up separately, since a `tax_query` on this query would group a series' dates into one row.
+		$canceled = get_posts(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'tax_query'   => array(
+					array(
+						'taxonomy' => '_gatherpress_event_status',
+						'field'    => 'slug',
+						'terms'    => 'canceled',
+					),
+				),
+			)
 		);
+
+		$query_vars['post__not_in'] = array_merge( $query_vars['post__not_in'] ?? array(), $canceled );
 	}
 
 	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) ) {
@@ -1702,7 +1714,7 @@ function render_event_my_status_block(): string {
 	);
 	$status = $post ? get_my_event_status( $post->ID, $post->gpre_occurrence ?? '' ) : '';
 
-	if ( ! isset( $labels[ $status ] ) ) {
+	if ( ! isset( $labels[ $status ] ) || has_term( 'canceled', '_gatherpress_event_status', $post ) ) {
 		return '';
 	}
 

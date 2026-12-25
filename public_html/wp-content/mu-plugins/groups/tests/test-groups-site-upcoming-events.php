@@ -132,9 +132,8 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 	 */
 	public function test_each_event_shows_once_with_the_members_status() {
 		$canceled = $this->create_event( 'Canceled Meetup', 1 );
-		wp_set_object_terms( $canceled, Status::STATUS_CANCELED, '_gatherpress_event_status' );
-		$next    = $this->create_event( 'Next Meetup', 2 );
-		$waiting = $this->create_event( 'Full Meetup', 3 );
+		$next     = $this->create_event( 'Next Meetup', 2 );
+		$waiting  = $this->create_event( 'Full Meetup', 3 );
 		$this->create_event( 'Other Meetup', 4 );
 		$later = $this->create_event( 'Later Meetup', 5 );
 
@@ -145,6 +144,8 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 				'post_author' => $member_id,
 			)
 		);
+		( new Rsvp( $canceled ) )->save( $member_id, 'attending' );
+		wp_set_object_terms( $canceled, Status::STATUS_CANCELED, '_gatherpress_event_status' );
 		( new Rsvp( $next ) )->save( $member_id, 'attending' );
 		update_post_meta( $waiting, 'gatherpress_capacity', 1 );
 		( new Rsvp( $waiting ) )->save( self::factory()->user->create(), 'attending' );

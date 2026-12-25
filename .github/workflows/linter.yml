@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   check:
-    name: All
+    name: Lint and JavaScript Tests
 
     runs-on: ubuntu-latest
 
@@ -47,6 +47,19 @@ jobs:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
+
+    - name: Check whether only PHP files changed
+      id: changes
+      # The JavaScript and CSS build and lint can't be affected by a PHP-only change, so they're skipped for one.
+      # Any other file runs them. `--no-renames` also lists a renamed file's old name.
+      env:
+        # `github.base_ref` is only set on pull requests; a push compares against the commit before it.
+        BASE: ${{ github.event_name == 'pull_request' && format( 'origin/{0}', github.base_ref ) || github.event.before }}
+      run: |
+        changed=$( git diff --no-renames --name-only "$BASE...HEAD" )
+        echo "$changed"
+        if grep -qv '\.php$' <<< "$changed"; then only_php=false; else only_php=true; fi
+        echo "only-php=$only_php" | tee -a "$GITHUB_OUTPUT"
 
     - name: Set up Node.js
       uses: actions/setup-node@v4
@@ -101,19 +114,26 @@ jobs:
         # Includes the manifests, so a package.json edit without a lockfile update reaches `npm ci`, which rejects it.
         key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
-    - name: npm install and build
+    - name: Install npm dependencies
+      id: npm-install
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
         fi
-        npm run build --workspaces --if-present
+
+    - name: Build all workspaces
+      # Nothing here uses the output, but no other check builds every workspace on every JavaScript or CSS change.
+      if: steps.changes.outputs.only-php != 'true'
+      run: npm run build --workspaces --if-present
 
     - name: Lint JavaScript and Styles
+      if: steps.changes.outputs.only-php != 'true'
       run: |
         npm run lint:js --workspaces --if-present
         npm run lint:css --workspaces --if-present
 
     - name: Lint styles not covered by an npm workspace
+      if: steps.changes.outputs.only-php != 'true'
       # `groups-site` and `gatherpress-recurring-events` are plain CSS with
       # no other build/lint tooling need, so they're not registered as npm
       # workspaces — the step above never reaches them. `stylelint` itself
@@ -133,3 +153,11 @@ jobs:
         # with `-e` isn't enough: some bad settings only fail once a file is checked.
         echo '<?php' | public_html/wp-content/mu-plugins/vendor/bin/phpcs --standard=./phpcs.xml.dist -q -
         php .github/bin/phpcs-branch.php
+
+    - name: Run the JavaScript tests
+      # In this job so that only one job restores node_modules. Runs even when linting fails.
+      if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
+      run: |
+        npm run test --workspace=wordcamp-blocks
+        npm run test --workspace=wporg-groups-frontend
+        npm run test --workspace=sponsor-vetting

@@ -52,10 +52,13 @@ jobs:
     - name: Start the test database
       # Started here, not under `services`, so the steps below don't wait for it. The data stays in memory: the
       # tests create and drop many tables, which is slow on the runner's disk.
-      run: >-
-        bash .github/bin/background.sh start database
-        docker run --detach --name test-db --publish 127.0.0.1:33306:3306 --tmpfs /var/lib/mysql
-        --env MARIADB_ROOT_PASSWORD=root --env MARIADB_DATABASE=wcorg_test mariadb:lts
+      # Pulls sometimes fail, so they're retried. `docker run` makes the last attempt, and its exit code counts.
+      run: |
+        bash .github/bin/background.sh start database bash -c '
+          for attempt in 1 2; do docker pull --quiet mariadb:lts && break; sleep 5; done
+          docker run --detach --name test-db --publish 127.0.0.1:13306:3306 --tmpfs /var/lib/mysql \
+            --env MARIADB_ROOT_PASSWORD=root --env MARIADB_DATABASE=wcorg_test mariadb:lts
+        '
 
     - name: Set PHP version
       uses: shivammathur/setup-php@v2
@@ -92,7 +95,7 @@ jobs:
         bash .github/bin/background.sh start composer composer install
 
     - name: Install WordPress
-      run: bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:33306 latest true
+      run: bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:13306 latest true
 
     - name: Install GatherPress
       # Pinned to the same release used by local dev (see the

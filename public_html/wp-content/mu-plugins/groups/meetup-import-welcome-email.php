@@ -3,8 +3,8 @@
  * The email telling members a Meetup import added them to a group (#2591).
  *
  * Imported members start with event emails off, so they hear nothing until
- * they turn them on. Once an import that adds members finishes, its page
- * previews this email in the group's language, with a button to send it.
+ * they turn them on. Once an import that adds members finishes, it links to a
+ * page that previews this email in the group's language, with a button to send it.
  *
  * @package WordCamp\Groups
  */
@@ -12,6 +12,7 @@
 namespace WordCamp\Groups\Meetup_Import\Welcome_Email;
 
 use WordCamp\Groups\Action_Log;
+use WordCamp\Groups\Archive;
 use WordCamp\Groups\Frontend\Site_Language;
 use WordCamp\Groups\Meetup_Import;
 use WordCamp\Groups\Messaging;
@@ -19,6 +20,8 @@ use WordCamp\Groups\Messaging;
 use function WordCamp\Groups\Ownership_Transfer\Notifications\group_name;
 
 defined( 'WPINC' ) || die();
+
+const PAGE_SLUG = 'meetup-import-welcome-email';
 
 /** `admin_post_` action for both buttons, and its nonce. */
 const SEND_ACTION = 'wporg_meetup_import_welcome_email';
@@ -28,7 +31,49 @@ const SENT_OPTION = 'wporg_meetup_welcome_email_sent';
 
 const TRANSLATE_URL = 'https://translate.wordpress.org/projects/meta/wordcamp/';
 
+add_action( 'network_admin_menu', __NAMESPACE__ . '\register_page' );
+add_filter( 'submenu_file', __NAMESPACE__ . '\hide_menu_item' );
 add_action( 'admin_post_' . SEND_ACTION, __NAMESPACE__ . '\handle_send' );
+
+/**
+ * Register the page, one per group, reached from the group's import.
+ */
+function register_page(): void {
+	add_submenu_page(
+		Archive\PAGE_SLUG,
+		__( 'Welcome email', 'wordcamporg' ),
+		__( 'Welcome email', 'wordcamporg' ),
+		Messaging\MEMBERS_CAPABILITY,
+		PAGE_SLUG,
+		__NAMESPACE__ . '\render_page'
+	);
+}
+
+/**
+ * Keep the page out of the menu, and highlight "Import from Meetup" while on it.
+ *
+ * @param string|null $submenu_file The highlighted menu item.
+ */
+function hide_menu_item( $submenu_file ) {
+	remove_submenu_page( Archive\PAGE_SLUG, PAGE_SLUG );
+
+	return PAGE_SLUG === ( $GLOBALS['plugin_page'] ?? '' ) ? Meetup_Import\PAGE_SLUG : $submenu_file;
+}
+
+/**
+ * A group's welcome email page.
+ */
+function page_url( int $site_id ): string {
+	return add_query_arg( 'site_id', $site_id, network_admin_url( 'admin.php?page=' . PAGE_SLUG ) );
+}
+
+/**
+ * Send the browser back to the page, with a notice from `render_notice()`.
+ */
+function redirect_with_notice( string $notice, int $site_id ): void {
+	wp_safe_redirect( add_query_arg( 'notice', $notice, page_url( $site_id ) ) );
+	exit;
+}
 
 /**
  * Whether a job is finished, on an active group whose members an import has brought in.
@@ -118,13 +163,13 @@ function handle_send(): void {
 	$job       = Meetup_Import\get_job( $site_id );
 
 	if ( ! is_available( $job ) ) {
-		Meetup_Import\redirect_with_notice( 'email_unavailable', $site_id );
+		redirect_with_notice( 'unavailable', $site_id );
 	}
 
 	$email = $mark_only ? array() : build( $job );
 
 	if ( $email && ! $email['is_translated'] ) {
-		Meetup_Import\redirect_with_notice( 'email_untranslated', $site_id );
+		redirect_with_notice( 'untranslated', $site_id );
 	}
 
 	// Recorded before queueing, so a double click can't send it twice. `add_option()`
@@ -140,17 +185,17 @@ function handle_send(): void {
 	);
 
 	if ( ! $recorded ) {
-		Meetup_Import\redirect_with_notice( 'email_already_sent', $site_id );
+		redirect_with_notice( 'already_sent', $site_id );
 	}
 
 	if ( $mark_only ) {
-		Meetup_Import\redirect_with_notice( 'email_marked', $site_id );
+		redirect_with_notice( 'marked', $site_id );
 	}
 
 	if ( ! Messaging\queue_message( $email['subject'], $email['body'], Messaging\AUDIENCE_IMPORTED, array( $site_id ) ) ) {
 		delete_blog_option( $site_id, SENT_OPTION );
 		wp_cache_delete( $lock_key, Messaging\LOCK_GROUP );
-		Meetup_Import\redirect_with_notice( 'email_queue_busy', $site_id );
+		redirect_with_notice( 'queue_busy', $site_id );
 	}
 
 	Action_Log\record(
@@ -165,22 +210,77 @@ function handle_send(): void {
 		)
 	);
 
-	Meetup_Import\redirect_with_notice( 'email_queued', $site_id );
+	redirect_with_notice( 'queued', $site_id );
 }
 
 /**
- * The email's section of a finished import's page: a preview and its buttons, or when it was sent.
+ * Show the result of a button, or why there's nothing to send.
  */
-function render_section( array $job ): void {
+function render_notice( string $notice ): void {
+	$notices = array(
+		'queued'       => array( 'success', __( 'Welcome email queued. Delivery runs in the background.', 'wordcamporg' ) ),
+		'marked'       => array( 'success', __( 'Welcome email marked as sent.', 'wordcamporg' ) ),
+		'already_sent' => array( 'error', __( 'This group\'s welcome email was already sent.', 'wordcamporg' ) ),
+		'untranslated' => array( 'error', __( 'The welcome email isn\'t fully translated into the site\'s language, so it wasn\'t sent.', 'wordcamporg' ) ),
+		'unavailable'  => array( 'error', __( 'The welcome email can only be sent after an import that includes the group\'s members.', 'wordcamporg' ) ),
+		'queue_busy'   => array( 'error', __( 'The message queue was busy, so the welcome email wasn\'t sent. Please try again.', 'wordcamporg' ) ),
+	);
+
+	if ( isset( $notices[ $notice ] ) ) {
+		wp_admin_notice( esc_html( $notices[ $notice ][1] ), array( 'type' => $notices[ $notice ][0] ) );
+	}
+}
+
+/**
+ * The link from a finished import to its welcome email.
+ */
+function render_link( array $job ): void {
 	if ( ! is_available( $job ) || ! Messaging\current_user_can_message_members() ) {
 		return;
 	}
 
 	$site_id = (int) $job['site_id'];
-	$sent    = get_blog_option( $site_id, SENT_OPTION );
+	$label   = get_blog_option( $site_id, SENT_OPTION )
+		? __( 'Welcome email: recorded as sent', 'wordcamporg' )
+		: __( 'Preview and send the welcome email', 'wordcamporg' );
+
+	printf( '<p><a class="button" href="%1$s">%2$s</a></p>', esc_url( page_url( $site_id ) ), esc_html( $label ) );
+}
+
+/**
+ * Render a group's welcome email page.
+ */
+function render_page(): void {
+	if ( ! Messaging\current_user_can_message_members() ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to message all members of a group.', 'wordcamporg' ), 403 );
+	}
+
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only.
+	$site_id = isset( $_GET['site_id'] ) ? absint( wp_unslash( $_GET['site_id'] ) ) : 0;
+	$notice  = isset( $_GET['notice'] ) ? sanitize_key( wp_unslash( $_GET['notice'] ) ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+	$job          = Meetup_Import\get_job( $site_id );
+	$is_available = is_available( $job );
 	?>
-	<h3><?php esc_html_e( 'Welcome email', 'wordcamporg' ); ?></h3>
+	<div class="wrap">
+		<h1><?php esc_html_e( 'Welcome email', 'wordcamporg' ); ?></h1>
+		<?php render_notice( $is_available ? $notice : 'unavailable' ); ?>
+		<p><a href="<?php echo esc_url( Meetup_Import\screen_url( $site_id ) ); ?>"><?php esc_html_e( 'Back to the import', 'wordcamporg' ); ?></a></p>
+
+		<?php if ( $is_available ) : ?>
+			<h2><?php echo esc_html( group_name( $site_id ) ); ?></h2>
+			<?php render_email( $job ); ?>
+		<?php endif; ?>
+	</div>
 	<?php
+}
+
+/**
+ * A preview of the email and its buttons, or when it was sent.
+ */
+function render_email( array $job ): void {
+	$site_id = (int) $job['site_id'];
+	$sent    = get_blog_option( $site_id, SENT_OPTION );
 
 	if ( $sent ) {
 		?>

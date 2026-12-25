@@ -5860,14 +5860,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
-	 * The test site's import page, as the browser gets it.
+	 * The test site's welcome email page, or its import page, as the browser gets it.
 	 */
-	protected function render_import_page(): string {
+	protected function render_page( string $page = 'Welcome_Email\render_page' ): string {
 		$_GET['site_id'] = (string) $this->site_id;
 
 		try {
 			ob_start();
-			Meetup_Import\render_admin_page();
+			call_user_func( "WordCamp\Groups\Meetup_Import\\$page" );
 			return ob_get_clean();
 		} finally {
 			unset( $_GET['site_id'] );
@@ -5902,14 +5902,16 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function test_welcome_email_is_previewed_and_sent_once() {
 		$this->finish_import();
 
-		$page = $this->render_import_page();
+		$this->assertStringContainsString( esc_url( Welcome_Email\page_url( $this->site_id ) ), $this->render_page( 'render_admin_page' ) );
+
+		$page = $this->render_page();
 		$this->assertStringContainsString( 'value="Send to 1 member"', $page );
 		$this->assertStringNotContainsString( 'disabled', $page );
 		$this->assertStringContainsString( esc_html( "Kraków's WordPress & Friends has moved" ), $page );
 		$this->assertSame( array(), $this->sent_mail );
 
-		$this->assertSame( 'email_queued', $this->click_welcome_email() );
-		$this->assertSame( 'email_already_sent', $this->click_welcome_email() );
+		$this->assertSame( 'queued', $this->click_welcome_email() );
+		$this->assertSame( 'already_sent', $this->click_welcome_email() );
 
 		while ( Messaging\get_jobs() ) {
 			Messaging\process_batch();
@@ -5917,7 +5919,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		// An import without members still shows that it was sent.
 		$this->run_import( false );
-		$page = $this->render_import_page();
+		$page = $this->render_page();
 
 		$this->assertCount( 1, $this->sent_mail );
 		$mail = $this->sent_mail[0];
@@ -5955,16 +5957,16 @@ class Test_Meetup_Import extends Groups_TestCase {
 			$this->finish_import();
 			update_blog_option( $this->site_id, 'WPLANG', 'pl_PL' );
 
-			$page = $this->render_import_page();
+			$page = $this->render_page();
 			$this->assertStringContainsString( 'fully translated into', $page );
 			$this->assertMatchesRegularExpression( '/name="send"[^>]*disabled/', $page );
-			$this->assertSame( 'email_untranslated', $this->click_welcome_email() );
+			$this->assertSame( 'untranslated', $this->click_welcome_email() );
 			$this->assertSame( array(), Messaging\get_jobs() );
 
 			$untranslated = '';
 
-			$this->assertDoesNotMatchRegularExpression( '/name="send"[^>]*disabled/', $this->render_import_page() );
-			$this->assertSame( 'email_queued', $this->click_welcome_email() );
+			$this->assertDoesNotMatchRegularExpression( '/name="send"[^>]*disabled/', $this->render_page() );
+			$this->assertSame( 'queued', $this->click_welcome_email() );
 			$this->assertStringStartsWith( '[pl] ', Messaging\get_jobs()[0]['subject'] );
 			$this->assertSame( 6, substr_count( Messaging\get_jobs()[0]['subject'] . Messaging\get_jobs()[0]['body'], '[pl] ' ) );
 			$this->assertSame( 'en_US', determine_locale() );
@@ -5983,10 +5985,10 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function test_welcome_email_can_be_marked_as_sent() {
 		$this->finish_import();
 
-		$this->assertSame( 'email_marked', $this->click_welcome_email( 'mark_sent' ) );
+		$this->assertSame( 'marked', $this->click_welcome_email( 'mark_sent' ) );
 		$this->assertSame( array(), Messaging\get_jobs() );
-		$this->assertSame( 'email_already_sent', $this->click_welcome_email() );
-		$this->assertStringNotContainsString( 'name="send"', $this->render_import_page() );
+		$this->assertSame( 'already_sent', $this->click_welcome_email() );
+		$this->assertStringNotContainsString( 'name="send"', $this->render_page() );
 	}
 
 	/**
@@ -5995,8 +5997,9 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function test_welcome_email_needs_an_import_with_members() {
 		$this->finish_import( false );
 
-		$this->assertStringNotContainsString( 'Welcome email', $this->render_import_page() );
-		$this->assertSame( 'email_unavailable', $this->click_welcome_email() );
+		$this->assertStringNotContainsString( Welcome_Email\PAGE_SLUG, $this->render_page( 'render_admin_page' ) );
+		$this->assertStringNotContainsString( 'name="send"', $this->render_page() );
+		$this->assertSame( 'unavailable', $this->click_welcome_email() );
 	}
 
 	/**
@@ -6006,7 +6009,8 @@ class Test_Meetup_Import extends Groups_TestCase {
 		$this->finish_import();
 		update_blog_status( $this->site_id, 'archived', '1' );
 
-		$this->assertStringNotContainsString( 'Welcome email', $this->render_import_page() );
-		$this->assertSame( 'email_unavailable', $this->click_welcome_email() );
+		$this->assertStringNotContainsString( Welcome_Email\PAGE_SLUG, $this->render_page( 'render_admin_page' ) );
+		$this->assertStringNotContainsString( 'name="send"', $this->render_page() );
+		$this->assertSame( 'unavailable', $this->click_welcome_email() );
 	}
 }

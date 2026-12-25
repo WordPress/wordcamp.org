@@ -21,7 +21,7 @@
  *   leaves isn't added back by a later import (#2305).
  *
  * The import itself sends no emails (`meetup-import-welcome-email.php` adds a
- * button for that): events are published with the new-event
+ * page for that): events are published with the new-event
  * notification marked as already handled, and
  * matched members are opted out of this group's event updates until they
  * choose otherwise.
@@ -1391,12 +1391,6 @@ function render_notice(): void {
 		'job_not_ready'      => array( 'error', __( 'That preview is no longer current. Please preview again.', 'wordcamporg' ) ),
 		'invalid_group'      => array( 'error', __( 'Please enter a Meetup group URL or name.', 'wordcamporg' ) ),
 		'invalid_group_site' => array( 'error', __( 'Please choose an active group site to import into.', 'wordcamporg' ) ),
-		'email_queued'       => array( 'success', __( 'Welcome email queued. Delivery runs in the background.', 'wordcamporg' ) ),
-		'email_marked'       => array( 'success', __( 'Welcome email marked as sent.', 'wordcamporg' ) ),
-		'email_already_sent' => array( 'error', __( 'This group\'s welcome email was already sent.', 'wordcamporg' ) ),
-		'email_untranslated' => array( 'error', __( 'The welcome email isn\'t fully translated into the site\'s language, so it wasn\'t sent.', 'wordcamporg' ) ),
-		'email_unavailable'  => array( 'error', __( 'The welcome email can only be sent after an import that includes the group\'s members.', 'wordcamporg' ) ),
-		'email_queue_busy'   => array( 'error', __( 'The message queue was busy, so the welcome email wasn\'t sent. Please try again.', 'wordcamporg' ) ),
 	);
 
 	if ( isset( $notices[ $notice ] ) ) {
@@ -1701,7 +1695,7 @@ function render_job( array $job ): void {
 		<?php return; ?>
 	<?php endif; ?>
 
-	<?php Welcome_Email\render_section( $job ); ?>
+	<?php Welcome_Email\render_link( $job ); ?>
 
 	<?php if ( ! empty( $section['group_results'] ) ) : ?>
 		<h3><?php esc_html_e( 'Group', 'wordcamporg' ); ?></h3>

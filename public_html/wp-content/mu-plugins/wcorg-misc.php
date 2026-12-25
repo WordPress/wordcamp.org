@@ -215,11 +215,17 @@ add_filter( 'body_class', 'wcorg_content_slugs_to_body_tag' );
  * @param string|null Null when called on `plugins_loaded`; the new locale when called from `change_locale`.
  */
 function wcorg_load_wordcamp_textdomain( $new_locale = null ) {
-	// Use the requested locale when switching/restoring, and the page's locale when initially loading the site.
+	/*
+	 * Use the requested locale when switching/restoring, and the page's locale when initially loading the site.
+	 * `get_user_locale()` alone would show a reader's own language in the middle of a page in the site's language.
+	 */
 	if ( empty( $new_locale ) ) {
 		$new_locale = determine_locale();
 
-		// The front end of English sites uses the user's locale for these strings.
+		/*
+		 * English sites are the exception. Users with another language have always seen these strings in theirs,
+		 * on the front end too, and there's no English mofile to load instead.
+		 */
 		if ( 'en_US' === $new_locale ) {
 			$new_locale = get_user_locale();
 		}

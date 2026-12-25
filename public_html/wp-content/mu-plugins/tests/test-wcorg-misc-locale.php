@@ -3,6 +3,7 @@
 namespace WordCamp\Misc\Tests;
 use Exception;
 use WordCamp\Tests\Database_TestCase;
+use WP_Locale_Switcher;
 
 defined( 'WPINC' ) || die();
 
@@ -234,6 +235,50 @@ class Test_WCORG_Misc_Locale extends Database_TestCase {
 			'wp-admin, English user'        => array( 'de_DE', 'en_US', true, 'en_US' ),
 			'wp-admin, two languages'       => array( 'de_DE', 'es_ES', true, 'es_ES' ),
 			'wp-admin of an English site'   => array( 'en_US', 'es_ES', true, 'es_ES' ),
+		);
+	}
+
+	/**
+	 * The `wordcamporg` strings end up in the same language that they did when `get_wordcamp_post()` reloaded them.
+	 *
+	 * It runs on `init`, in `disable_jetpack_spam_delete()`.
+	 *
+	 * @covers ::wcorg_load_wordcamp_textdomain
+	 * @covers ::get_wordcamp_post
+	 *
+	 * @dataProvider data_front_end_textdomain
+	 */
+	public function test_front_end_textdomain_after_init( string $site_locale, string $user_locale, string $expected ) {
+		$original_switcher = $GLOBALS['wp_locale_switcher'];
+
+		// The Groups network shows its front end in the user's language, but the other networks don't.
+		remove_all_filters( 'determine_locale' );
+		add_filter( 'locale', fn() => $site_locale );
+		wp_set_current_user( self::factory()->user->create( array( 'locale' => $user_locale ) ) );
+		set_current_screen( 'front' );
+
+		// Like a real request, where the switcher is created after the site's language is known.
+		$GLOBALS['wp_locale_switcher'] = new WP_Locale_Switcher();
+		$GLOBALS['wp_locale_switcher']->init();
+
+		$this->mofiles = array();
+		wcorg_load_wordcamp_textdomain();
+		get_wordcamp_post();
+
+		$GLOBALS['wp_locale_switcher'] = $original_switcher;
+
+		$this->assertSame( "wordcamporg-$expected.mo", end( $this->mofiles ) );
+	}
+
+	/**
+	 * Test cases for `test_front_end_textdomain_after_init()`.
+	 */
+	public function data_front_end_textdomain(): array {
+		return array(
+			'English user'          => array( 'de_DE', 'en_US', 'de_DE' ),
+			'two languages'         => array( 'de_DE', 'es_ES', 'de_DE' ),
+			'English site'          => array( 'en_US', 'es_ES', 'es_ES' ),
+			'English site and user' => array( 'en_US', 'en_US', 'en_US' ),
 		);
 	}
 }

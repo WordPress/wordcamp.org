@@ -18,10 +18,13 @@ use function WordCamp\Groups\Frontend\RSVP_Labels\get_modal_title_formats;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_modal_title_label;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_waiting_formats;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_waiting_label;
+use function WordCamp\Groups\Frontend\RSVP_Questions\count_attendance_modes;
 use function WordCamp\Groups\Frontend\RSVP_Questions\current_user_can_view_answers;
+use function WordCamp\Groups\Frontend\RSVP_Questions\get_attendance_modes;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_labelled_answers;
-use function WordCamp\Groups\Frontend\RSVP_Questions\get_questions;
+use function WordCamp\Groups\Frontend\RSVP_Questions\get_rsvp_questions;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_user_answers;
+use function WordCamp\Groups\Frontend\RSVP_Questions\is_hybrid_event;
 use function WordCamp\Groups\Frontend\RSVP_Window\get_state as get_rsvp_window_state;
 use function WordCamp\Groups\Frontend\RSVP_Window\get_window as get_rsvp_window;
 use function WordCamp\Groups\Frontend\RSVP_Window\get_unavailable_message;
@@ -113,10 +116,10 @@ if ( $attendee_user_ids ) {
 	update_meta_cache( 'user', $attendee_user_ids );
 }
 
-// Custom registration questions. Answers hold things attendees wouldn't post
+// Registration questions. Answers hold things attendees wouldn't post
 // publicly (dietary needs, accessibility requirements), so they're only
 // rendered for organizers.
-$questions        = get_questions( $event_post_id );
+$questions        = get_rsvp_questions( $event_post_id );
 $can_view_answers = $questions && $can_view_roster;
 $own_answers      = ( $questions && $is_login ) ? get_user_answers( $event_post_id, get_current_user_id() ) : array();
 
@@ -128,6 +131,19 @@ if ( $can_view_answers ) {
 	$attendee_comment_ids = array_filter( wp_list_pluck( $listed_records, 'commentId' ) );
 	if ( $attendee_comment_ids ) {
 		update_meta_cache( 'comment', $attendee_comment_ids );
+	}
+}
+
+$mode_summary = array();
+if ( $can_view_roster && $records && is_hybrid_event( $event_post_id ) ) {
+	$mode_labels = get_attendance_modes() + array( '' => __( 'No answer', 'wordcamporg' ) );
+	$mode_counts = count_attendance_modes( wp_list_pluck( $records, 'commentId' ) );
+
+	foreach ( $mode_labels as $mode_key => $mode_label ) {
+		if ( '' !== $mode_key || $mode_counts[ $mode_key ] ) {
+			/* translators: 1: "In person", "Online" or "No answer", 2: number of attendees. */
+			$mode_summary[] = sprintf( __( '%1$s: %2$s', 'wordcamporg' ), $mode_label, number_format_i18n( $mode_counts[ $mode_key ] ) );
+		}
 	}
 }
 
@@ -565,6 +581,20 @@ $wrapper_attributes = get_block_wrapper_attributes(
 												<span class="wporg-event-rsvp__question-required" aria-hidden="true">*</span>
 											<?php endif; ?>
 										</label>
+										<?php if ( isset( $question['options'] ) ) : ?>
+										<select
+											id="<?php echo esc_attr( $field_id ); ?>"
+											class="wporg-event-rsvp__question-input"
+											data-question-id="<?php echo esc_attr( $question['id'] ); ?>"
+											aria-describedby="<?php echo esc_attr( $error_id ); ?>"
+											<?php echo $question['required'] ? 'required aria-required="true"' : ''; ?>
+										>
+											<option value=""><?php esc_html_e( 'Choose an option', 'wordcamporg' ); ?></option>
+											<?php foreach ( $question['options'] as $value => $option_label ) : ?>
+												<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $own_answers[ $question['id'] ] ?? '', $value ); ?>><?php echo esc_html( $option_label ); ?></option>
+											<?php endforeach; ?>
+										</select>
+										<?php else : ?>
 										<input
 											type="text"
 											id="<?php echo esc_attr( $field_id ); ?>"
@@ -575,6 +605,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 											aria-describedby="<?php echo esc_attr( $error_id ); ?>"
 											<?php echo $question['required'] ? 'required aria-required="true"' : ''; ?>
 										/>
+										<?php endif; ?>
 									</div>
 								<?php endforeach; ?>
 								<p
@@ -630,6 +661,14 @@ $wrapper_attributes = get_block_wrapper_attributes(
 						</p>
 					<?php endif; ?>
 				</div>
+			<?php endif; ?>
+
+			<?php if ( $mode_summary ) : ?>
+				<ul class="wporg-event-rsvp__mode-summary">
+					<?php foreach ( $mode_summary as $mode_line ) : ?>
+						<li><?php echo esc_html( $mode_line ); ?></li>
+					<?php endforeach; ?>
+				</ul>
 			<?php endif; ?>
 
 			<div class="wporg-event-rsvp__attendee-list">

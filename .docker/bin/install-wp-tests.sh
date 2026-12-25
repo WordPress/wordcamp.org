@@ -19,7 +19,7 @@ WP_CORE_DIR=${WP_CORE_DIR-$TMPDIR/wordpress/}
 
 download() {
     if [ `which curl` ]; then
-        curl -sf "$1" > "$2";
+        curl -sfL --retry 5 --retry-all-errors "$1" > "$2";
     elif [ `which wget` ]; then
         wget -nv -O "$2" "$1"
     fi
@@ -106,7 +106,10 @@ install_test_suite() {
 		rm -rf $CLONE_DIR
 		git init --quiet $CLONE_DIR
 		git -C $CLONE_DIR sparse-checkout set --no-cone /tests/phpunit/includes/ /tests/phpunit/data/ /wp-tests-config-sample.php
-		git -C $CLONE_DIR fetch --quiet --depth=1 --filter=blob:none https://github.com/WordPress/wordpress-develop.git "$WP_TESTS_REF"
+		for attempt in 1 2 3; do
+			git -C $CLONE_DIR fetch --quiet --depth=1 --filter=blob:none https://github.com/WordPress/wordpress-develop.git "$WP_TESTS_REF" && break
+			sleep 5
+		done
 		git -C $CLONE_DIR -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 		mkdir -p $WP_TESTS_DIR
 		mv $CLONE_DIR/tests/phpunit/includes $CLONE_DIR/tests/phpunit/data $CLONE_DIR/wp-tests-config-sample.php $WP_TESTS_DIR/

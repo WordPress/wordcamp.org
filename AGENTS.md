@@ -61,7 +61,7 @@ CI-specific PHP parity also requires:
   where `DB_PORT` is the mapped MariaDB service port.
 - GatherPress installed at the version pinned by CI/local development.
 - Groups frontend blocks built before the Groups PHPUnit suite runs.
-- PHPUnit run directly with
+- PHPUnit run with `DB_HOST="127.0.0.1:${DB_PORT}" bash .github/bin/phpunit-parallel.sh`, or in one process with
   `./public_html/wp-content/mu-plugins/vendor/bin/phpunit -c phpunit.xml.dist`.
 - Changed-lines PHPCS run in CI style with
   `BASE_REF=<base-branch> php .github/bin/phpcs-branch.php`.

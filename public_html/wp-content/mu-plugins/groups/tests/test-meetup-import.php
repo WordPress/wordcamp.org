@@ -19,8 +19,13 @@ require_once dirname( __DIR__, 2 ) . '/wporg-groups-frontend/tests/class-groups-
 class Test_Meetup_Import extends Groups_TestCase {
 
 	/**
-	 * Group site the tests import into.
+	 * Group site the tests import into. One for the whole class, because creating a site is slow.
 	 *
+	 * @var int
+	 */
+	protected static $shared_site_id = 0;
+
+	/**
 	 * @var int
 	 */
 	protected $site_id = 0;
@@ -40,12 +45,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 	protected $sent_mail = array();
 
 	/**
-	 * Create a group site with working GatherPress tables, and capture mail.
+	 * Create the group site, with working GatherPress tables.
+	 *
+	 * @param \WP_UnitTest_Factory $factory
 	 */
-	protected function setUp(): void {
-		parent::setUp();
+	public static function wpSetUpBeforeClass( $factory ) {
+		parent::wpSetUpBeforeClass( $factory );
 
-		$this->site_id = self::factory()->blog->create(
+		self::$shared_site_id = $factory->blog->create(
 			array(
 				'domain'     => 'events.wordpress.test',
 				'path'       => '/group/greenfield/',
@@ -53,11 +60,27 @@ class Test_Meetup_Import extends Groups_TestCase {
 			)
 		);
 
-		$this->on_site(
-			static function () {
-				\GatherPress\Core\Setup::get_instance()->check_plugin_version();
-			}
-		);
+		switch_to_blog( self::$shared_site_id );
+		\GatherPress\Core\Setup::get_instance()->check_plugin_version();
+		restore_current_blog();
+	}
+
+	/**
+	 * Remove the group site.
+	 */
+	public static function wpTearDownAfterClass() {
+		wp_delete_site( self::$shared_site_id );
+
+		parent::wpTearDownAfterClass();
+	}
+
+	/**
+	 * Capture mail, and stub the requests to Meetup.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		$this->site_id = self::$shared_site_id;
 
 		add_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10, 2 );
 
@@ -85,7 +108,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
-	 * Remove the site, filters, and request globals.
+	 * Remove the extra sites, filters, and request globals.
 	 */
 	protected function tearDown(): void {
 		remove_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10 );
@@ -109,7 +132,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 			Meetup_Import\cancel_job( (int) $job['site_id'] );
 		}
 
-		foreach ( array_merge( array( $this->site_id ), $this->other_site_ids ) as $site_id ) {
+		foreach ( $this->other_site_ids as $site_id ) {
 			wp_delete_site( $site_id );
 		}
 

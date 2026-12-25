@@ -57,7 +57,6 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 		add_action( 'loop_start', 'WordCamp\\Groups\\Site\\remember_listed_events' );
 		add_filter( 'wporg_groups_frontend_my_upcoming_events', 'WordCamp\\Groups\\Site\\exclude_listed_events_from_my_events' );
 		add_filter( 'render_block_core/query', 'WordCamp\\Groups\\Site\\hide_empty_more_events_section', 10, 2 );
-		add_filter( 'render_block_core/query', 'WordCamp\\Groups\\Site\\hide_empty_other_events', 10, 2 );
 	}
 
 	/**
@@ -105,14 +104,10 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 	 * @return array{card: string, grid: string, mine: string} The wide card, the rest of the section, and the member's list.
 	 */
 	private function render_home(): array {
-		$sections = array_filter(
-			$this->find_blocks_by_class( $this->parse_groups_site_template( 'templates/front-page.html' ), 'groups-site-section' ),
-			static fn( array $block ): bool => 'upcoming' === ( $block['attrs']['anchor'] ?? '' )
-		);
+		$sections = $this->find_blocks_by_class( $this->parse_groups_site_template( 'templates/front-page.html' ), 'groups-site-section' );
 		$this->assertCount( 1, $sections, 'front-page.html no longer has its "Upcoming events" section.' );
 
-		$section = render_block( reset( $sections ) );
-		$parts   = explode( 'groups-site-other-events', $section, 2 );
+		$parts = explode( 'groups-site-other-events', render_block( $sections[0] ), 2 );
 
 		return array(
 			'card' => $parts[0],
@@ -126,7 +121,6 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 	 */
 	private function log_in_member(): int {
 		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		add_user_to_blog( get_current_blog_id(), $member_id, 'subscriber' );
 		wp_set_current_user( $member_id );
 
 		return $member_id;
@@ -222,6 +216,6 @@ class Test_Groups_Site_Upcoming_Events extends Groups_TestCase {
 		$home = $this->render_home();
 
 		$this->assertStringContainsString( 'Only Meetup', $home['card'] );
-		$this->assertSame( '', $home['grid'] );
+		$this->assertStringNotContainsString( 'No upcoming events yet', $home['grid'] );
 	}
 }

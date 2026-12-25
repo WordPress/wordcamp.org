@@ -32,11 +32,7 @@ if ( ! is_user_logged_in() || ! is_user_member_of_blog() ) {
 
 $wporg_member_id = get_current_user_id();
 
-/*
- * `variant` lets the group home show the two lists in different places
- * (#2406): "My upcoming events" at the top, "Recently attended" below the
- * group's own upcoming events.
- */
+// `variant` lets the group home show the two lists in different places (#2406).
 $wporg_variant = $attributes['variant'] ?? 'combined';
 if ( ! in_array( $wporg_variant, array( 'combined', 'upcoming', 'past' ), true ) ) {
 	$wporg_variant = 'combined';

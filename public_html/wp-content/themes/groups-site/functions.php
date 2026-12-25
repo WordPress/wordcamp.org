@@ -484,11 +484,11 @@ function exclude_current_event_from_query( array $query_vars, \WP_Block $block )
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\exclude_current_event_from_query', 10, 2 );
 
 /**
- * Get or replace the event dates the front page's "Upcoming events" section shows.
+ * Get or replace the upcoming dates the page's event lists have shown so far.
  *
  * @param \WP_Post[]|null $posts The dates to remember, or null to only read. One date of a series has its `gpre_occurrence`.
  *
- * @return \WP_Post[] The dates: the wide card's as `next`, then the grid's.
+ * @return \WP_Post[] The dates.
  */
 function listed_events( ?array $posts = null ): array {
 	static $listed_events = array();
@@ -506,7 +506,7 @@ function listed_events( ?array $posts = null ): array {
  * date of a featured series, as "More events from this group" does.
  *
  * @param array     $query_vars The query variables built from the block.
- * @param \WP_Block $block      The post template block.
+ * @param \WP_Block $block      The block running the query.
  *
  * @return array The query variables.
  */
@@ -516,31 +516,23 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 	if ( ! empty( $block_query['groups_site_next_event'] ) ) {
 		listed_events( array() );
 
-		$query_vars['groups_site_next_event'] = true;
-		$query_vars['gpre_skip_cancelled']    = true;
-		$query_vars['has_password']           = false;
-		$query_vars['tax_query']              = array_merge(
-			(array) ( $query_vars['tax_query'] ?? array() ),
-			array(
-				array(
-					'taxonomy' => '_gatherpress_event_status',
-					'field'    => 'slug',
-					'terms'    => 'canceled',
-					'operator' => 'NOT IN',
-				),
-			)
+		$query_vars['gpre_skip_cancelled'] = true;
+		$query_vars['has_password']        = false;
+		$query_vars['no_found_rows']       = true;
+		$query_vars['tax_query'][]         = array(
+			'taxonomy' => '_gatherpress_event_status',
+			'field'    => 'slug',
+			'terms'    => 'canceled',
+			'operator' => 'NOT IN',
 		);
 	}
 
 	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) ) {
-		$query_vars['groups_site_exclude_next_event'] = true;
+		$query_vars['no_found_rows'] = true;
 
-		// Not the grid's own events: core queries again after the grid, to decide whether to say there are none.
-		if ( isset( listed_events()['next'] ) ) {
-			$query_vars['post__not_in'] = array_merge(
-				(array) ( $query_vars['post__not_in'] ?? array() ),
-				array( listed_events()['next']->ID )
-			);
+		// Only for the grid. The "No upcoming events" message runs this query too, and has to see the wide card's event.
+		if ( 'core/post-template' === $block->name ) {
+			$query_vars['post__not_in'] = array_merge( $query_vars['post__not_in'] ?? array(), wp_list_pluck( listed_events(), 'ID' ) );
 		}
 	}
 
@@ -549,18 +541,12 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_queries', 10, 2 );
 
 /**
- * Remember what the wide card and the grid in "Upcoming events" are about to show.
+ * Remember the dates a list of upcoming events is about to show.
  *
  * @param \WP_Query $query The query starting its loop.
  */
 function remember_listed_events( $query ): void {
-	if ( ! $query instanceof \WP_Query ) {
-		return;
-	}
-
-	if ( $query->get( 'groups_site_next_event' ) ) {
-		listed_events( array( 'next' => $query->posts[0] ) );
-	} elseif ( $query->get( 'groups_site_exclude_next_event' ) ) {
+	if ( $query instanceof \WP_Query && 'upcoming' === $query->get( 'gatherpress_event_query' ) ) {
 		listed_events( array_merge( listed_events(), $query->posts ) );
 	}
 }
@@ -576,35 +562,11 @@ add_action( 'loop_start', __NAMESPACE__ . '\remember_listed_events' );
  * @return array The dates to list.
  */
 function exclude_listed_events_from_my_events( array $entries ): array {
-	foreach ( listed_events() as $post ) {
-		$entries = array_filter(
-			$entries,
-			static fn( array $entry ): bool => $entry['event_id'] !== $post->ID || ( $post->gpre_occurrence ?? '' ) !== $entry['recurrence_id']
-		);
-	}
+	$listed = array_map( static fn( \WP_Post $post ): string => $post->ID . '|' . ( $post->gpre_occurrence ?? '' ), listed_events() );
 
-	return $entries;
+	return array_filter( $entries, static fn( array $entry ): bool => ! in_array( $entry['event_id'] . '|' . $entry['recurrence_id'], $listed, true ) );
 }
 add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclude_listed_events_from_my_events' );
-
-/**
- * Drop the grid in "Upcoming events", with its "No upcoming events" message, when the wide card shows the only one.
- *
- * @param string $block_content The rendered Query Loop block.
- * @param array  $parsed_block  The block that produced it.
- *
- * @return string The block, or an empty string.
- */
-function hide_empty_other_events( $block_content, $parsed_block ) {
-	$class_name = $parsed_block['attrs']['className'] ?? '';
-
-	if ( ! listed_events() || ! in_array( 'groups-site-other-events', explode( ' ', $class_name ), true ) ) {
-		return $block_content;
-	}
-
-	return false === strpos( $block_content, 'wp-block-post-template' ) ? '' : $block_content;
-}
-add_filter( 'render_block_core/query', __NAMESPACE__ . '\hide_empty_other_events', 10, 2 );
 
 /**
  * Lazy-load other events' images on an event page.
@@ -1703,45 +1665,37 @@ if ( did_action( 'init' ) ) {
  * @return string `attending`, `waiting_list`, or an empty string.
  */
 function get_my_event_status( int $event_id, string $recurrence_id ): string {
-	static $statuses = array();
+	static $entries = array();
 
-	$user_id = get_current_user_id();
-
-	if ( ! $user_id || ! function_exists( '\WordCamp\Groups\Frontend\My_Events\get_upcoming_events' ) ) {
+	if ( ! function_exists( '\WordCamp\Groups\Frontend\My_Events\get_upcoming_events' ) ) {
 		return '';
 	}
 
 	// Once per page, not once per card.
-	if ( ! isset( $statuses[ $user_id ] ) ) {
-		$statuses[ $user_id ] = array();
+	$user_id               = get_current_user_id();
+	$entries[ $user_id ] ??= \WordCamp\Groups\Frontend\My_Events\get_upcoming_events( $user_id );
 
-		foreach ( \WordCamp\Groups\Frontend\My_Events\get_upcoming_events( $user_id ) as $entry ) {
-			$statuses[ $user_id ][ $entry['event_id'] . '|' . $entry['recurrence_id'] ] = $entry['status'];
+	foreach ( $entries[ $user_id ] as $entry ) {
+		if ( $entry['event_id'] === $event_id && $entry['recurrence_id'] === $recurrence_id ) {
+			return $entry['status'];
 		}
 	}
 
-	return $statuses[ $user_id ][ $event_id . '|' . $recurrence_id ] ?? '';
+	return '';
 }
 
 /**
  * Render callback for the `groups-site/event-my-status` block.
  *
- * @param array          $attributes Block attributes.
- * @param string         $content    Block inner content.
- * @param \WP_Block|null $block      Block instance.
  * @return string Rendered HTML.
  */
-function render_event_my_status_block( array $attributes, string $content = '', ?\WP_Block $block = null ): string {
-	$post_id       = (int) ( $block->context['postId'] ?? get_the_ID() );
-	$occurrence    = class_exists( '\WordPressdotorg\GatherPress_Recurring_Events\Context' )
-		? \WordPressdotorg\GatherPress_Recurring_Events\Context::get()
-		: null;
-	$recurrence_id = $occurrence && (int) $occurrence->series_post_id === $post_id ? (string) $occurrence->recurrence_id : '';
-	$labels        = array(
+function render_event_my_status_block(): string {
+	$post   = get_post();
+	$labels = array(
 		'attending'    => __( "You're attending", 'wordcamporg' ),
 		'waiting_list' => __( "You're on the waiting list", 'wordcamporg' ),
 	);
-	$status        = get_my_event_status( $post_id, $recurrence_id );
+	$status = $post ? get_my_event_status( $post->ID, $post->gpre_occurrence ?? '' ) : '';
 
 	if ( ! isset( $labels[ $status ] ) ) {
 		return '';
@@ -1769,7 +1723,6 @@ function register_event_my_status_block(): void {
 			'title'           => __( 'My Event Status', 'wordcamporg' ),
 			'category'        => 'groups-site',
 			'description'     => __( 'Marks an event card the current member is attending or on the waiting list for.', 'wordcamporg' ),
-			'uses_context'    => array( 'postId', 'postType' ),
 			'supports'        => array(
 				'html' => false,
 			),

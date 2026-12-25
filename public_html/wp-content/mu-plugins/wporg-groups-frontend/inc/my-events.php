@@ -35,17 +35,7 @@ use WordCamp\Groups\Frontend\Check_In;
  *         zone it is local to. `status` is the RSVP status.
  */
 function get_upcoming_events( int $user_id ): array {
-	if ( ! $user_id ) {
-		return array();
-	}
-
-	$candidates = get_attending_candidates( $user_id );
-
-	if ( empty( $candidates ) ) {
-		return array();
-	}
-
-	return filter_to_upcoming( $candidates );
+	return filter_to_upcoming( get_attending_candidates( $user_id ) );
 }
 
 /**
@@ -117,10 +107,8 @@ function filter_to_attended( array $candidates ): array {
 /**
  * Reduce candidates to the dates that have finished, most recent first.
  *
- * The mirror of `filter_to_upcoming()`, and simpler for it: every candidate
- * here came from an RSVP, so there is no series without a date of its own to
- * stand in for, and nothing to deduplicate between an RSVP'd date and an
- * authored series.
+ * The mirror of `filter_to_upcoming()`, without its next date for an RSVP
+ * that has none.
  *
  * @param array<int, array{event_id: int, recurrence_id: string}> $candidates Candidate dates.
  *
@@ -349,7 +337,7 @@ function get_comment_recurrence_ids( array $comment_ids ): array {
  * live there rather than in post meta that `WP_Query` could order by, and a
  * query per table beats instantiating an event per candidate.
  *
- * @param array<int, array{event_id: int, recurrence_id: string, status?: string}> $candidates Candidate dates.
+ * @param array<int, array{event_id: int, recurrence_id: string, status: string}> $candidates Candidate dates.
  *
  * @return array<int, array{event_id: int, recurrence_id: string, start: string, timezone: string, status: string}>
  *         Upcoming dates ordered by start time ascending.
@@ -385,7 +373,7 @@ function filter_to_upcoming( array $candidates ): array {
 				'start'         => $occurrence->datetime_start,
 				'start_gmt'     => $occurrence->datetime_start_gmt,
 				'timezone'      => (string) $occurrence->timezone,
-				'status'        => (string) ( $candidate['status'] ?? '' ),
+				'status'        => $candidate['status'],
 			);
 		}
 	}
@@ -408,7 +396,7 @@ function filter_to_upcoming( array $candidates ): array {
 				'start'         => $row->datetime_start,
 				'start_gmt'     => $row->datetime_start_gmt,
 				'timezone'      => (string) $row->timezone,
-				'status'        => (string) ( $candidate['status'] ?? '' ),
+				'status'        => $candidate['status'],
 			);
 			continue;
 		}
@@ -429,7 +417,7 @@ function filter_to_upcoming( array $candidates ): array {
 				'start'         => $next->datetime_start,
 				'start_gmt'     => $next->datetime_start_gmt,
 				'timezone'      => (string) $next->timezone,
-				'status'        => (string) ( $candidate['status'] ?? '' ),
+				'status'        => $candidate['status'],
 			);
 		}
 	}

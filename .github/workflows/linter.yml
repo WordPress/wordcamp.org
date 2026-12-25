@@ -142,15 +142,17 @@ jobs:
       run: bash .github/bin/npm-run-parallel.sh build
 
     - name: Pack the built assets for the E2E job
-      # Pull requests can only read caches saved on production.
+      # Pull requests can only read caches saved on production. Without this one they just build the assets, so a
+      # failure here doesn't fail the job.
       if: github.event_name == 'push' && steps.changes.outputs.only-php != 'true'
+      continue-on-error: true
       id: built-assets
       run: |
         echo "hash=$( bash .github/bin/built-assets.sh key )" >> "$GITHUB_OUTPUT"
         bash .github/bin/built-assets.sh pack built-assets.tar.gz
 
     - name: Cache the built assets for the E2E job
-      if: github.event_name == 'push' && steps.changes.outputs.only-php != 'true'
+      if: steps.built-assets.outcome == 'success'
       uses: actions/cache/save@v4
       # Already saved when the last push had the same sources.
       continue-on-error: true

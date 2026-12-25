@@ -13,7 +13,7 @@ mapfile -t workspaces < <( jq -r '.workspaces[]' package.json )
 case "$1" in
 	key)
 		# Tests and PHP outside the source folders don't end up in a build.
-		git ls-files -s -- .nvmrc package.json package-lock.json "${workspaces[@]}" \
+		git ls-files -s -- .github/bin/{built-assets,npm-run-parallel}.sh .nvmrc package.json package-lock.json "${workspaces[@]}" \
 			| awk -F'\t' '$2 !~ /\/tests?(-js)?\// && ( $2 !~ /\.php$/ || $2 ~ /\/(src|source|routes)\// )' \
 			| sha256sum | cut -d' ' -f1
 		;;

@@ -6,7 +6,7 @@
 #   DB_HOST=127.0.0.1:3306 phpunit-parallel.sh        Runs everything.
 #   DB_HOST=127.0.0.1:3306 phpunit-parallel.sh 1/2    Runs the first half, for one of two CI jobs.
 #
-# Expects /tmp/wp from install-wp-tests.sh, and a root database user with the password `root`.
+# Expects Linux, /tmp/wp from install-wp-tests.sh, and a new database server whose root password is `root`.
 
 set -euo pipefail
 
@@ -30,8 +30,10 @@ fi
 shards+=( "$( grep -vxF "$named" <<< "$all" | paste -sd, - )" )
 
 part=${1:-1/1}
-size=$(( ${#shards[@]} / ${part#*/} ))
-shards=( "${shards[@]:$(( ( ${part%/*} - 1 ) * size )):$size}" )
+total=${#shards[@]}
+start=$(( total * ( ${part%/*} - 1 ) / ${part#*/} ))
+end=$(( total * ${part%/*} / ${part#*/} ))
+shards=( "${shards[@]:$start:$(( end - start ))}" )
 if [ ${#shards[@]} -eq 0 ]; then
 	echo "Nothing to run for part $part" >&2
 	exit 1

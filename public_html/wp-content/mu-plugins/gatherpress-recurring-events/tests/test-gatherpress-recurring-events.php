@@ -338,17 +338,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The same guarantee, driven the way an organizer actually triggers it.
-	 *
-	 * The two tests around this one call `save_event()` by hand against a
-	 * status written straight to the posts table, which is deliberate -- it
-	 * isolates the handler -- but it means neither of them touches the hook
-	 * that has to call it. A `save_post_gatherpress_event` priority drifting,
-	 * or the handler coming unhooked, would leave both green while a real
-	 * unpublish silently discarded a member's attendance history.
-	 *
-	 * So: the real `wp_update_post()` and `wp_trash_post()`, nothing called by
-	 * hand, asserting the rows are still there afterwards.
+	 * Unpublishing a series through `wp_update_post()` keeps its occurrences and members' attendance history.
 	 */
 	public function test_unpublishing_through_wp_update_post_keeps_series_data(): void {
 		$post_id = $this->create_published_recurring_event();
@@ -374,7 +364,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashing, likewise through core's own path rather than by hand.
+	 * Trashing a series through `wp_trash_post()` keeps them too.
 	 */
 	public function test_trashing_through_wp_trash_post_keeps_series_data(): void {
 		$post_id = $this->create_published_recurring_event();

@@ -4,11 +4,13 @@ namespace WordPressdotorg\Theme\Events_2023\Tests;
 
 use WordCamp\Tests\Database_TestCase;
 use WP_UnitTest_Factory;
-use function WordPressdotorg\Events_2023\{ add_city_landing_page_query_vars, add_landing_page_to_cache_key, get_city_landing_page_events, get_city_landing_page_title, get_city_landing_sites, get_events, is_city_landing_page };
+use function WordPressdotorg\Events_2023\{ add_city_landing_page_query_vars, add_landing_page_to_cache_key, get_city_landing_page_events, get_city_landing_page_title, get_city_landing_sites, get_events, is_city_landing_page, prime_query_cache, schedule_cron_jobs };
+use function WordPressdotorg\MU_Plugins\Google_Map\get_cache_key;
 use const WordPressdotorg\Events_2023\{ FILTER_SLUG, PLACEHOLDER_PAGE };
 
 defined( 'WPINC' ) || die();
 
+require_once __DIR__ . '/fixtures/google-map-cache.php';
 require_once dirname( __DIR__ ) . '/inc/city-landing-pages.php';
 
 /**
@@ -183,6 +185,122 @@ class Test_City_Landing_Pages extends Database_TestCase {
 
 		$this->set_request( 'rome/2024' );
 		$this->assertTrue( is_city_landing_page() );
+	}
+
+	/**
+	 * Saving a camp on Central refreshes the landing pages that list it, and no others.
+	 *
+	 * @covers \WordCamp_Loader::refresh_city_landing_pages
+	 * @covers \WordPressdotorg\Events_2023\prime_query_cache
+	 */
+	public function test_saving_a_camp_refreshes_its_landing_pages() {
+		$hook    = 'events_landing_prime_query_cache';
+		$site_id = (int) get_site_by_path( 'events.wordpress.test', '/rome/2025/training-2/' )->blog_id;
+
+		switch_to_blog( EVENTS_ROOT_BLOG_ID );
+		prime_query_cache();
+		$this->assertSame( self::ROME_CAMPS, wp_list_pluck( $this->get_cached_events( '/rome/' ), 'url' ) );
+		$this->assertCount( 1, $this->get_cached_events( '/milan/' ) );
+		delete_transient( $this->get_landing_page_cache_key( '/milan/' ) );
+
+		// Creating the camps scheduled refreshes too.
+		wp_unschedule_hook( $hook );
+		$this->assertFalse( wp_next_scheduled( $hook, array( $site_id ) ) );
+		restore_current_blog();
+
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		$camp = get_wordcamps( array(
+			'meta_key'   => '_site_id',
+			'meta_value' => $site_id,
+		) )[0];
+		$year = gmdate( 'Y', $camp->meta['Start Date (YYYY-mm-dd)'][0] );
+		wp_update_post( array(
+			'ID'         => $camp->ID,
+			'post_title' => 'WordPress Training Rome',
+		) );
+		$this->assertFalse( wp_next_scheduled( $hook, array( $site_id ) ), 'Not scheduled on Central.' );
+		restore_current_blog();
+
+		switch_to_blog( EVENTS_ROOT_BLOG_ID );
+		$this->assertNotFalse( wp_next_scheduled( $hook, array( $site_id ) ) );
+		do_action_ref_array( $hook, array( $site_id ) );
+
+		foreach ( array( '/rome/', '/rome/2025/', '/rome/training/' ) as $page ) {
+			$this->assertSame( "WordPress Training Rome $year", $this->get_cached_events( $page )[0]->title, $page );
+		}
+
+		$this->assertFalse( $this->get_cached_events( '/milan/' ), 'Other cities are left alone.' );
+		restore_current_blog();
+	}
+
+	/**
+	 * Saving a camp whose site is on the WordCamp network schedules nothing.
+	 *
+	 * @covers \WordCamp_Loader::refresh_city_landing_pages
+	 */
+	public function test_saving_a_wordcamp_network_camp_schedules_nothing() {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		self::factory()->post->create( array(
+			'post_type'  => 'wordcamp',
+			'meta_input' => array( '_site_id' => self::$slash_year_2020_site_id ),
+		) );
+		restore_current_blog();
+
+		switch_to_blog( EVENTS_ROOT_BLOG_ID );
+		$this->assertFalse( wp_next_scheduled( 'events_landing_prime_query_cache', array( self::$slash_year_2020_site_id ) ) );
+		restore_current_blog();
+	}
+
+	/**
+	 * Saving a camp that has no site yet schedules nothing, even from the Events network.
+	 *
+	 * @covers \WordCamp_Loader::refresh_city_landing_pages
+	 */
+	public function test_saving_a_camp_without_a_site_schedules_nothing() {
+		$hook = 'events_landing_prime_query_cache';
+
+		switch_to_blog( EVENTS_ROOT_BLOG_ID );
+		wp_unschedule_hook( $hook );
+		self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		$this->assertFalse( wp_next_scheduled( $hook, array( EVENTS_ROOT_BLOG_ID ) ) );
+		restore_current_blog();
+	}
+
+	/**
+	 * A stored hourly event is replaced by a single twice-daily one.
+	 *
+	 * @covers \WordPressdotorg\Events_2023\schedule_cron_jobs
+	 */
+	public function test_stored_hourly_event_becomes_twice_daily() {
+		$hook = 'events_landing_prime_query_cache';
+
+		wp_clear_scheduled_hook( $hook );
+		wp_schedule_event( time() + 60, 'hourly', $hook );
+		schedule_cron_jobs();
+		schedule_cron_jobs();
+
+		$this->assertSame( array( 'twicedaily' ), array_column( array_merge( ...array_values( array_column( _get_cron_array(), $hook ) ) ), 'schedule' ) );
+	}
+
+	/**
+	 * The events cached for a landing page.
+	 *
+	 * @return array|false
+	 */
+	protected function get_cached_events( string $page ) {
+		return get_transient( $this->get_landing_page_cache_key( $page ) );
+	}
+
+	/**
+	 * The cache key that `prime_query_cache()` uses for a landing page.
+	 */
+	protected function get_landing_page_cache_key( string $page ): string {
+		return get_cache_key( array(
+			'filter_slug'     => FILTER_SLUG,
+			'start_timestamp' => 0,
+			'end_timestamp'   => 0,
+			'landing_page'    => $page,
+		) );
 	}
 
 	/**

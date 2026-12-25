@@ -30,6 +30,8 @@ class WordCamp_Loader extends Event_Loader {
 		add_filter( 'rest_wordcamp_collection_params', array( $this, 'set_rest_post_status_default'      ) );
 		add_action( 'rest_api_init',                   array( $this, 'register_rest_public_fields'       ) );
 		add_action( 'init',                            array( $this, 'register_post_capabilities' ) );
+		// `save_post` fires after `save_post_wordcamp`, where the metabox saves the fields and creates the site.
+		add_action( 'save_post',                       array( $this, 'refresh_city_landing_pages' ) );
 
 		// Registered here rather than from a loader method, because callers reach this file
 		// directly: the Jetpack form bridge requires it from a form handler.
@@ -43,6 +45,28 @@ class WordCamp_Loader extends Event_Loader {
 	 */
 	protected function get_event_post_type() {
 		return WCPT_POST_TYPE_ID;
+	}
+
+	/**
+	 * Ask the Events site to refresh the city landing pages that list a saved event.
+	 *
+	 * @param int $post_id
+	 */
+	public function refresh_city_landing_pages( $post_id ) {
+		if ( WCPT_POST_TYPE_ID !== get_post_type( $post_id ) ) {
+			return;
+		}
+
+		$site_id = (int) get_post_meta( $post_id, '_site_id', true );
+		$site    = $site_id ? get_site( $site_id ) : null; // `get_site( 0 )` is the current site.
+
+		if ( ! $site || EVENTS_NETWORK_ID !== (int) $site->network_id ) {
+			return;
+		}
+
+		switch_to_blog( get_main_site_id( EVENTS_NETWORK_ID ) );
+		wp_schedule_single_event( time(), 'events_landing_prime_query_cache', array( (int) $site->blog_id ) );
+		restore_current_blog();
 	}
 
 	/**

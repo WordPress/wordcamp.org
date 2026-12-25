@@ -146,6 +146,27 @@ function get_wordcamp_site_id( $wordcamp_post ) {
 }
 
 /**
+ * Format the title of a `wordcamp` post as 'WordCamp [Location] [Year]', or return '' if it has no start date.
+ *
+ * @param WP_Post $wordcamp A post with its `meta`, as `get_wordcamps()` and `get_wordcamp_post()` return.
+ */
+function format_wordcamp_name( WP_Post $wordcamp ): string {
+	if ( empty( $wordcamp->meta['Start Date (YYYY-mm-dd)'][0] ) ) {
+		return '';
+	}
+
+	$name = $wordcamp->post_title;
+	$year = gmdate( 'Y', $wordcamp->meta['Start Date (YYYY-mm-dd)'][0] );
+
+	// Append the year to the WordCamp name if not present within the name.
+	if ( ! str_contains( $name, $year ) ) {
+		$name .= ' ' . $year;
+	}
+
+	return $name;
+}
+
+/**
  * Get a consistent WordCamp name in the 'WordCamp [Location] [Year]' format.
  *
  * The results of bloginfo( 'name' ) don't always contain the year, but the title of the site's corresponding
@@ -157,22 +178,10 @@ function get_wordcamp_site_id( $wordcamp_post ) {
  * @return string
  */
 function get_wordcamp_name( $site_id = 0 ) {
-	$name = false;
-
 	wcorg_switch_to_blog_for_data( $site_id );
 
 	$wordcamp = get_wordcamp_post();
-	if ( $wordcamp ) {
-		if ( ! empty( $wordcamp->meta['Start Date (YYYY-mm-dd)'][0] ) ) {
-			$name = $wordcamp->post_title;
-			$year = gmdate( 'Y', $wordcamp->meta['Start Date (YYYY-mm-dd)'][0] );
-
-			// Append the year to the WordCamp name if not present within the name.
-			if ( ! str_contains( $name, $year ) ) {
-				$name .= ' ' . $year;
-			}
-		}
-	}
+	$name     = $wordcamp ? format_wordcamp_name( $wordcamp ) : '';
 
 	if ( ! $name ) {
 		$name = get_bloginfo( 'name' );

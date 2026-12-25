@@ -124,13 +124,11 @@ jobs:
     - name: Build all workspaces
       # Nothing here uses the output, but no other check builds every workspace on every JavaScript or CSS change.
       if: steps.changes.outputs.only-php != 'true'
-      run: npm run build --workspaces --if-present
+      run: bash .github/bin/npm-run-parallel.sh build
 
     - name: Lint JavaScript and Styles
       if: steps.changes.outputs.only-php != 'true'
-      run: |
-        npm run lint:js --workspaces --if-present
-        npm run lint:css --workspaces --if-present
+      run: bash .github/bin/npm-run-parallel.sh lint:js lint:css
 
     - name: Lint styles not covered by an npm workspace
       if: steps.changes.outputs.only-php != 'true'

@@ -18,6 +18,7 @@ on:
     - playwright.config.js
     - .github/workflows/e2e-tests.yml
     - .github/bin/background.sh
+    - .github/bin/npm-run-parallel.sh
     # Dependency bumps (Playwright, @wordpress/scripts) change what the specs run against.
     - .nvmrc
     - package.json
@@ -163,7 +164,7 @@ jobs:
       # The site fatals on boot (including for wp-cli) if any mu-plugin's
       # built assets are missing — not just wporg-groups-frontend's — so
       # build every workspace, same as `npm run setup` does for local dev.
-      run: npm run build
+      run: bash .github/bin/npm-run-parallel.sh build
 
     - name: Download WordPress core (latest stable) into public_html/mu
       # Was a fresh `develop trunk` clone -- bleeding-edge core can (and

@@ -80,6 +80,7 @@
 	 * Start downloading scripts together, although they run one by one.
 	 *
 	 * One that failed before is prefetched instead, which asks for it again.
+	 * Safari has no prefetch, but there preloading it again does the same.
 	 *
 	 * @param {HTMLScriptElement[]} scripts
 	 */
@@ -89,7 +90,7 @@
 		files.forEach( ( script ) => {
 			const link = document.createElement( 'link' );
 			const src = script.getAttribute( 'src' );
-			link.rel = failedPreloads.has( src ) ? 'prefetch' : 'preload';
+			link.rel = failedPreloads.has( src ) && link.relList.supports( 'prefetch' ) ? 'prefetch' : 'preload';
 			link.setAttribute( 'as', 'script' );
 			[ 'crossorigin', 'integrity', 'referrerpolicy' ].forEach( ( name ) => {
 				if ( script.hasAttribute( name ) ) {

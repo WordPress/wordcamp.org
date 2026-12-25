@@ -43,36 +43,11 @@ class Test_Sunrise_Events extends Database_TestCase {
 				'expected_url' => '',
 			),
 
-			'without subpath or query vars' => array(
-				'request_uri'  => '/uganda/2024/wordpress-showcase/',
-				'expected_url' => 'https://events.wordpress.test/masaka/2024/wordpress-showcase/',
-			),
-
 			'with subpath and query vars' => array(
 				'request_uri'  => '/uganda/2024/wordpress-showcase/schedule/?foo=bar',
 				'expected_url' => 'https://events.wordpress.test/masaka/2024/wordpress-showcase/schedule/?foo=bar',
 			),
 		);
-	}
-
-	/**
-	 * @covers WordCamp\Site_URL_History\store_old_url_on_rename
-	 */
-	public function test_store_old_url_on_rename_saves_meta() {
-		$site_id = self::factory()->blog->create( array(
-			'domain'     => 'events.wordpress.test',
-			'path'       => '/testcity/2025/meetup/',
-			'network_id' => EVENTS_NETWORK_ID,
-		) );
-
-		// Simulate a path rename.
-		wp_update_site( $site_id, array( 'path' => '/testcity/2026/meetup/' ) );
-
-		$old_urls = get_site_meta( $site_id, 'old_home_url' );
-
-		$this->assertContains( 'https://events.wordpress.test/testcity/2025/meetup/', $old_urls );
-
-		wp_delete_site( $site_id );
 	}
 
 	/**

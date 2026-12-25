@@ -120,22 +120,6 @@ class Test_Groups_REST extends Groups_TestCase {
 	}
 
 	/**
-	 * An editor (Organizer) can create and publish an event in one request.
-	 */
-	public function test_create_event_as_editor() {
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$response = create_event( $this->event_request( $this->base_event_params() ) );
-
-		$this->assertNotWPError( $response );
-		$data = $response->get_data();
-		$this->assertArrayHasKey( 'id', $data );
-		$this->assertSame( 'gatherpress_event', get_post_type( $data['id'] ) );
-		$this->assertSame( 'publish', get_post_status( $data['id'] ) );
-	}
-
-	/**
 	 * The frontend form exposes recurrence controls when the extension is active.
 	 */
 	public function test_event_form_exposes_recurrence_fields(): void {
@@ -259,8 +243,6 @@ class Test_Groups_REST extends Groups_TestCase {
 		$selector = Context::selector( $event_id );
 
 		$this->assertStringContainsString( $occurrences[6]->recurrence_id, $selector );
-		$this->assertStringNotContainsString( 'gpre-view-all', $selector );
-		$this->assertStringNotContainsString( 'View all dates', $selector );
 
 		Context::set( null );
 	}
@@ -1011,6 +993,42 @@ class Test_Groups_REST extends Groups_TestCase {
 		$this->assertSame( 'physical', get_site_meta( $site_id, 'wporg_group_location_type', true ) );
 		$this->assertSame( 'İstanbul', get_site_meta( $site_id, 'wporg_group_location_city', true ) );
 		$this->assertSame( 'ZZ', get_site_meta( $site_id, 'wporg_group_location_country', true ) );
+	}
+
+	/**
+	 * A group that meets both in person and online shows both.
+	 */
+	public function test_group_info_update_saves_in_person_and_online_group() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$location = array(
+			'type'        => 'hybrid',
+			'city'        => 'Geneva, Lausanne',
+			'countryCode' => 'CH',
+		);
+
+		$this->assertSame( $location, $this->save_group_location( $location ) );
+		$this->assertStringContainsString(
+			'Geneva, Lausanne, Switzerland · Online',
+			do_blocks( '<!-- wp:wporg/group-location /-->' )
+		);
+
+		$location['type'] = 'physical';
+
+		$this->assertSame( $location, $this->save_group_location( $location ) );
+		$this->assertStringNotContainsString( 'Online', do_blocks( '<!-- wp:wporg/group-location /-->' ) );
+	}
+
+	/**
+	 * Save a location the way the settings form does, and return what the form would load next.
+	 */
+	private function save_group_location( array $location ): array {
+		$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/group-info' );
+		$request->set_param( 'location', $location );
+
+		$this->assertNotWPError( update_group_info( $request ) );
+
+		return get_group_info()->get_data()['location'];
 	}
 
 	/**

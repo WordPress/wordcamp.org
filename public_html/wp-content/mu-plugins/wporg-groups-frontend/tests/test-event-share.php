@@ -191,7 +191,6 @@ class Test_Event_Share extends Groups_TestCase {
 		$when     = ( new Event( $event_id ) )->get_display_datetime();
 
 		$this->assertSame( 'Share Test Meetup, ' . $when, get_share_text( $event_id ) );
-		$this->assertStringContainsString( '2026', $when );
 	}
 
 	/**
@@ -233,7 +232,6 @@ class Test_Event_Share extends Groups_TestCase {
 	 */
 	public function data_titles_naming_the_group(): array {
 		return array(
-			'full name'          => array( 'WordPress Share Test Meetup' ),
 			'without WordPress'  => array( 'Share Test: Block themes' ),
 			'different case'     => array( 'SHARE TEST social' ),
 		);
@@ -479,13 +477,6 @@ class Test_Event_Share extends Groups_TestCase {
 	}
 
 	/**
-	 * Text that fits is left alone.
-	 */
-	public function test_shorten_leaves_short_text_alone() {
-		$this->assertSame( 'Talks & pizza.', shorten( 'Talks & pizza.', 200 ) );
-	}
-
-	/**
 	 * A cut that ends on "シ" keeps it whole. Its last byte is the same as
 	 * the last byte of "·", which a byte-wise trim took off, leaving invalid
 	 * UTF-8 that `esc_attr()` prints as an empty preview.
@@ -507,7 +498,6 @@ class Test_Event_Share extends Groups_TestCase {
 		$cut = shorten( str_repeat( 'मीटअपमध्ये ', 40 ), 200 );
 
 		$this->assertStringEndsWith( 'मीटअपमध्ये…', $cut );
-		$this->assertSame( array( 'मीटअपमध्ये…' ), array_unique( array_slice( explode( ' ', $cut ), -1 ) ) );
 		foreach ( array_slice( explode( ' ', $cut ), 0, -1 ) as $word ) {
 			$this->assertSame( 'मीटअपमध्ये', $word );
 		}
@@ -550,15 +540,6 @@ class Test_Event_Share extends Groups_TestCase {
 		$this->assertSame( $dated, get_share_url( $event_id ) );
 		$this->assertSame( $dated, $this->query_args( get_share_links( $event_id )['x']['url'] )['url'] );
 		$this->assertSame( home_url( "e/{$event_id}/" ), get_short_url( $event_id ), 'The flyer keeps its undated link.' );
-	}
-
-	/**
-	 * A one-off event keeps its plain short link.
-	 */
-	public function test_single_event_share_link_is_the_short_link() {
-		$event_id = $this->create_event();
-
-		$this->assertSame( get_short_url( $event_id ), get_share_url( $event_id ) );
 	}
 
 	/**

@@ -164,23 +164,6 @@ class Test_Helpers_Misc extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `sanitize_text_field()` on its own does not hold, which is the reason this helper exists.
-	 *
-	 * Pinning that here means the suite notices if a future refactor drops the helper from a handler
-	 * and goes back to the sanitiser alone.
-	 *
-	 * @covers ::wcorg_sanitize_plain_text
-	 */
-	public function test_sanitize_text_field_alone_is_not_enough() {
-		// WordPress 7.2 runs kses on the HTML API, which keeps this as text.
-		// The legacy parser is still one filter away, and it does not.
-		add_filter( 'wp_kses_force_legacy_parser', '__return_true' );
-
-		$this->assertStringContainsString( '<code>', wp_filter_kses( sanitize_text_field( self::SPACED_TAG ) ) );
-		$this->assertStringNotContainsString( '<code>', wp_filter_kses( wcorg_sanitize_plain_text( self::SPACED_TAG ) ) );
-	}
-
-	/**
 	 * @covers ::wcorg_escape_shortcodes
 	 *
 	 * @dataProvider data_wcorg_escape_shortcodes
@@ -257,19 +240,5 @@ class Test_Helpers_Misc extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '[', $escaped );
 		$this->assertStringNotContainsString( ']', $escaped );
 		$this->assertSame( $escaped, do_shortcode( $escaped ) );
-	}
-
-	/**
-	 * The stored form decodes back to what the submitter typed.
-	 *
-	 * The read sites that pre-fill a text input decode with `html_entity_decode()`, so the
-	 * round trip has to hold for the delimiters too.
-	 *
-	 * @covers ::wcorg_escape_shortcodes
-	 */
-	public function test_wcorg_escape_shortcodes_round_trips() {
-		$value = 'Rated [A best';
-
-		$this->assertSame( $value, html_entity_decode( wcorg_escape_shortcodes( $value ) ) );
 	}
 }

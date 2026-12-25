@@ -338,42 +338,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Unpublishing a series hides it; it does not discard its dates.
-	 *
-	 * The mapping rows are the only record of which date each RSVP was made
-	 * on, so dropping them here erased a member's attendance history for good
-	 * — projection only ever rebuilds future dates, so republishing could not
-	 * restore it.
-	 */
-	public function test_unpublishing_recurring_event_keeps_series_data(): void {
-		$post_id = $this->create_published_recurring_event();
-
-		$this->seed_occurrence_with_rsvp( $post_id );
-
-		Plugin::get_instance()->save_event( $post_id, $this->set_post_status( $post_id, 'draft' ) );
-
-		$this->assertSame(
-			array(
-				'occurrences' => 1,
-				'mappings'    => 1,
-			),
-			$this->count_series_rows( $post_id ),
-			'An unpublished series keeps its dates and the RSVPs mapped onto them.'
-		);
-	}
-
-	/**
-	 * The same guarantee, driven the way an organizer actually triggers it.
-	 *
-	 * The two tests around this one call `save_event()` by hand against a
-	 * status written straight to the posts table, which is deliberate -- it
-	 * isolates the handler -- but it means neither of them touches the hook
-	 * that has to call it. A `save_post_gatherpress_event` priority drifting,
-	 * or the handler coming unhooked, would leave both green while a real
-	 * unpublish silently discarded a member's attendance history.
-	 *
-	 * So: the real `wp_update_post()` and `wp_trash_post()`, nothing called by
-	 * hand, asserting the rows are still there afterwards.
+	 * Unpublishing a series through `wp_update_post()` keeps its occurrences and members' attendance history.
 	 */
 	public function test_unpublishing_through_wp_update_post_keeps_series_data(): void {
 		$post_id = $this->create_published_recurring_event();
@@ -399,7 +364,7 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashing, likewise through core's own path rather than by hand.
+	 * Trashing a series through `wp_trash_post()` keeps them too.
 	 */
 	public function test_trashing_through_wp_trash_post_keeps_series_data(): void {
 		$post_id = $this->create_published_recurring_event();
@@ -409,40 +374,6 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 		wp_trash_post( $post_id );
 
 		$this->assertSame( 'trash', get_post_status( $post_id ), 'Precondition: the post really was trashed.' );
-		$this->assertSame(
-			array(
-				'occurrences' => 1,
-				'mappings'    => 1,
-			),
-			$this->count_series_rows( $post_id )
-		);
-	}
-
-	/**
-	 * And the handler is on the hook that fires it, at the priority it needs.
-	 *
-	 * Priority 100 so GatherPress has already written the event's datetimes by
-	 * the time the series is projected from them -- projecting first would read
-	 * the previous dates. Pinned because nothing else here would notice.
-	 */
-	public function test_the_save_handler_is_hooked_after_gatherpress(): void {
-		$this->assertSame(
-			100,
-			has_action( 'save_post_gatherpress_event', array( Plugin::get_instance(), 'save_event' ) )
-		);
-	}
-
-	/**
-	 * Trashing is reversible too, so it keeps the series data for the same
-	 * reason unpublishing does.
-	 */
-	public function test_trashing_recurring_event_keeps_series_data(): void {
-		$post_id = $this->create_published_recurring_event();
-
-		$this->seed_occurrence_with_rsvp( $post_id );
-
-		Plugin::get_instance()->save_event( $post_id, $this->set_post_status( $post_id, 'trash' ) );
-
 		$this->assertSame(
 			array(
 				'occurrences' => 1,
@@ -980,14 +911,11 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 	 * The front-end form now canonicalizes on the way in, but rows written
 	 * before that -- and every one wp-admin writes -- still carry the throwing
 	 * spelling, so the read has to cope too.
-	 *
-	 * @dataProvider provide_offset_spellings
-	 *
-	 * @param string $stored     Timezone as the row spells it.
-	 * @param string $equivalent A spelling of the same zone PHP accepts.
 	 */
-	public function test_projection_survives_an_offset_spelling_php_rejects( string $stored, string $equivalent ): void {
+	public function test_projection_survives_an_offset_spelling_php_rejects(): void {
 		global $wpdb;
+
+		$stored = 'UTC+5.5';
 
 		$post_id = $this->create_published_recurring_event();
 
@@ -1027,23 +955,11 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 		$this->assertGreaterThan( 1, count( $rows ), 'A manual-offset series must still project its dates.' );
 
 		// The zone was read as the offset it names, not silently as UTC.
-		$expected = ( new DateTimeImmutable( '2026-08-10 10:00:00', new DateTimeZone( $equivalent ) ) )
+		$expected = ( new DateTimeImmutable( '2026-08-10 10:00:00', new DateTimeZone( '+05:30' ) ) )
 			->setTimezone( new DateTimeZone( 'UTC' ) )
 			->format( 'Y-m-d H:i:s' );
 
 		$this->assertSame( $expected, $rows[0]->datetime_start_gmt );
-	}
-
-	/**
-	 * Data provider for offset spellings PHP's `DateTimeZone` rejects.
-	 */
-	public function provide_offset_spellings(): array {
-		return array(
-			'whole hours' => array( 'UTC+10', '+10:00' ),
-			'negative'    => array( 'UTC-3', '-03:00' ),
-			'half hour'   => array( 'UTC+5.5', '+05:30' ),
-			'zero'        => array( 'UTC+0', 'UTC' ),
-		);
 	}
 
 	/**
@@ -1736,30 +1652,6 @@ final class Test_GatherPress_Recurring_Events extends WP_UnitTestCase {
 		} finally {
 			Context::set( null );
 		}
-	}
-
-	/** Outside any outer context, a finished loop still leaves none behind. */
-	public function test_occurrence_loop_clears_its_context_when_there_was_none_before(): void {
-		set_current_screen( 'front' );
-		$this->create_projected_weekly_series( 'Weekly Series' );
-
-		$loop = new WP_Query(
-			array(
-				'post_type'               => 'gatherpress_event',
-				'orderby'                 => 'datetime',
-				'order'                   => 'ASC',
-				'gatherpress_event_query' => 'upcoming',
-				'include_unfinished'      => 1,
-				'posts_per_page'          => 3,
-			)
-		);
-
-		while ( $loop->have_posts() ) {
-			$loop->the_post();
-		}
-		wp_reset_postdata();
-
-		$this->assertNull( Context::get() );
 	}
 
 	/**

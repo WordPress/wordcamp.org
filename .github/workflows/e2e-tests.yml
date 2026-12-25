@@ -17,7 +17,7 @@ on:
     - tests/e2e/**
     - playwright.config.js
     - .github/workflows/e2e-tests.yml
-    - .github/bin/background.sh
+    - .github/bin/**
     # Dependency bumps (Playwright, @wordpress/scripts) change what the specs run against.
     - .nvmrc
     - package.json
@@ -34,9 +34,14 @@ permissions:
 
 jobs:
   e2e:
-    name: Playwright E2E
+    name: Playwright E2E (${{ matrix.shard }}/3)
 
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     # A normal run takes 3-6 minutes; without a limit a stall holds the check for 6 hours. A run where every
     # spec times out and retries takes about 27, and a timed-out job skips the trace upload, so allow 35.
@@ -113,14 +118,33 @@ jobs:
       # post-install script — see composer-dev.json's installer-paths) is loaded
       # unconditionally by load-other-mu-plugins.php; without it every
       # request, including wp-cli, fatals.
-      run: bash .github/bin/background.sh start composer composer install
+      # The second try is for a stalled download, which Composer would wait 5 minutes for.
+      run: bash .github/bin/background.sh start composer bash -c 'timeout 90 composer install || composer install'
 
     - name: Set up Node.js
       uses: actions/setup-node@v4
       with:
         node-version-file: .nvmrc
 
+    - name: Hash the build inputs
+      id: built-assets
+      run: echo "hash=$( bash .github/bin/built-assets.sh key )" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the built assets
+      # With the assets built, only Playwright is needed from node_modules, which takes 20 seconds to restore. The
+      # lint job saves the same cache on production, so a pull request that changes no JavaScript or CSS skips both.
+      id: built-assets-cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          built-assets.tar.gz
+          node_modules/@playwright
+          node_modules/playwright
+          node_modules/playwright-core
+        key: built-assets-${{ runner.os }}-${{ steps.built-assets.outputs.hash }}
+
     - name: Hash the workspace manifests
+      if: steps.built-assets-cache.outputs.cache-hit != 'true'
       id: npm-manifests
       # Only the workspaces in package.json. A recursive glob also matches third-party plugins that Composer or
       # GatherPress add before this step, so jobs with the same npm inputs would get different cache keys.
@@ -133,6 +157,7 @@ jobs:
         echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
     - name: Cache node_modules
+      if: steps.built-assets-cache.outputs.cache-hit != 'true'
       id: node-modules-cache
       uses: actions/cache@v4
       with:
@@ -140,25 +165,34 @@ jobs:
           node_modules
           public_html/wp-content/**/node_modules
         # Includes the manifests, so a package.json edit without a lockfile update reaches `npm ci`, which rejects it.
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
+        key: node-modules-v2-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
     - name: Install dependencies
+      if: steps.built-assets-cache.outputs.cache-hit != 'true'
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
+          # PHP builds for WordPress Playground: a quarter of node_modules, and CI never runs them.
+          rm -rf node_modules/@php-wasm
         fi
 
     - name: Start installing the Playwright browser
       # No `--with-deps`: the runner image already has Chromium's libraries, so apt only added fonts the specs
       # don't need, and a slow mirror once stalled this step for over 7 minutes. Not cached: the download takes
       # about 10 seconds, against 4 for a cache restore, and a cache PRs could share would need a run on production.
-      run: bash .github/bin/background.sh start playwright npx playwright install chromium
+      run: bash .github/bin/background.sh start playwright node node_modules/playwright/cli.js install chromium
 
     - name: Build all workspace assets
       # The site fatals on boot (including for wp-cli) if any mu-plugin's
       # built assets are missing — not just wporg-groups-frontend's — so
       # build every workspace, same as `npm run setup` does for local dev.
-      run: npm run build
+      run: |
+        if [ "${{ steps.built-assets-cache.outputs.cache-hit }}" = 'true' ]; then
+          bash .github/bin/built-assets.sh unpack built-assets.tar.gz
+        else
+          bash .github/bin/npm-run-parallel.sh build
+          bash .github/bin/built-assets.sh pack built-assets.tar.gz
+        fi
 
     - name: Download WordPress core (latest stable) into public_html/mu
       # Was a fresh `develop trunk` clone -- bleeding-edge core can (and
@@ -244,13 +278,13 @@ jobs:
       run: bash .github/bin/background.sh wait playwright
 
     - name: Run Playwright tests
-      run: npx playwright test
+      run: node node_modules/playwright/cli.js test --shard=${{ matrix.shard }}/3
 
     - name: Upload Playwright report
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-report
+        name: playwright-report-${{ matrix.shard }}
         path: playwright-report/
         retention-days: 14
 
@@ -265,6 +299,6 @@ jobs:
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-traces
+        name: playwright-traces-${{ matrix.shard }}
         path: test-results/
         retention-days: 14

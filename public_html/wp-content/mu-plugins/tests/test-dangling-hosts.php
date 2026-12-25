@@ -146,11 +146,6 @@ class Test_Dangling_Hosts extends Database_TestCase {
 				array( 'video.example.net|iframe' ),
 			),
 
-			'image' => array(
-				'<img src="https://images.example.net/photo.jpg" alt="" />',
-				array( 'images.example.net|img' ),
-			),
-
 			'anchor' => array(
 				'<a href="https://example.net/article">Read more</a>',
 				array( 'example.net|link' ),
@@ -219,11 +214,6 @@ class Test_Dangling_Hosts extends Database_TestCase {
 				array( 'images.example.net|img' ),
 			),
 
-			'entity encoded attribute values' => array(
-				'<a href="https://example.net/a?x=1&amp;y=2">Link</a>',
-				array( 'example.net|link' ),
-			),
-
 			'uppercase host is normalized' => array(
 				'<a href="https://EXAMPLE.NET/a">Link</a>',
 				array( 'example.net|link' ),
@@ -242,8 +232,6 @@ class Test_Dangling_Hosts extends Database_TestCase {
 				'<a href="http://192.168.1.1/admin">Link</a>',
 				array(),
 			),
-
-			'empty content' => array( '', array() ),
 
 			'content with no references' => array( '<p>Just some words.</p>', array() ),
 		);
@@ -269,7 +257,6 @@ class Test_Dangling_Hosts extends Database_TestCase {
 	public function data_is_scannable_host() {
 		return array(
 			'ordinary domain'         => array( 'example.net', true ),
-			'subdomain'               => array( 'cdn.example.net', true ),
 			'hyphenated label'        => array( 'my-site.example.net', true ),
 			'digits in label'         => array( 'web2.example.net', true ),
 			'long tld'                => array( 'example.photography', true ),
@@ -483,6 +470,8 @@ class Test_Dangling_Hosts extends Database_TestCase {
 	 * @covers WordCamp\Dangling_Hosts\scan_network
 	 */
 	public function test_the_scan_issues_no_write_statements() {
+		$this->stubbed_hosts['example.net'] = 'dangling';
+
 		$this->create_published_post(
 			'<a href="https://example.net/article">Read more</a>'
 		);

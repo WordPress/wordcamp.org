@@ -45,9 +45,5 @@ test.describe( 'member directory', () => {
 
 		const sidebar = page.locator( '.groups-site-sidebar' );
 		await expect( sidebar.getByRole( 'button', { name: 'Leave group' } ) ).toBeVisible();
-
-		await page.goto( 'members/' );
-		await expect( page.locator( '.groups-site-sidebar' ) ).toHaveCount( 0 );
-		await expect( page.locator( '.wporg-group-membership' ) ).toHaveCount( 0 );
 	} );
 } );

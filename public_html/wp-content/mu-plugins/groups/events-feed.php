@@ -750,7 +750,7 @@ function get_group_location( int $site_id ): ?array {
 
 	$location = get_location( $site_id );
 
-	if ( ! $location || 'physical' !== $location['type'] ) {
+	if ( ! $location || 'online' === $location['type'] ) {
 		return null;
 	}
 

@@ -140,6 +140,24 @@ class Database_TestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create a camp on Central for the given site.
+	 *
+	 * @param int    $site_id
+	 * @param string $status
+	 * @param string $site_key The meta key that links the site.
+	 */
+	protected function create_camp( $site_id, $status = 'wcpt-cancelled', $site_key = '_site_id' ) {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		self::factory()->post->create( array(
+			'post_type'   => 'wordcamp',
+			'post_status' => $status,
+			'meta_input'  => array( $site_key => $site_id ),
+		) );
+		wp_cache_delete( 'cancelled_site_ids', 'site-options' );
+		restore_current_blog();
+	}
+
+	/**
 	 * Revert the persistent changes from `wpSetUpBeforeClass()` that won't be automatically cleaned up.
 	 */
 	public static function wpTearDownAfterClass() {

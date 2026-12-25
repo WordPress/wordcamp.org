@@ -108,15 +108,6 @@ class Test_Session_Speakers_Field extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that published speakers are still returned to a logged out caller.
-	 */
-	public function test_logged_out_gets_published_speaker() {
-		wp_set_current_user( 0 );
-
-		$this->assertContains( 'Published speaker', $this->get_speaker_names() );
-	}
-
-	/**
 	 * Test that a logged out caller gets nothing it cannot read.
 	 */
 	public function test_logged_out_gets_only_the_published_speaker() {

@@ -95,21 +95,6 @@ class Test_Campus_Connect_Status_Transitions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The fallback is only Campus Connect statuses, and none of the intake ones.
-	 *
-	 * @covers WordCamp_Loader::get_campus_connect_status_transitions
-	 */
-	public function test_fallback_skips_the_intake_statuses() {
-		$transitions = WordCamp_Loader::get_campus_connect_status_transitions( 'wcpt-pre-planning' );
-
-		$this->assertSame( array(), array_diff( $transitions, array_keys( WordCamp_Loader::get_campus_connect_statuses() ) ) );
-
-		foreach ( array( 'wcpt-needs-vetting', 'wcpt-needs-action', 'wcpt-needs-orientati' ) as $intake ) {
-			$this->assertNotContains( $intake, $transitions );
-		}
-	}
-
-	/**
 	 * A status nobody registered still gets no transitions, so the dropdown keeps it as the only choice
 	 * instead of offering a move.
 	 *

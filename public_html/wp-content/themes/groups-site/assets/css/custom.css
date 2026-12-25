@@ -371,9 +371,8 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	max-width: 320px;
 }
 
-.groups-site-sidebar .wporg-event-manage,
-.groups-site-sidebar .wporg-group-settings-block,
-.groups-site-sidebar .wporg-group-membership {
+/* Each item fills the rail, however short its content, so its hairline does. */
+.groups-site-sidebar > * {
 	width: 100%;
 }
 
@@ -475,6 +474,8 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 .groups-site-sidebar .wporg-sponsors__heading,
 .groups-site-event-sidebar .wporg-sponsors__heading,
 .groups-site-become-organizer__heading,
+.wporg-group-contact__heading,
+.groups-site-calendar-subscribe__heading,
 .groups-site-sidebar .wporg-group-membership__heading,
 .groups-site-sidebar .wporg-group-membership__preference-heading {
 	box-sizing: border-box;
@@ -489,9 +490,10 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 }
 
 /* Each direct child here is a distinct concern — membership status, event
-   management, settings, email preferences — not more lines in the same
-   list, so every one after the first gets its own hairline and padding on
-   top of the block gap, whichever combination a given visitor sees. */
+   management, settings, email preferences, the calendar subscription — not
+   more lines in the same list, so every one after the first gets its own
+   hairline and padding on top of the block gap, whichever combination a
+   given visitor sees. */
 
 .groups-site-sidebar > *:not(:first-child) {
 	padding-top: var(--wp--preset--spacing--20);
@@ -852,46 +854,57 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	text-wrap: pretty;
 }
 
-/* "Subscribe to calendar", on the events archive and the group home: a quiet
-   link-styled disclosure, so it doesn't compete with the event grid. Open, it
-   holds the webcal link and the feed address to copy. */
+/* "Subscribe to calendar": a row of links at the end of the events archive, a
+   column in the group home's sidebar. */
 
 .groups-site-calendar-subscribe {
-	max-width: 56ch;
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
 }
 
-.groups-site-calendar-subscribe summary {
-	width: fit-content;
+.gatherpress-event-query + .groups-site-calendar-subscribe {
+	margin-block-start: var(--wp--preset--spacing--60);
+}
+
+.groups-site-calendar-subscribe__links {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--wp--preset--spacing--20);
+	padding: 0;
+	list-style: none;
+}
+
+.groups-site-sidebar .groups-site-calendar-subscribe__links {
+	flex-direction: column;
+}
+
+.groups-site-calendar-subscribe__links li {
+	padding: 4px 0;
+	overflow-wrap: anywhere;
+}
+
+/* The button sits among links and reads as one of them. */
+.groups-site-calendar-subscribe__copy button {
+	padding: 0;
+	border: 0;
+	background: none;
 	color: var(--wp--preset--color--blueberry-1);
-	font-weight: 600;
+	font: inherit;
+	text-align: start;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.15em;
 	cursor: pointer;
 }
 
-.groups-site-calendar-subscribe summary:hover {
-	color: var(--wp--preset--color--deep-blueberry);
-	text-decoration: underline;
+.groups-site-calendar-subscribe__copy button:hover {
+	text-decoration: none;
 }
 
-.groups-site-calendar-subscribe > * + * {
-	margin-block-start: var(--wp--preset--spacing--10);
-}
-
-.groups-site-calendar-subscribe label {
-	display: block;
-}
-
-.groups-site-calendar-subscribe__url {
-	box-sizing: border-box;
-	width: 100%;
-	margin-block-start: 4px;
-	padding: 8px 12px;
-	border: 1px solid var(--wp--preset--color--light-grey-1);
-	border-radius: 2px;
-	background: var(--wp--preset--color--light-grey-2);
-	color: var(--wp--preset--color--charcoal-1);
-	font: inherit;
+.groups-site-calendar-subscribe .groups-site-calendar-subscribe__status {
+	margin: 0;
+	color: var(--wp--preset--color--charcoal-4);
 	overflow-wrap: anywhere;
-	resize: none;
 }
 
 .groups-site-events-empty {

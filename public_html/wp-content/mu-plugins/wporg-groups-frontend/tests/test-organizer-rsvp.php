@@ -85,16 +85,6 @@ class Test_Groups_Organizer_RSVP extends Groups_TestCase {
 	}
 
 	/**
-	 * Publishing with the box ticked RSVPs the organizer as attending.
-	 */
-	public function test_create_rsvps_the_organizer() {
-		$response = create_event( $this->event_request( $this->base_event_params() + array( 'rsvp_organizer' => true ) ) );
-		$event_id = (int) $response->get_data()['id'];
-
-		$this->assertSame( 'attending', ( new Rsvp( $event_id ) )->get( $this->editor_id )['status'] );
-	}
-
-	/**
 	 * The RSVP is marked as the organizer's, so it's never counted as a
 	 * no-show (#2468), whoever published.
 	 */

@@ -104,6 +104,18 @@ describe( 'AboutTab save', () => {
 		expect( data.location ).toEqual( { type: 'online' } );
 	} );
 
+	it( 'saves a group that meets both in person and online', async () => {
+		const renderer = await renderLoaded();
+
+		await act( async () => {
+			renderer.root.findByType( RadioControl ).props.onChange( 'hybrid' );
+		} );
+
+		const data = await save( renderer );
+
+		expect( data.location ).toEqual( { type: 'hybrid', city: 'Pune', countryCode: 'IN' } );
+	} );
+
 	it( 'sends only the field that was edited', async () => {
 		const renderer = await renderLoaded();
 

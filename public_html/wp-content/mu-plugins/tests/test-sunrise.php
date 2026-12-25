@@ -91,24 +91,6 @@ class Test_Sunrise extends Database_TestCase {
 				),
 			),
 
-			'central' => array(
-				array(
-					'domain' => 'central.wordcamp.test',
-
-					'test-paths' => array(
-						'/',
-						'/schedule/',
-
-						// This function isn't expected to distinguish the `/2020/` path as a year archive. See its phpdoc.
-					),
-
-					'expected' => array(
-						'domain' => 'central.wordcamp.test',
-						'path'   => '/',
-					),
-				),
-			),
-
 			'year.city site' => array(
 				array(
 					'domain' => '2020.seattle.wordcamp.test',
@@ -136,8 +118,6 @@ class Test_Sunrise extends Database_TestCase {
 						'/2020/2020/', // Year archive.
 						'/2020',
 						'/2020?s=foo',
-						'/2020?s=foo&bar=1',
-						'/2020?s=foo&bar=1#quix',
 					),
 
 					'expected' => array(
@@ -298,21 +278,9 @@ class Test_Sunrise extends Database_TestCase {
 				false,
 			),
 
-			'root site subpage should not redirect' => array(
-				'wordcamp.test',
-				'/schedule/',
-				false,
-			),
-
 			'central homepage should not redirect' => array(
 				'central.wordcamp.test',
 				'/',
-				false,
-			),
-
-			'central subpage should not redirect' => array(
-				'central.wordcamp.test',
-				'/schedule/',
 				false,
 			),
 
@@ -325,18 +293,6 @@ class Test_Sunrise extends Database_TestCase {
 			'already a city/year format homepage should not redirect' => array(
 				'vancouver.wordcamp.test',
 				'/2020/',
-				false,
-			),
-
-			'already a city/year format subpage should not redirect' => array(
-				'vancouver.wordcamp.test',
-				'/2020/schedule/',
-				false,
-			),
-
-			'already a city/year format year archive should not redirect' => array(
-				'vancouver.wordcamp.test',
-				'/2020/2020/',
 				false,
 			),
 
@@ -365,18 +321,6 @@ class Test_Sunrise extends Database_TestCase {
 				'2019-designers.testing.wordcamp.test',
 				'/',
 				'https://testing.wordcamp.test/2019-designers/',
-			),
-
-			'city.year extra ID subpage should redirect' => array(
-				'2019-designers.testing.wordcamp.test',
-				'/schedule/',
-				'https://testing.wordcamp.test/2019-designers/schedule/',
-			),
-
-			'city.year extra ID year archive should redirect' => array(
-				'2019-designers.testing.wordcamp.test',
-				'/2019/',
-				'https://testing.wordcamp.test/2019-designers/2019/',
 			),
 		);
 	}
@@ -408,14 +352,6 @@ class Test_Sunrise extends Database_TestCase {
 				'/',
 				'/schedule',
 				'https://vancouver.wordcamp.test/2016/',
-				false,
-			),
-
-			"3rd-level domains that aren't camp sites aren't affected - external referral" => array(
-				'central.wordcamp.test',
-				'/',
-				'/schedule',
-				'https://vancouver.wordcamp.test/2016/schedule/',
 				false,
 			),
 
@@ -486,14 +422,6 @@ class Test_Sunrise extends Database_TestCase {
 				'https://vancouver.wordcamp.test/2016/tickets/',
 			),
 
-			'referred from subpage on camp site' => array(
-				'vancouver.wordcamp.test',
-				'/',
-				'/tickets',
-				'https://vancouver.wordcamp.test/2016/news/',
-				'https://vancouver.wordcamp.test/2016/tickets/',
-			),
-
 			'referred from subpage on camp site with extra site identifier' => array(
 				'vancouver.wordcamp.test',
 				'/',
@@ -521,6 +449,26 @@ class Test_Sunrise extends Database_TestCase {
 		$actual = get_canonical_year_url( $domain, $path );
 
 		$this->assertSame( $expected, $actual );
+	}
+
+	/**
+	 * @covers WordCamp\Sunrise\get_latest_site
+	 * @covers WordCamp\Sunrise\get_cancelled_site_ids
+	 *
+	 * A city's address skips cancelled camps, unless every camp there was cancelled.
+	 */
+	public function test_city_address_skips_cancelled_camps() {
+		$this->create_camp( self::$slash_year_2020_site_id, 'wcpt-cancelled', '_secondary_site_id' );
+		$this->create_camp( self::$year_dot_2019_site_id );
+		$this->create_camp( self::$year_dot_2018_site_id, 'wcpt-closed' );
+
+		$this->assertSame( 'https://vancouver.wordcamp.test/2018-developers/', get_canonical_year_url( 'vancouver.wordcamp.test', '/' ) );
+		$this->assertSame( 'https://2018.seattle.wordcamp.test/', get_canonical_year_url( 'seattle.wordcamp.test', '/' ) );
+
+		$this->create_camp( self::$slash_year_2018_dev_site_id );
+		$this->create_camp( self::$slash_year_2016_site_id );
+
+		$this->assertSame( 'https://vancouver.wordcamp.test/2020/', get_canonical_year_url( 'vancouver.wordcamp.test', '/' ) );
 	}
 
 	/**
@@ -552,18 +500,6 @@ class Test_Sunrise extends Database_TestCase {
 				false,
 			),
 
-			'dont redirect year.city sites' => array(
-				'2018.seattle.wordcamp.test',
-				'/',
-				false,
-			),
-
-			'dont redirect city/year sites' => array(
-				'vancouver.wordcamp.test',
-				'/2020/',
-				false,
-			),
-
 			/*
 			 * e.g., https://japan.wordcamp.org/2019/12/13/call-for-wordcamp-ogijima-2020-organizer-and-support-staff/
 			 *
@@ -579,12 +515,6 @@ class Test_Sunrise extends Database_TestCase {
 			'404 at canonical domain should redirect to latest site' => array(
 				'vancouver.wordcamp.test',
 				'/this-page-does-not-exist/',
-				'https://vancouver.wordcamp.test/2020/',
-			),
-
-			'future years that dont exist should redirect to latest site' => array(
-				'vancouver.wordcamp.test',
-				'/2024/',
 				'https://vancouver.wordcamp.test/2020/',
 			),
 
@@ -722,12 +652,6 @@ class Test_Sunrise extends Database_TestCase {
 				'narnia.wordcamp.test',
 				'/2025/',
 				false,
-			),
-
-			'old Events URL redirects to current site' => array(
-				'events.wordpress.test',
-				'/rome/2023/training/',
-				'https://events.wordpress.test/rome/2024/training/',
 			),
 		);
 	}

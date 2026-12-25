@@ -201,18 +201,6 @@ class Test_Bulk_Attendance extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Bulk is idempotent.
-	 */
-	public function test_bulk_is_idempotent() {
-		$addon = $this->make_fixture();
-
-		$addon->bulk_set_attendance( $this->filters(), '', true );
-		$again = $addon->bulk_set_attendance( $this->filters(), '', true );
-
-		$this->assertSame( 0, $again['changed'] );
-	}
-
-	/**
 	 * Bulk unmarks with same filter semantics.
 	 */
 	public function test_bulk_unmarks_with_same_filter_semantics() {

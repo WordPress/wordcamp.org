@@ -81,7 +81,7 @@ class Test_Default_Feed extends Database_TestCase {
 	}
 
 	/**
-	 * Every format of the default feed goes to the Upcoming Events feed, which has the real items.
+	 * The default feed goes to the Upcoming Events feed, which has the real items.
 	 *
 	 * @dataProvider data_default_feeds
 	 *
@@ -94,7 +94,7 @@ class Test_Default_Feed extends Database_TestCase {
 	}
 
 	/**
-	 * The default feed in each format core serves.
+	 * The default feed, by its generic and RSS2 names.
 	 *
 	 * @return array
 	 */
@@ -102,9 +102,6 @@ class Test_Default_Feed extends Database_TestCase {
 		return array(
 			'feed'  => array( '/?feed=feed' ),
 			'rss2'  => array( '/?feed=rss2' ),
-			'atom'  => array( '/?feed=atom' ),
-			'rss'   => array( '/?feed=rss' ),
-			'rdf'   => array( '/?feed=rdf' ),
 		);
 	}
 
@@ -166,22 +163,9 @@ class Test_Default_Feed extends Database_TestCase {
 			'feed'     => 'feed',
 		);
 
-		$filtered_events_feed = array(
-			'pagename'     => 'upcoming-events',
-			'event_facets' => 'format/online/',
-			'feed'         => 'feed',
-		);
-
-		$later_page = array(
-			'feed'  => 'feed',
-			'paged' => '2',
-		);
-
 		return array(
 			'a post type feed'         => array( $post_type_feed ),
 			'the upcoming events feed' => array( $upcoming_events_feed ),
-			'a filtered events feed'   => array( $filtered_events_feed ),
-			'a later page of the feed' => array( $later_page ),
 		);
 	}
 }

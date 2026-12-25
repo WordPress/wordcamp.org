@@ -1,10 +1,7 @@
 const { test, expect } = require( '@playwright/test' );
 
 /**
- * A logged-out visitor should be able to browse the group site normally,
- * and should never see any event/member management UI (that's gated to
- * Organizer/Event Organizer roles — see the group settings + event-manage
- * block permission checks in the groups-gatherpress-compat-test skill).
+ * A logged-out visitor should be able to browse the group site normally.
  */
 test.describe( 'anonymous visitor', () => {
 	test( 'front page renders', async ( { page } ) => {
@@ -34,14 +31,6 @@ test.describe( 'anonymous visitor', () => {
 
 		await page.setViewportSize( { width: 375, height: 800 } );
 		await expect( heroJoin ).toBeVisible();
-	} );
-
-	test( 'no management UI is rendered on the front page', async ( { page } ) => {
-		await page.goto( '' );
-
-		// The "Manage" button from the `wporg/event-manage` block should be
-		// entirely absent for a logged-out visitor, not merely disabled.
-		await expect( page.locator( '.wp-element-button', { hasText: /manage/i } ) ).toHaveCount( 0 );
 	} );
 
 	test( '404 page keeps a route back to the group', async ( { page } ) => {

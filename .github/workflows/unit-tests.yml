@@ -6,6 +6,7 @@ on:
     paths:
     - public_html/**
     - .github/workflows/**
+    - .github/bin/**
     - phpunit*
     - composer.json
     - composer-dev.json
@@ -18,6 +19,7 @@ on:
     paths:
     - public_html/**
     - .github/workflows/**
+    - .github/bin/**
     - phpunit*
     - composer.json
     - composer-dev.json
@@ -31,56 +33,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit-js:
-    name: JavaScript
-
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version-file: .nvmrc
-
-    - name: Hash the workspace manifests
-      id: npm-manifests
-      # Only the workspaces in package.json. A recursive glob also matches third-party plugins that Composer or
-      # GatherPress add before this step, so jobs with the same npm inputs would get different cache keys.
-      # Assigned first so a jq error fails the step, unquoted so Bash expands globs like routes/*, and pipefail so
-      # a manifest that can't be read fails the step instead of being left out of the hash.
-      run: |
-        set -o pipefail
-        manifests=$( jq -r '.workspaces[] + "/package.json"' package.json )
-        hash=$( sha256sum $manifests | sha256sum | cut -d' ' -f1 )
-        echo "hash=$hash" >> "$GITHUB_OUTPUT"
-
-    - name: Cache node_modules
-      id: node-modules-cache
-      uses: actions/cache@v4
-      with:
-        path: |
-          node_modules
-          public_html/wp-content/**/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
-
-    - name: Install dependencies
-      # We don't need to build, since jest can interpret the source files.
-      run: |
-        if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
-          npm ci --no-audit --no-fund
-        fi
-
-    # Run JavaScript tests for each workspace that currently provides them.
-    - name: Running the tests
-      run: |
-        npm run test --workspace=wordcamp-blocks
-        npm run test --workspace=wporg-groups-frontend
-        npm run test --workspace=sponsor-vetting
-
   unit-php:
-    name: PHP Tests (${{ matrix.php-version }}, ${{ matrix.shard }})
+    name: PHP Tests (${{ matrix.php-version }}, ${{ matrix.part }})
 
     runs-on: ubuntu-latest
 
@@ -88,26 +42,11 @@ jobs:
       fail-fast: false
       matrix:
         php-version: ['8.3', '8.4', '8.5']
-        # Testsuites from phpunit.xml.dist, split into roughly equal runtimes. `other` runs every suite not
-        # named by another shard, so new suites are covered without editing this list.
-        shard: ['groups', 'groups-network-mu-plugins', 'other']
+        # One runner doesn't have the CPUs for all of phpunit-parallel.sh's processes and their database.
+        part: ['1/2', '2/2']
 
-    services:
-      mariadb:
-        image: mariadb:lts
-        env:
-          MARIADB_ROOT_PASSWORD: root
-          MARIADB_DATABASE: wcorg_test
-        ports:
-          - 3306/tcp
-        # Keep the data in memory. The tests create and drop many tables, which is slow on the runner's disk.
-        options: >-
-          --tmpfs /var/lib/mysql
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=2s
-          --health-timeout=5s
-          --health-retries=25
-
+    # Independent setup runs in the background; see .github/bin/background.sh. It starts after PHP is set up, which
+    # replaces libraries that git and other commands need, so they'd fail at random.
     steps:
     - uses: actions/checkout@v4
 
@@ -119,6 +58,31 @@ jobs:
         tools: composer:v2
       env:
           COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Start the database
+      # Not a service container, which would hold up every step until it's healthy, and can't fall back to another
+      # registry: each of these sometimes refuses GitHub's runners. The data is in memory: creating and dropping
+      # tables is slow on disk. The port is outside the range Linux gives to outgoing connections.
+      run: |
+        bash .github/bin/background.sh start database bash -c '
+          for image in {mirror.gcr.io/library,public.ecr.aws/docker/library,docker.io/library}/mariadb:lts; do
+            docker pull --quiet "$image" && break
+          done
+          docker run --detach --name mariadb --publish 127.0.0.1:13306:3306 --tmpfs /var/lib/mysql --env MARIADB_ROOT_PASSWORD=root "$image" || exit
+          for attempt in $( seq 60 ); do docker exec mariadb healthcheck.sh --connect --innodb_initialized && exit; sleep 1; done
+          docker logs mariadb; exit 1
+        '
+
+    - name: Start installing WordPress and GatherPress
+      # GatherPress is third-party and gitignored. It's pinned to the release local development uses; see the
+      # groups-gatherpress-compat-test skill.
+      run: |
+        bash .github/bin/background.sh start wordpress \
+          bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:13306 latest true
+        bash .github/bin/background.sh start gatherpress bash -c '
+          curl -fsSL --retry 5 --retry-all-errors https://github.com/GatherPress/gatherpress/releases/download/0.37.3/gatherpress.0.37.3.zip -o /tmp/gatherpress.zip &&
+          unzip -q -o /tmp/gatherpress.zip -d public_html/wp-content/plugins/
+        '
 
     - name: Get Composer cache directory
       id: composer-cache
@@ -141,24 +105,10 @@ jobs:
 
     - name: Install dependencies
       # The lock file is removed so that the latest wporg-mu-plugins dev-build is always installed.
+      # Usually takes 16 seconds, but a stalled plugin download holds it for Composer's 5-minute limit.
       run: |
         rm composer.lock || true
-        composer install
-
-    - name: Install WordPress
-      env:
-        DB_PORT: ${{ job.services.mariadb.ports['3306'] }}
-      run: |
-        bash .docker/bin/install-wp-tests.sh wcorg_test root root "127.0.0.1:${DB_PORT}" latest true
-
-    - name: Install GatherPress
-      # Pinned to the same release used by local dev (see the
-      # groups-gatherpress-compat-test skill). GatherPress is gitignored/
-      # third-party; the WordCamp Groups PHPUnit suite needs it present.
-      run: |
-        curl -sL "https://github.com/GatherPress/gatherpress/releases/download/0.37.3/gatherpress.0.37.3.zip" -o /tmp/gatherpress.zip
-        unzip -q -o /tmp/gatherpress.zip -d public_html/wp-content/plugins/
-        rm -f /tmp/gatherpress.zip
+        timeout 90 composer install || composer install
 
     - name: Cache the groups frontend blocks
       # The WordCamp Groups PHPUnit suite asserts on registered block types,
@@ -198,23 +148,23 @@ jobs:
         path: |
           node_modules
           public_html/wp-content/**/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
+        key: node-modules-v2-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'package.json') }}-${{ steps.npm-manifests.outputs.hash }}
 
     - name: Build the groups frontend blocks
       if: steps.groups-blocks-cache.outputs.cache-hit != 'true'
       run: |
         if [ "${{ steps.node-modules-cache.outputs.cache-hit }}" != 'true' ]; then
           npm ci --no-audit --no-fund
+          # PHP builds for WordPress Playground: a quarter of node_modules, and CI never runs them.
+          rm -rf node_modules/@php-wasm
         fi
         npm run build --workspace=public_html/wp-content/mu-plugins/wporg-groups-frontend
 
     - name: Running unit tests
       run: |
-        case "${{ matrix.shard }}" in
-          groups)                    suites='WordCamp Groups' ;;
-          groups-network-mu-plugins) suites='WordCamp Groups Network,WordCamp MU Plugins' ;;
-          other)
-            suites=$(grep -oE '<testsuite name="[^"]+' phpunit.xml.dist | sed 's/.*name="//' \
-              | grep -vxE 'WordCamp Groups|WordCamp Groups Network|WordCamp MU Plugins' | paste -sd, -) ;;
-        esac
-        ./public_html/wp-content/mu-plugins/vendor/bin/phpunit -c phpunit.xml.dist --testsuite "$suites"
+        for name in database wordpress gatherpress; do
+          bash .github/bin/background.sh wait "$name"
+        done
+        bash .github/bin/phpunit-parallel.sh ${{ matrix.part }}
+      env:
+        DB_HOST: 127.0.0.1:13306

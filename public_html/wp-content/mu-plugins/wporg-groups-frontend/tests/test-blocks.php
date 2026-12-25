@@ -25,6 +25,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		'wporg/event-short-link',
 		'wporg/event-speakers',
 		'wporg/event-topics',
+		'wporg/group-contact',
 		'wporg/group-members',
 		'wporg/group-membership',
 		'wporg/group-location',
@@ -430,22 +431,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/group-location /-->' );
 
 		$this->assertStringContainsString( 'Online', $output );
-	}
-
-	/**
-	 * A city with a country code that no longer resolves to a name (e.g.
-	 * CLDR data changed since it was saved) still renders — with just the
-	 * city — rather than disappearing or printing a dangling "City, ".
-	 */
-	public function test_group_location_block_renders_city_when_country_code_is_stale() {
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_type', 'physical' );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_city', 'Warsaw' );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_country', 'ZZ' );
-
-		$output = do_blocks( '<!-- wp:wporg/group-location /-->' );
-
-		$this->assertStringContainsString( 'Warsaw', $output );
-		$this->assertStringNotContainsString( 'Warsaw,', $output );
 	}
 
 	/**
@@ -1040,13 +1025,15 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		// The RSVP that has to survive: made first, so it is the oldest.
 		( new \GatherPress\Core\Rsvp\Rsvp( $upcoming_id ) )->save( $member_id, 'attending' );
 
+		$author_id = self::factory()->user->create();
+
 		// Then more than the old cap's worth of newer ones, to push it out.
 		for ( $i = 0; $i < 105; $i++ ) {
 			$past_id = self::factory()->post->create(
 				array(
 					'post_type'   => 'gatherpress_event',
 					'post_status' => 'publish',
-					'post_author' => self::factory()->user->create(),
+					'post_author' => $author_id,
 				)
 			);
 

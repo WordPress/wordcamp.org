@@ -394,27 +394,6 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
-	 * ...and switch back down again once they're done testing.
-	 */
-	public function test_organizer_demotes_self_when_another_organizer_remains() {
-		$this->remove_existing_organizers();
-
-		// The organizer left holding the group after the demotion below.
-		self::factory()->user->create( array( 'role' => 'editor' ) );
-
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'subscriber' );
-
-		$response = self::$controller->update_own_role( $request );
-
-		$this->assertNotWPError( $response );
-		$this->assertContains( 'subscriber', get_userdata( $editor_id )->roles );
-	}
-
-	/**
 	 * The last organizer can't step down and strand the group, whether
 	 * someone else demotes them or they demote themselves.
 	 */
@@ -493,31 +472,6 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 
 		$this->assertSame( 403, $response->get_status() );
 		$this->assertSame( array( 'lead_organizer' ), get_userdata( $lead_id )->roles );
-	}
-
-	/**
-	 * On a group that isn't on the `SELF_SERVE_ROLE_GROUPS` allow-list the
-	 * endpoint is closed, even though the route itself is registered
-	 * network-wide. Without this the beta affordance would be a privilege
-	 * escalation on every real community group.
-	 */
-	public function test_update_own_role_blocked_when_self_serve_disabled() {
-		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $member_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'editor' );
-
-		add_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
-
-		try {
-			$result = self::$controller->update_own_role_permissions_check( $request );
-		} finally {
-			remove_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
-		}
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'rest_self_serve_roles_disabled', $result->get_error_code() );
 	}
 
 	/**

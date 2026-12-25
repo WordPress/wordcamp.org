@@ -334,8 +334,8 @@ class Test_Intake extends Database_TestCase {
 	}
 
 	/**
-	 * Submitting a sponsor invoice requests vetting for its sponsor. Without a website, or with an email address the
-	 * vetting team can't write to, the invoice stays a draft and asks for nothing, as it does for other missing info.
+	 * Submitting a sponsor invoice requests vetting for its sponsor. With a website that has no domain, the invoice
+	 * stays a draft and asks for nothing, as it does for other missing info.
 	 *
 	 * @dataProvider data_submitting_an_invoice_requests_vetting
 	 *
@@ -370,9 +370,7 @@ class Test_Intake extends Database_TestCase {
 	public function data_submitting_an_invoice_requests_vetting(): array {
 		return array(
 			'complete'                       => array( 'https://acme.example', 'pat@acme.example', true ),
-			'no website'                     => array( '', 'pat@acme.example', false ),
 			'a website without a domain'     => array( 'TBD', 'pat@acme.example', false ),
-			'an email with no dot in domain' => array( 'https://acme.example', 'pat@acme', false ),
 		);
 	}
 

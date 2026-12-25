@@ -190,3 +190,16 @@ span.wporg-group-membership__count {
 	font-weight: 600;
 	line-height: 1.55;
 }
+
+.wporg-group-membership-confetti {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.wporg-group-membership-confetti svg {
+	position: absolute;
+	bottom: 100%;
+}

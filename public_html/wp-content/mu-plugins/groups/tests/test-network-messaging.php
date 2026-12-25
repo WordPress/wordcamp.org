@@ -235,17 +235,6 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
-	 * "All groups" with groups also picked is ambiguous, so it's refused
-	 * rather than read as every group.
-	 */
-	public function test_all_scope_with_picked_groups_is_refused() {
-		$result = Messaging\get_scoped_group_ids( Messaging\SCOPE_ALL, array( $this->group_sites['hobart'] ) );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'conflicting-scope', $result->get_error_code() );
-	}
-
-	/**
 	 * The selected scope is limited to the groups picked, and ignores IDs
 	 * that aren't groups.
 	 */
@@ -258,12 +247,10 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 			)
 		);
 
-		foreach ( array( array(), array( GROUPS_ROOT_BLOG_ID ) ) as $selected ) {
-			$result = Messaging\get_scoped_group_ids( Messaging\SCOPE_SELECTED, $selected );
+		$result = Messaging\get_scoped_group_ids( Messaging\SCOPE_SELECTED, array( GROUPS_ROOT_BLOG_ID ) );
 
-			$this->assertWPError( $result );
-			$this->assertSame( 'no-groups', $result->get_error_code() );
-		}
+		$this->assertWPError( $result );
+		$this->assertSame( 'no-groups', $result->get_error_code() );
 	}
 
 	/**

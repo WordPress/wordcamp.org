@@ -4,7 +4,7 @@ namespace WordCamp\Latest_Site_Hints\Tests;
 use WP_UnitTest_Factory;
 use WordCamp\Tests\Database_TestCase;
 
-use function WordCamp\Latest_Site_Hints\get_latest_home_url;
+use function WordCamp\Latest_Site_Hints\{ get_latest_home_url, get_newer_site_url };
 use function WordCamp\Latest_Site_Hints\maybe_add_latest_site_hints;
 
 defined( 'WPINC' ) || die();
@@ -128,6 +128,38 @@ class Test_WordCamp_SEO extends Database_TestCase {
 		$this->assertTrue( comments_open( $post_id ), 'Comments should stay open when the feature is skipped.' );
 
 		restore_current_blog();
+	}
+
+	/**
+	 * @covers WordCamp\Latest_Site_Hints\get_newer_site_url
+	 * @covers WordCamp\Sunrise\get_cancelled_site_ids
+	 *
+	 * The banner never links to a cancelled camp, and a cancelled camp doesn't link to an older one.
+	 */
+	public function test_cancelled_camp_is_not_the_next_edition() {
+		$this->create_cancelled_camp( self::$slash_year_2020_site_id );
+
+		$this->assertSame( 'http://vancouver.wordcamp.test/2018-developers/', $this->get_newer_site_url_from( self::$slash_year_2016_site_id ) );
+		$this->assertFalse( $this->get_newer_site_url_from( self::$slash_year_2018_dev_site_id ), 'The latest camp that took place.' );
+		$this->assertFalse( $this->get_newer_site_url_from( self::$slash_year_2020_site_id ), 'The cancelled camp.' );
+
+		$this->create_cancelled_camp( self::$year_dot_2019_site_id );
+		$this->assertFalse( $this->get_newer_site_url_from( self::$year_dot_2018_site_id ), 'The year.city format.' );
+	}
+
+	/**
+	 * Get the link that a site's banner would have.
+	 *
+	 * @param int $site_id
+	 *
+	 * @return string|false
+	 */
+	protected function get_newer_site_url_from( $site_id ) {
+		switch_to_blog( $site_id );
+		$url = get_newer_site_url();
+		restore_current_blog();
+
+		return $url;
 	}
 
 	/**

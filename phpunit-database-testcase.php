@@ -140,6 +140,21 @@ class Database_TestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create a cancelled camp on Central for the given site.
+	 *
+	 * @param int $site_id
+	 */
+	protected function create_cancelled_camp( $site_id ) {
+		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+		self::factory()->post->create( array(
+			'post_type'   => 'wordcamp',
+			'post_status' => 'wcpt-cancelled',
+			'meta_input'  => array( '_site_id' => $site_id ),
+		) );
+		restore_current_blog();
+	}
+
+	/**
 	 * Revert the persistent changes from `wpSetUpBeforeClass()` that won't be automatically cleaned up.
 	 */
 	public static function wpTearDownAfterClass() {

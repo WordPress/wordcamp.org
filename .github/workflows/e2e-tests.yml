@@ -34,9 +34,14 @@ permissions:
 
 jobs:
   e2e:
-    name: Playwright E2E
+    name: Playwright E2E (${{ matrix.shard }}/3)
 
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     # A normal run takes 3-6 minutes; without a limit a stall holds the check for 6 hours. A run where every
     # spec times out and retries takes about 27, and a timed-out job skips the trace upload, so allow 35.
@@ -244,13 +249,13 @@ jobs:
       run: bash .github/bin/background.sh wait playwright
 
     - name: Run Playwright tests
-      run: npx playwright test
+      run: npx playwright test --shard=${{ matrix.shard }}/3
 
     - name: Upload Playwright report
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-report
+        name: playwright-report-${{ matrix.shard }}
         path: playwright-report/
         retention-days: 14
 
@@ -265,6 +270,6 @@ jobs:
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
-        name: playwright-traces
+        name: playwright-traces-${{ matrix.shard }}
         path: test-results/
         retention-days: 14

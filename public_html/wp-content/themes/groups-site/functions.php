@@ -583,8 +583,7 @@ add_action( 'loop_start', __NAMESPACE__ . '\remember_listed_events' );
 /**
  * Leave the dates "Upcoming events" shows out of "My upcoming events", since their cards show the member's status.
  *
- * Only those dates: a member's other dates of the same series stay listed. A
- * series they organize has no recurrence ID until its first date passes.
+ * Only those dates: a member's other dates of the same series stay listed.
  *
  * @param array $entries The member's upcoming dates.
  *
@@ -594,8 +593,7 @@ function exclude_listed_events_from_my_events( array $entries ): array {
 	foreach ( listed_events() as $post ) {
 		$entries = array_filter(
 			$entries,
-			static fn( array $entry ): bool => $entry['event_id'] !== $post->ID ||
-				! in_array( $entry['recurrence_id'], array( '', $post->gpre_occurrence ?? '' ), true )
+			static fn( array $entry ): bool => $entry['event_id'] !== $post->ID || $entry['recurrence_id'] !== ( $post->gpre_occurrence ?? '' )
 		);
 	}
 

@@ -5,21 +5,15 @@
  * Shows the current logged-in member their own events in two lists: the ones
  * still to come, and the ones they have already been to (#2061).
  *
- * "Upcoming" means both the events they have RSVP'd to (attending or on the
- * waiting list, which gets a tag) and the ones they authored, which on a
- * group site are the ones they organize.
- * Authorship is unioned into the query rather than written into the RSVP data,
- * so "attending" keeps meaning that the person said they are coming (#1810).
- * "Past" is RSVPs only: creating an event is not the same as going to it.
+ * Both are RSVPs only: creating an event is not the same as going to it.
+ * "Upcoming" includes the waiting list, which gets a tag.
  *
  * A recurring series is one post with many dates, so both lists are of dates
  * rather than events (#2056): a member sees the occurrence they RSVP'd to,
  * and its card links to that occurrence rather than to the series.
  *
  * Renders nothing when the member has neither, so the surrounding page content
- * gets the visibility instead of a permanent empty-state message. Safe because
- * authored events are part of the upcoming query (#1810): an empty result
- * genuinely means nothing to show, not a query missing the member's own events.
+ * gets the visibility instead of a permanent empty-state message.
  *
  * @package WordCamp\Groups\Frontend
  */

@@ -139,7 +139,7 @@ The card placeholder is a provisional treatment. The August 2026 design review d
 
 ### About content
 
-The group home opens with “Upcoming events”, so what's on is the first thing after the hero, on phones too. The next event is the wide card, and up to three others follow in the grid. A featured series isn't repeated there with its later dates, and “My upcoming events” leaves out every date already shown there, since the cards show the member's status.
+The group home opens with “Upcoming events”, so what's on is the first thing after the hero, on phones too. The next event is the wide card, and up to three others follow in the grid. A featured series isn't repeated there with its later dates, and “My upcoming events” leaves out every date already shown there, since the cards show the member's status. That list is only for events the member is attending or on the waiting list for, not for ones they created.
 
 The home shows a teaser of the group's About page after “My upcoming events”, with a “Read more” link to the full page. “Recently attended” comes after both, so a member with nothing booked still sees what's next before their history. It shows the two most recent, with a “View all” link beside the heading to the full “Events I attended” page. The `wporg/page-content` block renders it in excerpt mode, so the prose is edited in one place. Keep newcomer content reachable from the home page this way; do not move it behind navigation alone.
 

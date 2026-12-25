@@ -17,17 +17,9 @@ use WordCamp\Groups\Frontend\Check_In;
 /**
  * Upcoming dates for a member, soonest first.
  *
- * "Mine" means either of two things, and an organizer is usually both:
- *
- * - dates the member has RSVP'd to, as attending or on the waiting list,
- * - events the member authored, which on a group site means the ones they
- *   organize.
- *
- * Authorship is unioned in rather than written into the RSVP data, so
- * "attending" keeps meaning that the person said they are coming. That
- * distinction matters because the RSVP data feeds attendee counts, and
- * an organizer who creates an event they will not personally attend is a
- * normal thing on a group with several organizers.
+ * "Mine" means dates the member has RSVP'd to, as attending or on the waiting
+ * list. Creating an event isn't enough: an organizer who is going has an RSVP
+ * too, see `Organizer_RSVP`.
  *
  * A date, not an event, because a recurring series is one post with many
  * dates (#2056). An RSVP belongs to the occurrence it was made on, so that
@@ -40,18 +32,14 @@ use WordCamp\Groups\Frontend\Check_In;
  * @return array<int, array{event_id: int, recurrence_id: string, start: string, timezone: string, status: string}>
  *         Upcoming dates ordered by start time ascending. `start` is local to
  *         the event, matching what GatherPress stores, and `timezone` is the
- *         zone it is local to. `status` is the RSVP status, or empty for an
- *         authored event with no RSVP.
+ *         zone it is local to. `status` is the RSVP status.
  */
 function get_upcoming_events( int $user_id ): array {
 	if ( ! $user_id ) {
 		return array();
 	}
 
-	$candidates = array_merge(
-		get_attending_candidates( $user_id ),
-		get_authored_candidates( $user_id )
-	);
+	$candidates = get_attending_candidates( $user_id );
 
 	if ( empty( $candidates ) ) {
 		return array();
@@ -69,12 +57,8 @@ function get_upcoming_events( int $user_id ): array {
  * a walk-in who ended up on the waiting list counts. Dates nobody checked
  * anyone in on keep the RSVP as the best record there is.
  *
- * Unlike `get_upcoming_events()`, authored events are not unioned in:
- * creating an event is not the same as going to it, and an organizer who
- * wants the full history of what they ran has the events archive for that.
- *
- * Cancelled dates are left out for the same reason (see
- * `get_past_occurrences()`): a date that did not happen was not attended.
+ * Cancelled dates are left out (see `get_past_occurrences()`): a date that
+ * did not happen was not attended.
  *
  * @param int $user_id Member to resolve dates for.
  *
@@ -322,39 +306,6 @@ function get_members_attending_candidates( array $user_ids ): array {
 }
 
 /**
- * Events the member authored.
- *
- * Carries no recurrence id: which of a series' dates to show an organizer is
- * a question for `filter_to_upcoming()`, which can see whether they already
- * RSVP'd to one.
- *
- * @param int $user_id Member to resolve authored events for.
- *
- * @return array<int, array{event_id: int, recurrence_id: string}> Unordered.
- */
-function get_authored_candidates( int $user_id ): array {
-	$event_ids = get_posts(
-		array(
-			'post_type'      => 'gatherpress_event',
-			'post_status'    => 'publish',
-			'author'         => $user_id,
-			'fields'         => 'ids',
-			'posts_per_page' => 100,
-		)
-	);
-
-	return array_map(
-		static function ( $event_id ): array {
-			return array(
-				'event_id'      => (int) $event_id,
-				'recurrence_id' => '',
-			);
-		},
-		$event_ids
-	);
-}
-
-/**
  * The occurrence each RSVP was made on, for the RSVPs that have one.
  *
  * Only RSVPs to a recurring series are mapped, so a missing entry means a
@@ -406,10 +357,7 @@ function get_comment_recurrence_ids( array $comment_ids ): array {
 function filter_to_upcoming( array $candidates ): array {
 	$unique = array();
 	foreach ( $candidates as $candidate ) {
-		$key = $candidate['event_id'] . '|' . $candidate['recurrence_id'];
-
-		// An organizer's own event is both authored and RSVP'd; keep the RSVP's status.
-		$unique[ $key ] = $candidate + ( $unique[ $key ] ?? array() );
+		$unique[ $candidate['event_id'] . '|' . $candidate['recurrence_id'] ] = $candidate;
 	}
 
 	$event_ids   = array_values( array_unique( array_column( $unique, 'event_id' ) ) );
@@ -419,9 +367,8 @@ function filter_to_upcoming( array $candidates ): array {
 
 	$entries = array();
 
-	// RSVP'd occurrences first, so an organizer who RSVP'd to one date of
-	// their own series is shown that date rather than it and the series'
-	// next one as two separate cards.
+	// RSVPs to one date first, so a series with one of those isn't also
+	// listed by its next date for an RSVP that has none.
 	foreach ( $unique as $candidate ) {
 		if ( '' === $candidate['recurrence_id'] ) {
 			continue;

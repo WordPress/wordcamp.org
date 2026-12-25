@@ -201,7 +201,11 @@ class Test_City_Landing_Pages extends Database_TestCase {
 		prime_query_cache();
 		$this->assertSame( self::ROME_CAMPS, wp_list_pluck( $this->get_cached_events( '/rome/' ), 'url' ) );
 		$this->assertCount( 1, $this->get_cached_events( '/milan/' ) );
-		delete_transient( get_cache_key( array( 'landing_page' => '/milan/' ) ) );
+		delete_transient( $this->get_landing_page_cache_key( '/milan/' ) );
+
+		// Creating the camps scheduled refreshes too.
+		wp_unschedule_hook( $hook );
+		$this->assertFalse( wp_next_scheduled( $hook, array( $site_id ) ) );
 		restore_current_blog();
 
 		switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
@@ -248,6 +252,21 @@ class Test_City_Landing_Pages extends Database_TestCase {
 	}
 
 	/**
+	 * Saving a camp that has no site yet schedules nothing, even from the Events network.
+	 *
+	 * @covers \WordCamp_Loader::refresh_city_landing_pages
+	 */
+	public function test_saving_a_camp_without_a_site_schedules_nothing() {
+		$hook = 'events_landing_prime_query_cache';
+
+		switch_to_blog( EVENTS_ROOT_BLOG_ID );
+		wp_unschedule_hook( $hook );
+		self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
+		$this->assertFalse( wp_next_scheduled( $hook, array( EVENTS_ROOT_BLOG_ID ) ) );
+		restore_current_blog();
+	}
+
+	/**
 	 * A stored hourly event is replaced by a single twice-daily one.
 	 *
 	 * @covers \WordPressdotorg\Events_2023\schedule_cron_jobs
@@ -269,7 +288,19 @@ class Test_City_Landing_Pages extends Database_TestCase {
 	 * @return array|false
 	 */
 	protected function get_cached_events( string $page ) {
-		return get_transient( get_cache_key( array( 'landing_page' => $page ) ) );
+		return get_transient( $this->get_landing_page_cache_key( $page ) );
+	}
+
+	/**
+	 * The cache key that `prime_query_cache()` uses for a landing page.
+	 */
+	protected function get_landing_page_cache_key( string $page ): string {
+		return get_cache_key( array(
+			'filter_slug'     => FILTER_SLUG,
+			'start_timestamp' => 0,
+			'end_timestamp'   => 0,
+			'landing_page'    => $page,
+		) );
 	}
 
 	/**

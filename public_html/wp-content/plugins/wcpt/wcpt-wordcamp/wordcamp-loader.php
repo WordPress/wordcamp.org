@@ -57,7 +57,8 @@ class WordCamp_Loader extends Event_Loader {
 			return;
 		}
 
-		$site = get_site( (int) get_post_meta( $post_id, '_site_id', true ) );
+		$site_id = (int) get_post_meta( $post_id, '_site_id', true );
+		$site    = $site_id ? get_site( $site_id ) : null; // `get_site( 0 )` is the current site.
 
 		if ( ! $site || EVENTS_NETWORK_ID !== (int) $site->network_id ) {
 			return;

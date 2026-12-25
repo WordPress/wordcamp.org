@@ -19,6 +19,7 @@ import {
 	Spinner,
 } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
+import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -117,7 +118,7 @@ export default function EventsTab() {
 			.then( ( [ draftRows, upcomingRows, pastRows ] ) => {
 				const toEvent = ( e, section ) => ( {
 					id: e.id,
-					title: e.title.rendered,
+					title: decodeEntities( e.title.rendered ),
 					status: e.status,
 					dateStart: e.meta?.gatherpress_datetime_start || '',
 					section,

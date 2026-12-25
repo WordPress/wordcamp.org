@@ -31,6 +31,12 @@ import {
 } from './check-in-helpers';
 
 /**
+ * How long to wait before looking again for someone two full lists lacked, in
+ * milliseconds.
+ */
+const UNLISTED_RETRY = 60 * 1000;
+
+/**
  * The note under an attendee's name: why they're set apart, if they are.
  *
  * A no-show marked in wp-admin is skipped by "Check in everyone", so it says
@@ -75,17 +81,47 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	const toggledSince = ( since ) =>
 		new Set( [ ...toggledAt.current.keys() ].filter( ( id ) => toggledAt.current.get( id ) > since ) );
 
+	// When the walk-in count on screen is from, by the same counter. "One more"
+	// sends a total, so a late response must not put an older count back.
+	const countFrom = useRef( 0 );
+
 	// Loading the rows of people a toggle's response named but the list lacks.
+	// `unlisted` holds who a full list lacked too: how often, and when last.
 	const missing = useRef( [] );
-	const unlisted = useRef( new Set() );
+	const unlisted = useRef( new Map() );
 	const loadingRows = useRef( false );
 	const listsTaken = useRef( 0 );
 
-	const takeList = ( response, sentAt ) => {
-		const keep = toggledSince( sentAt );
+	// An RSVP whose account is gone is never on the list, so after a second
+	// miss it's only looked for now and then. But someone can also be missing
+	// just once, as GatherPress may answer from a cached list.
+	const isWorthLoading = ( id ) => {
+		const { misses, at } = unlisted.current.get( id ) || { misses: 0 };
 
+		return misses < 2 || Date.now() - at > UNLISTED_RETRY;
+	};
+
+	// Puts a response on screen, except for what changed here since it was asked for.
+	const show = ( merge, response, sentAt ) => {
+		const keep = toggledSince( sentAt );
+		const keepCount = sentAt < countFrom.current;
+
+		if ( ! keepCount ) {
+			countFrom.current = sentAt;
+		}
+
+		setList( ( current ) => {
+			const updated = merge( current, response, keep );
+
+			return keepCount
+				? { ...updated, walkInsWithoutAccount: current.walkInsWithoutAccount }
+				: updated;
+		} );
+	};
+
+	const takeList = ( response, sentAt ) => {
 		listsTaken.current++;
-		setList( ( current ) => withFreshList( current, response, keep ) );
+		show( withFreshList, response, sentAt );
 	};
 
 	const loadMissingRows = () => {
@@ -102,17 +138,24 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 			.then( ( response ) => {
 				const ids = new Set( response.attendees.map( ( attendee ) => attendee.commentId ) );
 
-				// Named by the server but not on its list, as when the account
-				// is gone. Remembered, so it isn't asked for on every toggle.
-				asked.filter( ( id ) => ! ids.has( id ) ).forEach( ( id ) => unlisted.current.add( id ) );
+				asked.forEach( ( id ) => {
+					if ( ids.has( id ) ) {
+						unlisted.current.delete( id );
+					} else {
+						const misses = ( unlisted.current.get( id )?.misses || 0 ) + 1;
+						unlisted.current.set( id, { misses, at: Date.now() } );
+					}
+				} );
 
-				// A list that landed meanwhile may be the newer one.
-				if ( taken === listsTaken.current ) {
+				// A list that landed meanwhile may be the newer one, so then
+				// this one is asked for again. Who it lacked waits for a toggle.
+				const isLatest = taken === listsTaken.current;
+				if ( isLatest ) {
 					takeList( response, sentAt );
-					missing.current = missing.current.filter(
-						( id ) => ! ids.has( id ) && ! unlisted.current.has( id )
-					);
 				}
+				missing.current = missing.current.filter( ( id ) =>
+					ids.has( id ) ? ! isLatest : ! asked.includes( id )
+				);
 				loadingRows.current = false;
 
 				if ( missing.current.length ) {
@@ -132,12 +175,9 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 			return;
 		}
 
-		const keep = toggledSince( sentAt );
-		setList( ( current ) => withChanges( current, response, keep ) );
+		show( withChanges, response, sentAt );
 
-		missing.current = unknownRsvps( listRef.current, response ).filter(
-			( id ) => ! unlisted.current.has( id )
-		);
+		missing.current = unknownRsvps( listRef.current, response ).filter( isWorthLoading );
 		if ( missing.current.length ) {
 			loadMissingRows();
 		}
@@ -168,8 +208,12 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 				// This row is as the server has it, not as it was toggled.
 				toggledAt.current.set( attendee.commentId, sentAt );
 				takeResponse( response, sentAt );
+				toggledAt.current.set( attendee.commentId, ++clock.current );
 			} )
 			.catch( ( error ) => {
+				// It may have been saved, with only the response lost. So a
+				// response to anything sent after this toggle is believed.
+				toggledAt.current.set( attendee.commentId, sentAt );
 				setList( ( current ) => withCheckIn( current, attendee.commentId, ! checkedIn ) );
 				setNotice( {
 					status: 'error',
@@ -182,7 +226,6 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 				} );
 			} )
 			.finally( () => {
-				toggledAt.current.set( attendee.commentId, ++clock.current );
 				setPending( ( current ) => current.filter( ( id ) => id !== attendee.commentId ) );
 			} );
 	};
@@ -269,7 +312,12 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 			method: 'POST',
 			data: { count, compact: true },
 		} )
-			.then( ( response ) => takeResponse( response, sentAt ) )
+			.then( ( response ) => {
+				// The saved total, whatever a response to a later request said.
+				countFrom.current = sentAt;
+				takeResponse( response, sentAt );
+				countFrom.current = ++clock.current;
+			} )
 			.catch( ( error ) => {
 				setNotice( {
 					status: 'error',

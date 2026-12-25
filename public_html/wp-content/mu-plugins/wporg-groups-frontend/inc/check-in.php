@@ -764,8 +764,12 @@ function is_on_list( int $event_id, int $comment_id ): bool {
 	};
 
 	add_action( 'pre_get_comments', $narrow );
-	$states = ( new Storage( $event_id ) )->all();
-	remove_action( 'pre_get_comments', $narrow );
+	try {
+		$states = ( new Storage( $event_id ) )->all();
+	} finally {
+		// Left behind, it would narrow every later comment query too.
+		remove_action( 'pre_get_comments', $narrow );
+	}
 
 	foreach ( $states as $state ) {
 		if ( (int) $state->comment->comment_ID === $comment_id ) {

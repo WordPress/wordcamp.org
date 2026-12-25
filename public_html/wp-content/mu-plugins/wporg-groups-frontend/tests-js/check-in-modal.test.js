@@ -288,12 +288,90 @@ describe( 'CheckInModal single check-ins', () => {
 		await requests[ 1 ].resolve( listOf( four ) );
 		expect( ticks( renderer ) ).toEqual( [ true, true, false, true ] );
 
-		// 5 isn't on the list, so it isn't asked for again.
-		await requests[ 2 ].resolve(
-			changesOf( [ ...withTicks( 1, 2 ), row( 4, 'attending', true ), row( 5, 'attending', false ) ] )
-		);
+		await requests[ 2 ].resolve( changesOf( [ ...withTicks( 1, 2 ), row( 4, 'attending', true ) ] ) );
 		expect( requests ).toHaveLength( 3 );
 		expect( ticks( renderer ) ).toEqual( [ true, true, false, true ] );
+	} );
+
+	test( 'keeps looking for someone the full list lacked, but not on every tick', async () => {
+		const renderer = await renderModal( listOf( three ) );
+		const requests = holdRequests();
+		const now = jest.spyOn( Date, 'now' ).mockReturnValue( 1000000 );
+		const four = [ ...three, row( 4, 'attending', false ) ];
+		// Ticks 1 or unticks it, and answers with 4 on the list.
+		const tickAndAnswer = async ( checked ) => {
+			await tick( renderer, 0, checked );
+			await requests[ requests.length - 1 ].resolve( changesOf( four ) );
+		};
+
+		// Missing once can be a cached list, so the next tick asks again.
+		await tickAndAnswer( true );
+		await requests[ 1 ].resolve( listOf( three ) );
+		await tickAndAnswer( true );
+		expect( requests ).toHaveLength( 4 );
+		await requests[ 3 ].resolve( listOf( three ) );
+
+		// Missing twice is more likely an account that's gone.
+		await tickAndAnswer( true );
+		await tickAndAnswer( true );
+		expect( requests ).toHaveLength( 6 );
+
+		now.mockReturnValue( 1000000 + 61000 );
+		await tickAndAnswer( true );
+		expect( requests ).toHaveLength( 8 );
+		await requests[ 7 ].resolve( listOf( four ) );
+		expect( ticks( renderer ) ).toHaveLength( 4 );
+		now.mockRestore();
+	} );
+
+	const oneMoreWalkIn = ( renderer ) =>
+		act( async () => {
+			renderer.root
+				.findAllByType( Button )
+				.find( ( button ) => 'One more walk-in' === button.props.label )
+				.props.onClick();
+		} );
+
+	test( 'keeps the walk-in count over late responses, so the next step is right', async () => {
+		const renderer = await renderModal( { ...listOf( three ), walkInsWithoutAccount: 3 } );
+		const requests = holdRequests();
+		const answer = ( count, ...ids ) => ( {
+			...changesOf( withTicks( ...ids ) ),
+			walkInsWithoutAccount: count,
+		} );
+
+		await tick( renderer, 0, true );
+		await oneMoreWalkIn( renderer );
+		await tick( renderer, 1, true );
+		expect( requests[ 1 ].options.data ).toEqual( { count: 4, compact: true } );
+
+		// Both ticks were handled before the count was saved. One answer comes
+		// before the count's own, the other after it.
+		await requests[ 2 ].resolve( answer( 3, 1, 2 ) );
+		await requests[ 1 ].resolve( answer( 4, 1, 2 ) );
+		await requests[ 0 ].resolve( answer( 3, 1 ) );
+		await oneMoreWalkIn( renderer );
+		expect( requests[ 3 ].options.data.count ).toBe( 5 );
+		await requests[ 3 ].resolve( answer( 5, 1, 2 ) );
+
+		// A count another organizer set still comes through.
+		await tick( renderer, 2, true );
+		await requests[ 4 ].resolve( answer( 8, 1, 2, 3 ) );
+		await oneMoreWalkIn( renderer );
+		expect( requests[ 5 ].options.data.count ).toBe( 9 );
+	} );
+
+	test( 'shows a tick as saved when only its response was lost', async () => {
+		const renderer = await renderModal( listOf( three ) );
+		const requests = holdRequests();
+
+		await tick( renderer, 0, true );
+		await tick( renderer, 1, true );
+		await requests[ 0 ].reject( { message: 'You are probably offline.' } );
+		expect( ticks( renderer ) ).toEqual( [ false, true, false ] );
+
+		await requests[ 1 ].resolve( changesOf( withTicks( 1, 2 ) ) );
+		expect( ticks( renderer ) ).toEqual( [ true, true, false ] );
 	} );
 
 	test( 'loads the list again for someone added while it was loading', async () => {
@@ -357,7 +435,6 @@ describe( 'CheckInModal single check-ins', () => {
 			'Could not update Person 1: You are probably offline.'
 		);
 
-		// Sent before the failure, so it can't say more about 1 than that.
 		await requests[ 1 ].resolve( changesOf( withTicks( 2 ) ) );
 		expect( ticks( renderer ) ).toEqual( [ false, true, false ] );
 	} );

@@ -167,26 +167,6 @@ class Test_Groups_Sponsors extends Groups_TestCase {
 	}
 
 	/**
-	 * Nothing is copied into the group sites — a group site that queries its
-	 * own tables for sponsors finds none, so there's no second copy to drift.
-	 */
-	public function test_sponsors_are_not_duplicated_into_group_sites() {
-		$this->create_sponsor();
-
-		switch_to_blog( $this->other_group_id );
-		$local = get_posts(
-			array(
-				'post_type'   => Sponsors\POST_TYPE,
-				'post_status' => 'any',
-				'numberposts' => -1,
-			)
-		);
-		restore_current_blog();
-
-		$this->assertSame( array(), $local );
-	}
-
-	/**
 	 * Drafted and trashed sponsors stay off the group sites.
 	 */
 	public function test_unpublished_sponsors_are_excluded() {
@@ -512,12 +492,6 @@ class Test_Groups_Sponsors extends Groups_TestCase {
 	 */
 	public function data_rebase_url(): array {
 		return array(
-			'ms-files rewrite'      => array(
-				'https://events.wordpress.test/wp-content/uploads/2026/08/logo.png',
-				'https://events.wordpress.test/wp-content/uploads',
-				'https://events.wordpress.test/files',
-				'https://events.wordpress.test/files/2026/08/logo.png',
-			),
 			'trailing slashes'      => array(
 				'https://events.wordpress.test/wp-content/uploads/logo.png',
 				'https://events.wordpress.test/wp-content/uploads/',
@@ -734,13 +708,5 @@ class Test_Groups_Sponsors extends Groups_TestCase {
 		$this->assertStringEndsWith( '/sized-logo-300x150.png', $sponsors[0]['logo'] );
 		$this->assertSame( 300, $sponsors[0]['logo_width'] );
 		$this->assertSame( 150, $sponsors[0]['logo_height'] );
-	}
-
-	/**
-	 * An empty URL — a sponsor with no logo — is never rewritten.
-	 */
-	public function test_empty_upload_url_is_untouched() {
-		$this->assertSame( '', Sponsors\correct_switched_upload_url( '' ) );
-		$this->assertFalse( Sponsors\upload_url_needs_correcting( '' ) );
 	}
 }

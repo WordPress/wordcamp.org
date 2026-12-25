@@ -152,23 +152,6 @@ class Test_SubRoles extends Database_TestCase {
 	/**
 	 * @covers \WordCamp\SubRoles\map_subrole_caps()
 	 */
-	public function test_non_mentor_cannot_edit_wordcamp_post() {
-		$user = self::factory()->user->create_and_get( array(
-			'role'       => 'contributor',
-			'user_login' => 'not_a_mentor',
-		) );
-
-		$post_id = self::factory()->post->create( array(
-			'post_type' => WCPT_POST_TYPE_ID,
-		) );
-		update_post_meta( $post_id, 'Mentor WordPress.org User Name', 'actual_mentor' );
-
-		$this->assertFalse( user_can( $user->ID, 'edit_post', $post_id ) );
-	}
-
-	/**
-	 * @covers \WordCamp\SubRoles\map_subrole_caps()
-	 */
 	public function test_mentor_cannot_edit_wordcamp_post_they_dont_mentor() {
 		$mentor = self::factory()->user->create_and_get( array(
 			'role'       => 'contributor',

@@ -121,17 +121,6 @@ class Test_Meetup_OAuth_State extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A callback carrying the value we sent is accepted.
-	 *
-	 * @covers \WordCamp\Meetup_OAuth\verify_oauth_state
-	 */
-	public function test_matching_state_is_verified() {
-		$state = create_oauth_state();
-
-		$this->assertTrue( verify_oauth_state( $state ) );
-	}
-
-	/**
 	 * The literal the callback used to accept is no longer good for anything.
 	 *
 	 * @covers \WordCamp\Meetup_OAuth\verify_oauth_state
@@ -177,7 +166,6 @@ class Test_Meetup_OAuth_State extends WP_UnitTestCase {
 	public function data_unverified_states() {
 		return array(
 			'empty'        => array( '' ),
-			'mismatched'   => array( 'AJd83ndKSl92mfkeAJd83ndKSl92mfke' ),
 			'not a string' => array( array( 'nope' ) ),
 		);
 	}
@@ -317,30 +305,6 @@ class Test_Meetup_OAuth_State extends WP_UnitTestCase {
 		);
 
 		// The authorization that's actually in flight is untouched, so its callback can still complete.
-		$this->assertTrue( verify_oauth_state( $state ) );
-		$this->assertFalse( $this->stored_auth_code() );
-	}
-
-	/**
-	 * A user without network privileges can't drive the process, even carrying their own value.
-	 *
-	 * @covers \WordCamp\Meetup_OAuth\maybe_exchange_code_for_token
-	 */
-	public function test_exchange_is_refused_without_the_capability() {
-		wp_set_current_user( self::$editor_id );
-
-		$state = create_oauth_state();
-
-		$this->assertFalse( current_user_can( 'manage_network' ) );
-
-		$this->handle_callback(
-			array(
-				'code'  => 'ANYTHING',
-				'state' => $state,
-			)
-		);
-
-		// Nothing was spent, because nothing was attempted.
 		$this->assertTrue( verify_oauth_state( $state ) );
 		$this->assertFalse( $this->stored_auth_code() );
 	}

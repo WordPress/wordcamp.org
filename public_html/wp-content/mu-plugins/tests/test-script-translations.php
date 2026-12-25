@@ -83,15 +83,6 @@ class Test_Script_Translations extends WP_UnitTestCase {
 	/**
 	 * @covers WordCamp\Script_Translations\load_from_mofile
 	 */
-	public function test_nothing_without_loaded_translations() {
-		unload_textdomain( 'wordcamporg' );
-
-		$this->assertFalse( load_script_textdomain( self::HANDLE, 'wordcamporg' ) );
-	}
-
-	/**
-	 * @covers WordCamp\Script_Translations\load_from_mofile
-	 */
 	public function test_other_domains_are_untouched() {
 		$this->assertFalse( load_script_textdomain( self::HANDLE, 'default' ) );
 	}

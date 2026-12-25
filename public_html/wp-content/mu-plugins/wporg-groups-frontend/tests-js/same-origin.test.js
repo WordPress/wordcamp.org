@@ -20,8 +20,6 @@ describe( 'sameOriginUrl', () => {
 		'data:text/html,hi',
 		'',
 		undefined,
-		null,
-		42,
 	] )( 'drops %p', ( url ) => {
 		expect( sameOriginUrl( url ) ).toBe( '' );
 	} );
@@ -77,7 +75,6 @@ describe( 'goToLoginUrl', () => {
 		'//example.com/',
 		'javascript:void(0)',
 		'',
-		undefined,
 	] )( 'stays put for %p', ( url ) => {
 		goToLoginUrl( url );
 

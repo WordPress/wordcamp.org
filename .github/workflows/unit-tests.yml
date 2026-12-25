@@ -6,7 +6,7 @@ on:
     paths:
     - public_html/**
     - .github/workflows/**
-    - .github/bin/background.sh
+    - .github/bin/**
     - phpunit*
     - composer.json
     - composer-dev.json
@@ -19,7 +19,7 @@ on:
     paths:
     - public_html/**
     - .github/workflows/**
-    - .github/bin/background.sh
+    - .github/bin/**
     - phpunit*
     - composer.json
     - composer-dev.json
@@ -34,7 +34,7 @@ concurrency:
 
 jobs:
   unit-php:
-    name: PHP Tests (${{ matrix.php-version }}, ${{ matrix.shard }})
+    name: PHP Tests (${{ matrix.php-version }}, ${{ matrix.part }})
 
     runs-on: ubuntu-latest
 
@@ -42,23 +42,13 @@ jobs:
       fail-fast: false
       matrix:
         php-version: ['8.3', '8.4', '8.5']
-        # Testsuites from phpunit.xml.dist, split into roughly equal runtimes. `other` runs every suite not
-        # named by another shard, so new suites are covered without editing this list.
-        shard: ['groups', 'groups-network-mu-plugins', 'other']
+        # One runner doesn't have the CPUs for all of phpunit-parallel.sh's processes and their database.
+        part: ['1/2', '2/2']
 
+    # Independent setup runs in the background; see .github/bin/background.sh. It starts after PHP is set up, which
+    # replaces libraries that git and other commands need, so they'd fail at random.
     steps:
     - uses: actions/checkout@v4
-
-    - name: Start the test database
-      # Started here, not under `services`, so the steps below don't wait for it. The data stays in memory: the
-      # tests create and drop many tables, which is slow on the runner's disk.
-      # Pulls sometimes fail, so they're retried. `docker run` makes the last attempt, and its exit code counts.
-      run: |
-        bash .github/bin/background.sh start database bash -c '
-          for attempt in 1 2; do docker pull --quiet mariadb:lts && break; sleep 5; done
-          docker run --detach --name test-db --publish 127.0.0.1:13306:3306 --tmpfs /var/lib/mysql \
-            --env MARIADB_ROOT_PASSWORD=root --env MARIADB_DATABASE=wcorg_test mariadb:lts
-        '
 
     - name: Set PHP version
       uses: shivammathur/setup-php@v2
@@ -68,6 +58,31 @@ jobs:
         tools: composer:v2
       env:
           COMPOSER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Start the database
+      # Not a service container, which would hold up every step until it's healthy, and can't fall back to another
+      # registry: each of these sometimes refuses GitHub's runners. The data is in memory: creating and dropping
+      # tables is slow on disk. The port is outside the range Linux gives to outgoing connections.
+      run: |
+        bash .github/bin/background.sh start database bash -c '
+          for image in {mirror.gcr.io/library,public.ecr.aws/docker/library,docker.io/library}/mariadb:lts; do
+            docker pull --quiet "$image" && break
+          done
+          docker run --detach --name mariadb --publish 127.0.0.1:13306:3306 --tmpfs /var/lib/mysql --env MARIADB_ROOT_PASSWORD=root "$image" || exit
+          for attempt in $( seq 60 ); do docker exec mariadb healthcheck.sh --connect --innodb_initialized && exit; sleep 1; done
+          docker logs mariadb; exit 1
+        '
+
+    - name: Start installing WordPress and GatherPress
+      # GatherPress is third-party and gitignored. It's pinned to the release local development uses; see the
+      # groups-gatherpress-compat-test skill.
+      run: |
+        bash .github/bin/background.sh start wordpress \
+          bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:13306 latest true
+        bash .github/bin/background.sh start gatherpress bash -c '
+          curl -fsSL --retry 5 --retry-all-errors https://github.com/GatherPress/gatherpress/releases/download/0.37.3/gatherpress.0.37.3.zip -o /tmp/gatherpress.zip &&
+          unzip -q -o /tmp/gatherpress.zip -d public_html/wp-content/plugins/
+        '
 
     - name: Get Composer cache directory
       id: composer-cache
@@ -88,23 +103,12 @@ jobs:
       # left notices in the admin bar that covered the editor's Publish button.
       run: rm -rf "${{ steps.composer-cache.outputs.dir }}/files/wordpress-plugin" "${{ steps.composer-cache.outputs.dir }}/files/wordpress-theme"
 
-    - name: Start installing PHP dependencies
+    - name: Install dependencies
       # The lock file is removed so that the latest wporg-mu-plugins dev-build is always installed.
+      # Usually takes 16 seconds, but a stalled plugin download holds it for Composer's 5-minute limit.
       run: |
         rm composer.lock || true
-        bash .github/bin/background.sh start composer composer install
-
-    - name: Install WordPress
-      run: bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:13306 latest true
-
-    - name: Install GatherPress
-      # Pinned to the same release used by local dev (see the
-      # groups-gatherpress-compat-test skill). GatherPress is gitignored/
-      # third-party; the WordCamp Groups PHPUnit suite needs it present.
-      run: |
-        curl -sL "https://github.com/GatherPress/gatherpress/releases/download/0.37.3/gatherpress.0.37.3.zip" -o /tmp/gatherpress.zip
-        unzip -q -o /tmp/gatherpress.zip -d public_html/wp-content/plugins/
-        rm -f /tmp/gatherpress.zip
+        timeout 90 composer install || composer install
 
     - name: Cache the groups frontend blocks
       # The WordCamp Groups PHPUnit suite asserts on registered block types,
@@ -156,22 +160,11 @@ jobs:
         fi
         npm run build --workspace=public_html/wp-content/mu-plugins/wporg-groups-frontend
 
-    - name: Wait for the PHP dependencies
-      run: bash .github/bin/background.sh wait composer
-
-    - name: Wait for the database
-      timeout-minutes: 2
-      run: |
-        bash .github/bin/background.sh wait database
-        until docker exec test-db healthcheck.sh --connect --innodb_initialized; do sleep 0.5; done
-
     - name: Running unit tests
       run: |
-        case "${{ matrix.shard }}" in
-          groups)                    suites='WordCamp Groups' ;;
-          groups-network-mu-plugins) suites='WordCamp Groups Network,WordCamp MU Plugins' ;;
-          other)
-            suites=$(grep -oE '<testsuite name="[^"]+' phpunit.xml.dist | sed 's/.*name="//' \
-              | grep -vxE 'WordCamp Groups|WordCamp Groups Network|WordCamp MU Plugins' | paste -sd, -) ;;
-        esac
-        ./public_html/wp-content/mu-plugins/vendor/bin/phpunit -c phpunit.xml.dist --testsuite "$suites"
+        for name in database wordpress gatherpress; do
+          bash .github/bin/background.sh wait "$name"
+        done
+        bash .github/bin/phpunit-parallel.sh ${{ matrix.part }}
+      env:
+        DB_HOST: 127.0.0.1:13306

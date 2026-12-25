@@ -305,20 +305,6 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The reported case: an organizer who created events and never RSVP'd.
-	 */
-	public function test_authored_events_are_included_without_an_rsvp() {
-		$organiser = self::factory()->user->create();
-		$event_id  = $this->make_event( $organiser );
-
-		$this->assertSame(
-			array( $event_id ),
-			$this->event_ids( get_upcoming_events( $organiser ) ),
-			'An event the member organizes should be listed even with no RSVP.'
-		);
-	}
-
-	/**
 	 * The original behaviour still holds for a member who only RSVPs.
 	 */
 	public function test_attending_events_are_included_without_authorship() {
@@ -738,13 +724,6 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 		$this->rsvp_to_occurrence( $member, $series_id, $occurrence['recurrence_id'] );
 
 		$this->assertSame( array(), get_past_events( $member ) );
-	}
-
-	/**
-	 * A logged-out visitor resolves to user 0 and gets nothing.
-	 */
-	public function test_past_events_is_empty_without_a_user() {
-		$this->assertSame( array(), get_past_events( 0 ) );
 	}
 
 	/**

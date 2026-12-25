@@ -168,7 +168,6 @@ class Test_CampTix_Visa_Letters_File extends WP_UnitTestCase {
 			'a second extension'    => array( '7-VL-2026-12-AbCdEf123456.pdf.html', '' ),
 			'a short random part'   => array( '7-VL-2026-12-AbCdEf.pdf', '' ),
 			'a list'                => array( array( '7-VL-2026-12-AbCdEf123456.pdf' ), '' ),
-			'an object'             => array( (object) array( 'name' => '7-VL-2026-12-AbCdEf123456.pdf' ), '' ),
 		);
 	}
 

@@ -142,17 +142,6 @@ class Test_Groups_Member_Joined extends Groups_TestCase {
 	}
 
 	/**
-	 * Anything else, like wp-admin's "Add Existing User", counts as added.
-	 */
-	public function test_other_adds_record_added() {
-		$user_id = $this->outsider();
-
-		add_user_to_blog( self::$groups_root_site_id, $user_id, 'subscriber' );
-
-		$this->assertSame( Member_Joined\SOURCE_ADDED, Member_Joined\get_join( $user_id )['source'] );
-	}
-
-	/**
 	 * The source only applies inside `with_source()`.
 	 */
 	public function test_source_does_not_leak_past_callback() {

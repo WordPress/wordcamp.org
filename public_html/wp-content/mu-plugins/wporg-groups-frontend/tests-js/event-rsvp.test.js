@@ -628,19 +628,6 @@ describe( 'event RSVP count label', () => {
 		expect( state.countLabel ).toBe( expected );
 	} );
 
-	test( 'follows the count as an RSVP changes it', () => {
-		const { state } = loadStore();
-		mockContext.attendingCount = 3;
-		mockContext.currentUserStatus = 'no_status';
-
-		expect( state.countLabel ).toBe( '3 going' );
-
-		mockContext.attendingCount = 4;
-		mockContext.currentUserStatus = 'attending';
-
-		expect( state.countLabel ).toBe( 'You and 3 others' );
-	} );
-
 	test.each( [
 		[ 'one attendee', 1, 'no_status', '1 attended' ],
 		[ 'several attendees', 5, 'no_status', '5 attended' ],

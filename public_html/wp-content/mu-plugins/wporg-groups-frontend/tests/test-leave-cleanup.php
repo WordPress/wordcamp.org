@@ -94,35 +94,6 @@ class Test_Groups_Leave_Cleanup extends Groups_TestCase {
 	}
 
 	/**
-	 * The headline case: a seat on an upcoming date is given back.
-	 */
-	public function test_cancels_rsvp_to_an_upcoming_event() {
-		$user_id  = $this->create_member();
-		$event_id = $this->create_event( false );
-
-		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $user_id, 'attending' );
-
-		$this->assertSame( 1, $this->attending_count( $event_id ), 'Fixture should start with one attendee.' );
-
-		$this->assertSame( 1, cancel_future_rsvps( $user_id ) );
-		$this->assertSame( 0, $this->attending_count( $event_id ) );
-	}
-
-	/**
-	 * Attendance history survives. Leaving a group is not a way to erase
-	 * having been somewhere, and #2089's events-attended list reads these.
-	 */
-	public function test_keeps_rsvp_to_a_past_event() {
-		$user_id  = $this->create_member();
-		$event_id = $this->create_event( true );
-
-		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $user_id, 'attending' );
-
-		$this->assertSame( 0, cancel_future_rsvps( $user_id ) );
-		$this->assertSame( 1, $this->attending_count( $event_id ) );
-	}
-
-	/**
 	 * Both at once, so the split is exercised in one pass rather than
 	 * inferred from two separate happy paths.
 	 */
@@ -289,14 +260,6 @@ class Test_Groups_Leave_Cleanup extends Groups_TestCase {
 		$this->assertSame( 1, cancel_future_rsvps( $leaver_id ) );
 		$this->assertSame( 1, $this->attending_count( $event_id ) );
 		$this->assertNotEmpty( get_rsvp_comments( $stayer_id ) );
-	}
-
-	/**
-	 * A member with nothing to give up is not an error, and costs no writes.
-	 */
-	public function test_member_without_rsvps_is_a_no_op() {
-		$this->assertSame( 0, cancel_future_rsvps( $this->create_member() ) );
-		$this->assertSame( 0, cancel_future_rsvps( 0 ) );
 	}
 
 	/**

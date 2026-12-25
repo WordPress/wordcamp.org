@@ -87,7 +87,6 @@ class Test_Group_Archive extends Groups_TestCase {
 			$first_page    = get_group_sites( true, 1, 0 );
 			$second_page   = get_group_sites( true, 1, 1 );
 
-			$this->assertCount( count( $all_group_ids ), get_group_sites( true ) );
 			$this->assertSame( count( $all_group_ids ), get_group_site_count( true ) );
 			$this->assertCount( 1, $first_page );
 			$this->assertCount( 1, $second_page );

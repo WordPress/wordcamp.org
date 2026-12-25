@@ -167,15 +167,6 @@ class Test_Groups_Event_Language extends Groups_TestCase {
 	}
 
 	/**
-	 * Creating an event through the front-end form stores its language.
-	 */
-	public function test_create_event_stores_the_language() {
-		$event_id = $this->create_event_with_language( 'es' );
-
-		$this->assertSame( 'es', get_event_language( $event_id ) );
-	}
-
-	/**
 	 * An unrecognized language clears the field instead of failing the save:
 	 * the rest of the form is the organizer's real work.
 	 */

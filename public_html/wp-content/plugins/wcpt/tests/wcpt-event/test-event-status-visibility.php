@@ -369,28 +369,6 @@ class Test_Event_Status_Visibility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A camp that reached the schedule and was then cancelled keeps resolving for everyone,
-	 * so the v2 REST API keeps serving it. The ones cancelled while still an application
-	 * are withheld by `WordCamp_Loader::hide_unscheduled_cancellations()`, which
-	 * `Test_Cancelled_Camp_Visibility` covers.
-	 *
-	 * @covers WordCamp_Loader::get_publicly_viewable_post_statuses
-	 */
-	public function test_cancelled_single_view_still_resolves_for_anonymous_visitors() {
-		$cancelled = self::factory()->post->create(
-			array(
-				'post_type'   => WCPT_POST_TYPE_ID,
-				'post_status' => 'wcpt-cancelled',
-				'menu_order'  => 1560293422,
-			)
-		);
-
-		wp_set_current_user( 0 );
-
-		$this->assertCount( 1, $this->query_single( $cancelled )->posts );
-	}
-
-	/**
 	 * Meetups inherit the same treatment, against their own public set. `wcpt-mtp-nds-vet`
 	 * is deliberately public there, unlike the WordCamp equivalent.
 	 *

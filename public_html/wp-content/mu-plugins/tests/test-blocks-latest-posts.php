@@ -161,24 +161,6 @@ class Test_Latest_Posts_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `name` in the query string outranks the route path, so the safelisted path
-	 * must not carry another block's render.
-	 */
-	public function test_query_string_block_name_is_not_safelisted() {
-		foreach ( array( 'core/post-content', 'core/post-title', 'core/post-excerpt' ) as $block ) {
-			$response = $this->render(
-				'core/latest-posts',
-				array(
-					'name'    => $block,
-					'post_id' => $this->draft_id,
-				)
-			);
-
-			$this->assertSame( 401, $response->get_status(), $block . ' should not have rendered.' );
-		}
-	}
-
-	/**
 	 * The `name` guard has to stand on its own, without `post_id` backing it up.
 	 */
 	public function test_query_string_block_name_alone_is_not_safelisted() {

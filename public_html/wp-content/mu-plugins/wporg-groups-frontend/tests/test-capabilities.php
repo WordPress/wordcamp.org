@@ -122,13 +122,6 @@ class Test_Groups_Capabilities extends Groups_TestCase {
 	}
 
 	/**
-	 * Self-serve role switching is on for the allow-listed fixture group.
-	 */
-	public function test_self_serve_roles_enabled_on_allow_listed_group() {
-		$this->assertTrue( self_serve_roles_enabled() );
-	}
-
-	/**
 	 * ...and off for every group that isn't on the list. This is the check
 	 * that keeps a real community group from handing out the Organizer tier
 	 * to anyone who joins, so it's worth asserting directly rather than

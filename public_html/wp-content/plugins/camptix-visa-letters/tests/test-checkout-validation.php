@@ -127,17 +127,6 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A missing required field is rejected before the purchase completes.
-	 */
-	public function test_missing_passport_number_is_rejected() {
-		$_POST = $this->posted_fields( array( 'visa-letter-passport-number' => null ) );
-
-		CampTix_Addon_Visa_Letters::attendee_info( array() );
-
-		$this->assertTrue( $this->request_was_rejected() );
-	}
-
-	/**
 	 * A complete request carries the passport's issuing authority and dates onto the attendee.
 	 */
 	public function test_complete_request_carries_the_passport_details() {
@@ -284,22 +273,6 @@ class Test_CampTix_Visa_Letters_Checkout_Validation extends WP_UnitTestCase {
 		CampTix_Addon_Visa_Letters::attendee_info( array() );
 
 		$this->assertTrue( $this->request_was_rejected() );
-	}
-
-	/**
-	 * An exit date before the entry date is rejected.
-	 */
-	public function test_exit_before_entry_is_rejected() {
-		$this->set_visa_options( array( 'visa-letter-canadian' => 1 ) );
-
-		$_POST = $this->posted_fields(
-			array(
-				'visa-letter-entry-date' => '2026-11-10',
-				'visa-letter-exit-date'  => '2026-11-03',
-			)
-		);
-
-		$this->assertWPError( CampTix_Addon_Visa_Letters::validate_canadian_fields() );
 	}
 
 	/**

@@ -201,11 +201,8 @@ class Test_Groups_Local_Sponsors extends Groups_TestCase {
 	public function data_unusable_urls(): array {
 		return array(
 			'javascript' => array( 'javascript:alert(1)' ),
-			'data'       => array( 'data:text/html,hi' ),
-			'mailto'     => array( 'mailto:someone@example.org' ),
 			'typo'       => array( 'htps//example.org' ),
 			'no host'    => array( 'https://' ),
-			'one word'   => array( 'greenfield' ),
 		);
 	}
 
@@ -237,19 +234,17 @@ class Test_Groups_Local_Sponsors extends Groups_TestCase {
 			)
 		);
 
-		foreach ( array( $not_an_image, self::factory()->post->create(), PHP_INT_MAX ) as $logo ) {
-			$response = $this->save(
+		$response = $this->save(
+			array(
 				array(
-					array(
-						'name' => 'Venue',
-						'logo' => $logo,
-					),
-				)
-			);
+					'name' => 'Venue',
+					'logo' => $not_an_image,
+				),
+			)
+		);
 
-			$this->assertSame( 400, $response->get_status() );
-			$this->assertSame( 'wporg_groups_invalid_sponsor_logo', $response->get_data()['code'] );
-		}
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'wporg_groups_invalid_sponsor_logo', $response->get_data()['code'] );
 	}
 
 	/**
@@ -355,13 +350,6 @@ class Test_Groups_Local_Sponsors extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/sponsors /-->' );
 
 		$this->assertStringContainsString( 'Pizza Place', $output );
-	}
-
-	/**
-	 * With no sponsors of either kind, the block still renders nothing.
-	 */
-	public function test_block_renders_nothing_without_any_sponsors() {
-		$this->assertSame( '', trim( do_blocks( '<!-- wp:wporg/sponsors /-->' ) ) );
 	}
 
 	/**

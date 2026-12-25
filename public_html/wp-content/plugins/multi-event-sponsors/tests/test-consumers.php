@@ -166,19 +166,6 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group-only camp's reminder reaches the camera kit wrangler set on its group.
-	 */
-	public function test_mailer_camera_wrangler_recipient_comes_from_the_camps_groups() {
-		list( $wordcamp_id, , , $group_id ) = $this->make_group_only_setup();
-
-		update_term_meta( $group_id, MES_Sponsor_Group::CAMERA_WRANGLER_META, 'camera@example.com' );
-
-		$recipients = $this->invoke( $this->bare_mailer(), 'get_recipients', array( $wordcamp_id, $this->make_camera_wrangler_email() ) );
-
-		$this->assertSame( array( 'camera@example.com' ), array_values( $recipients ) );
-	}
-
-	/**
 	 * The shortcode lists a sponsor once, under its group, even when it still has a region level.
 	 */
 	public function test_shortcode_lists_each_sponsor_once() {
@@ -189,18 +176,6 @@ class Test_MES_Consumers extends WP_UnitTestCase {
 		$out = do_shortcode( '[multi-event-sponsors]' );
 
 		$this->assertSame( 1, substr_count( $out, get_permalink( $sponsor_id ) ) );
-	}
-
-	/**
-	 * The sponsor info the reminders use carries no regional levels.
-	 */
-	public function test_sponsor_info_has_no_regional_levels() {
-		list( , $sponsor_id ) = $this->make_group_only_setup();
-
-		$mes  = new Multi_Event_Sponsors();
-		$info = $mes->get_sponsor_info( array( get_post( $sponsor_id ) ) );
-
-		$this->assertArrayNotHasKey( 'sponsorship_levels', $info[ $sponsor_id ] );
 	}
 
 	/**

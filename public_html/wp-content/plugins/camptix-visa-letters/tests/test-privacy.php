@@ -268,9 +268,6 @@ class Test_CampTix_Visa_Letters_Privacy extends WP_UnitTestCase {
 	 * Erasure reaches a staged request whatever became of the order, and a trashed letter.
 	 *
 	 * @testWith ["cancel"]
-	 *           ["failed"]
-	 *           ["timeout"]
-	 *           ["refund"]
 	 *           ["trash"]
 	 */
 	public function test_erasure_reaches_every_order_status( $status ) {

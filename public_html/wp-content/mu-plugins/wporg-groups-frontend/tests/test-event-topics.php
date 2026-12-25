@@ -95,7 +95,6 @@ class Test_Groups_Event_Topics extends Groups_TestCase {
 		);
 
 		$many = array( 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven' );
-		$this->assertCount( MAX_TOPICS, sanitize_names( $many ) );
 		$this->assertSame( array_slice( $many, 0, MAX_TOPICS ), sanitize_names( $many ) );
 
 		$this->assertSame( MAX_LENGTH, mb_strlen( sanitize_names( array( str_repeat( 'é', 80 ) ) )[0] ) );

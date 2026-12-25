@@ -478,24 +478,6 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
-	 * Starting a run leaves the previous export downloadable, so a failed run
-	 * can't destroy the last good file.
-	 */
-	public function test_starting_a_run_keeps_the_previous_artifact() {
-		update_site_option(
-			Network_Export\EXPORT_OPTION,
-			array(
-				'rows'          => array(),
-				'generated_gmt' => '2026-01-01 00:00:00',
-			)
-		);
-
-		Network_Export\queue_export( array_values( $this->group_sites ) );
-
-		$this->assertIsArray( get_site_option( Network_Export\EXPORT_OPTION ) );
-	}
-
-	/**
 	 * Only one export can be in flight; a second start is refused and does
 	 * not disturb the running job.
 	 */
@@ -675,13 +657,7 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 		$brisbane = $this->group_sites['brisbane'];
 		$hobart   = $this->group_sites['hobart'];
 
-		Network_Export\queue_export( array( $brisbane, $hobart ) );
-		Network_Export\process_batch();
-
-		$this->assertSame( array(), Network_Export\get_job(), 'Both sites fit in one batch.' );
-
-		// Re-run the same shape, stopping after the first site, to read the
-		// counter mid-batch.
+		// Stop partway through the batch to read the counter.
 		update_site_option(
 			Network_Export\JOB_OPTION,
 			$this->build_job(

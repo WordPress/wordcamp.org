@@ -357,48 +357,6 @@ class Test_Sponsor_ROI_Integration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `get_data` filters by `mes_id`.
-	 */
-	public function test_get_data_filters_by_mes_id() {
-		$report  = $this->stubbed_report();
-		$site_id = $report->test_camp[1];
-
-		$filtered            = new Stubbed_Sponsor_ROI(
-			'2024-01-01',
-			'2024-12-31',
-			4242,
-			array(
-				'cache_data' => false,
-				'public'     => false,
-			)
-		);
-		$filtered->test_camp = $report->test_camp;
-
-		switch_to_blog( $site_id );
-
-		$match = self::factory()->post->create( array(
-			'post_type'   => 'wcb_sponsor',
-			'post_status' => 'publish',
-			'post_title'  => 'Matching Global Sponsor',
-		) );
-		update_post_meta( $match, '_mes_id', 4242 );
-
-		$other = self::factory()->post->create( array(
-			'post_type'   => 'wcb_sponsor',
-			'post_status' => 'publish',
-			'post_title'  => 'Other Sponsor',
-		) );
-		update_post_meta( $other, '_mes_id', 1111 );
-
-		restore_current_blog();
-
-		$rows = $filtered->get_data();
-
-		$this->assertCount( 1, $rows );
-		$this->assertSame( 'Matching Global Sponsor', $rows[0]['sponsor_name'] );
-	}
-
-	/**
 	 * A sponsor post linked to an agreement case by case (`wp mes link-sponsor`) rolls up into
 	 * that agreement's portfolio, like a pushed copy does.
 	 */

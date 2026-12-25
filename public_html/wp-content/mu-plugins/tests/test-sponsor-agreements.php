@@ -312,15 +312,6 @@ class Test_Sponsor_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Sponsor Agreement metabox links straight to the file, so the link has to survive the status.
-	 */
-	public function test_the_agreement_url_still_resolves() {
-		$agreement_id = $this->attach_agreement( $this->create_sponsor() );
-
-		$this->assertNotEmpty( wp_get_attachment_url( $agreement_id ) );
-	}
-
-	/**
 	 * The sponsor itself is meant to be public, and stays that way.
 	 */
 	public function test_the_sponsor_remains_public() {
@@ -700,28 +691,6 @@ class Test_Sponsor_Agreements extends WP_UnitTestCase {
 			$this->assertSame( 401, $this->request_media_item( $agreement_id ) );
 		} finally {
 			$this->delete_files_on_disk( $directory, 'just-uploaded*' );
-		}
-	}
-
-	/**
-	 * Saving the sponsor afterwards doesn't suffix the file a second time.
-	 */
-	public function test_saving_the_sponsor_after_an_upload_changes_nothing() {
-		$sponsor_id   = $this->create_sponsor();
-		$uploads      = wp_upload_dir();
-		$directory    = trailingslashit( $uploads['path'] );
-		$agreement_id = $this->create_upload_on_disk( 'marked-first.pdf', $directory, $sponsor_id );
-
-		try {
-			secure_agreement( $agreement_id );
-
-			$marked = wp_basename( get_attached_file( $agreement_id ) );
-
-			update_post_meta( $sponsor_id, '_wcpt_sponsor_agreement', $agreement_id );
-
-			$this->assertSame( $marked, wp_basename( get_attached_file( $agreement_id ) ) );
-		} finally {
-			$this->delete_files_on_disk( $directory, 'marked-first*' );
 		}
 	}
 

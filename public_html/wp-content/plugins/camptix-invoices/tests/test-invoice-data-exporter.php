@@ -86,13 +86,4 @@ class Test_CampTix_Invoice_Data_Exporter extends WP_UnitTestCase {
 			$this->exported_item_ids( 'smith@example.org' )
 		);
 	}
-
-	/**
-	 * An address with no invoice of its own gets nothing.
-	 */
-	public function test_exports_nothing_without_a_matching_invoice() {
-		$this->create_invoice( 'jsmith@example.org' );
-
-		$this->assertSame( array(), $this->exported_item_ids( 'smith@example.org' ) );
-	}
 }

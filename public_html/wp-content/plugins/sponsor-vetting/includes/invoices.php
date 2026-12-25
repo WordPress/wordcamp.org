@@ -15,6 +15,13 @@ namespace WordCamp\Sponsor_Vetting;
 defined( 'WPINC' ) || die();
 
 /**
+ * The sponsor invoice statuses vetters can list: the ones intake works from.
+ *
+ * Paid, written-off and refunded invoices stay with network admins, on the sponsor invoices dashboard.
+ */
+const INVOICE_STATUSES = array( 'wcbsi_submitted', 'wcbsi_approved' );
+
+/**
  * Gets the website a sponsorship's camp sponsor has now, as a normalized domain. Runs on Central.
  *
  * @param int $sponsorship_id The sponsorship.
@@ -117,17 +124,18 @@ function get_invoice_vetting_label( \WP_Post $sponsorship ): string {
 }
 
 /**
- * Gets the vetting of the invoices on a page of the dashboard, from one query on Central.
+ * Gets the sponsorship of each of a page of invoices, from one query on Central.
  *
  * A row can be missing its sponsor: dashboard code from before the column, during a rollback or before the migration
  * ran, writes rows without it. Those are read from the invoice instead, so no migration state has to be right.
  *
- * @param string[] $statuses HTML keyed by "{blog_id}:{invoice_id}".
- * @param object[] $rows     The dashboard's index rows, with `blog_id`, `invoice_id` and `sponsor_id`.
- * @return string[]
+ * @param object[] $rows The dashboard's index rows, with `blog_id`, `invoice_id` and `sponsor_id`.
+ * @return array[] Each row's `sponsor_id` (the one read, 0 if none) and its `sponsorship`, or null for one that
+ *                 wasn't requested, keyed by "{blog_id}:{invoice_id}".
  */
-function get_invoice_statuses( array $statuses, array $rows ): array {
-	$keys = array();
+function get_invoice_sponsorships( array $rows ): array {
+	$by_row = array();
+	$keys   = array();
 	foreach ( $rows as $row ) {
 		$sponsor_id = (int) $row->sponsor_id;
 
@@ -137,8 +145,14 @@ function get_invoice_statuses( array $statuses, array $rows ): array {
 			restore_current_blog();
 		}
 
+		$row_key            = $row->blog_id . ':' . $row->invoice_id;
+		$by_row[ $row_key ] = array(
+			'sponsor_id'  => $sponsor_id,
+			'sponsorship' => null,
+		);
+
 		if ( $sponsor_id ) {
-			$keys[ $row->blog_id . ':' . $row->invoice_id ] = get_sponsorship_key( (int) $row->blog_id, $sponsor_id );
+			$keys[ $row_key ] = get_sponsorship_key( (int) $row->blog_id, $sponsor_id );
 		}
 	}
 
@@ -170,9 +184,31 @@ function get_invoice_statuses( array $statuses, array $rows ): array {
 		}
 	}
 
+	restore_current_blog();
+
+	foreach ( $by_row as $row_key => &$entry ) {
+		$entry['sponsorship'] = $sponsorships[ $keys[ $row_key ] ?? '' ] ?? null;
+	}
+	unset( $entry );
+
+	return $by_row;
+}
+
+/**
+ * Gets the vetting of the invoices on a page of the dashboard, from one query on Central.
+ *
+ * @param string[] $statuses HTML keyed by "{blog_id}:{invoice_id}".
+ * @param object[] $rows     The dashboard's index rows, with `blog_id`, `invoice_id` and `sponsor_id`.
+ * @return string[]
+ */
+function get_invoice_statuses( array $statuses, array $rows ): array {
+	$by_row = get_invoice_sponsorships( $rows );
+
+	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+
 	foreach ( $rows as $row ) {
 		$row_key     = $row->blog_id . ':' . $row->invoice_id;
-		$sponsorship = $sponsorships[ $keys[ $row_key ] ?? '' ] ?? null;
+		$sponsorship = $by_row[ $row_key ]['sponsorship'];
 
 		$statuses[ $row_key ] = $sponsorship
 			? sprintf( '<a href="%s">%s</a>', esc_url( get_app_url( 'sponsorship', $sponsorship->ID ) ), esc_html( get_invoice_vetting_label( $sponsorship ) ) )
@@ -184,6 +220,54 @@ function get_invoice_statuses( array $statuses, array $rows ): array {
 	return $statuses;
 }
 add_filter( 'wcbdsi_vetting_statuses', __NAMESPACE__ . '\get_invoice_statuses', 10, 2 );
+
+/**
+ * Lists a page of the network invoice index the sponsor invoices dashboard lists, oldest modified first.
+ *
+ * Runs on Central. The index is missing until a network admin loads, which upgrades it.
+ *
+ * @param string[] $statuses The invoice statuses to list. Unknown ones are dropped, and none left means submitted.
+ * @param int      $page     The page to list.
+ * @param int      $per_page How many invoices a page holds, at most 100.
+ * @return array|\WP_Error The page's `rows` and how many invoices there are in `total`.
+ */
+function get_index_invoices( array $statuses, int $page, int $per_page ): array|\WP_Error {
+	global $wpdb;
+
+	$statuses = array_values( array_intersect( $statuses, INVOICE_STATUSES ) ) ?: array( 'wcbsi_submitted' );
+	$page     = max( 1, $page );
+	$per_page = min( 100, max( 1, $per_page ) );
+	$offset   = $per_page * ( $page - 1 );
+
+	// Named as the dashboard's get_index_table_name() names it, which isn't loaded outside the network admin.
+	$table = $wpdb->get_blog_prefix( 0 ) . 'wcbd_sponsor_invoice_index';
+
+	$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One check, so a missing index is an error rather than an empty list.
+
+	if ( ! $exists ) {
+		return new \WP_Error( 'sv_invoices_index_missing', __( 'The sponsor invoice index doesn’t exist yet. Load the network admin once, then try again.', 'wordcamporg' ) );
+	}
+
+	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+	$args         = array_merge( array( $table ), $statuses );
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds only %s, one per whitelisted status, unpacked into prepare().
+	$rows = $wpdb->get_results( $wpdb->prepare(
+		"SELECT * FROM %i WHERE status IN ({$placeholders}) ORDER BY last_modified ASC, blog_id ASC, invoice_id ASC LIMIT %d OFFSET %d",
+		...array_merge( $args, array( $per_page, $offset ) )
+	) );
+
+	$total = (int) $wpdb->get_var( $wpdb->prepare(
+		"SELECT count(blog_id) FROM %i WHERE status IN ({$placeholders})",
+		...$args
+	) );
+	// phpcs:enable
+
+	return array(
+		'rows'  => $rows ?: array(),
+		'total' => $total,
+	);
+}
 
 /**
  * Refuses to approve an invoice until its sponsor's sponsorship is approved, for the website it has now.

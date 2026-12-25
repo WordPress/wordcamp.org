@@ -114,6 +114,10 @@ install_test_suite() {
 	fi
 
 	if [ ! -f wp-tests-config.php ]; then
+		# Test suites installed before the clone included this file don't have it.
+		if [ ! -s "$WP_TESTS_DIR"/wp-tests-config-sample.php ]; then
+			download https://raw.githubusercontent.com/WordPress/wordpress-develop/${WP_TESTS_REF}/wp-tests-config-sample.php "$WP_TESTS_DIR"/wp-tests-config-sample.php
+		fi
 		cp "$WP_TESTS_DIR"/wp-tests-config-sample.php "$WP_TESTS_DIR"/wp-tests-config.php
 		# remove all forward slashes in the end
 		WP_CORE_DIR=$(echo $WP_CORE_DIR | sed "s:/\+$::")

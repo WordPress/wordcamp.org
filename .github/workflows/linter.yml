@@ -124,9 +124,30 @@ jobs:
         fi
 
     - name: Build all workspaces
-      # Nothing here uses the output, but no other check builds every workspace on every JavaScript or CSS change.
+      # Also catches a broken build: no other check builds every workspace on every JavaScript or CSS change.
       if: steps.changes.outputs.only-php != 'true'
       run: bash .github/bin/npm-run-parallel.sh build
+
+    - name: Pack the built assets for the E2E job
+      # Pull requests can only read caches saved on production.
+      if: github.event_name == 'push' && steps.changes.outputs.only-php != 'true'
+      id: built-assets
+      run: |
+        echo "hash=$( bash .github/bin/built-assets.sh key )" >> "$GITHUB_OUTPUT"
+        bash .github/bin/built-assets.sh pack built-assets.tar.gz
+
+    - name: Cache the built assets for the E2E job
+      if: github.event_name == 'push' && steps.changes.outputs.only-php != 'true'
+      uses: actions/cache/save@v4
+      # Already saved when the last push had the same sources.
+      continue-on-error: true
+      with:
+        path: |
+          built-assets.tar.gz
+          node_modules/@playwright
+          node_modules/playwright
+          node_modules/playwright-core
+        key: built-assets-${{ runner.os }}-${{ steps.built-assets.outputs.hash }}
 
     - name: Lint JavaScript and Styles
       if: steps.changes.outputs.only-php != 'true'

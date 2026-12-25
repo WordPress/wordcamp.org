@@ -110,6 +110,10 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 		'GatherPress\Core\Utility'          => array(
 			'methods' => array( 'timezone_choices', 'normalize_timezone_string' ),
 		),
+		// `remember_gatherpress_settings_pages()` exists for this lookup.
+		'GatherPress\Core\Settings\Roles' => array(
+			'methods' => array( 'get_user_roles', 'get_user_role' ),
+		),
 		'GatherPress\Core\Topic'            => array(
 			'constants' => array( 'TAXONOMY' ),
 		),

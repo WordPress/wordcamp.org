@@ -2,10 +2,14 @@
 
 namespace WordCamp\Groups\Tests;
 
+use GatherPress\Core\Rsvp\Rsvp;
+use GatherPress\Core\Settings\Roles;
+
 use function WordCamp\Groups\Frontend\Event_Language\set_event_language;
 use function WordCamp\Groups\Frontend\Event_Topics\set_event_topics;
 use function WordCamp\Groups\GatherPress_Tweaks\get_event_archive_query_vars;
 use function WordCamp\Groups\GatherPress_Tweaks\get_legacy_event_archive_pagination_redirect;
+use function WordCamp\Groups\GatherPress_Tweaks\remember_gatherpress_settings_pages;
 
 defined( 'WPINC' ) || die();
 
@@ -2388,5 +2392,151 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		}
 
 		return $request;
+	}
+
+	/**
+	 * Turn on the remembered settings pages, which the front end does on
+	 * `wp_loaded`, and count how often GatherPress's own callbacks run.
+	 *
+	 * @param int|null $builds Set to the number of times the pages were built.
+	 */
+	protected function remember_settings_pages( ?int &$builds ): void {
+		$builds = 0;
+
+		add_filter(
+			'gatherpress_sub_pages',
+			static function ( $pages ) use ( &$builds ) {
+				++$builds;
+
+				return $pages;
+			}
+		);
+
+		set_current_screen( 'front' );
+		remember_gatherpress_settings_pages();
+	}
+
+	/**
+	 * Sorting a roster reads the role names on every comparison, which must
+	 * not rebuild GatherPress's settings pages each time.
+	 */
+	public function test_roster_builds_settings_pages_once() {
+		$organizer_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$event_id     = self::factory()->post->create( array( 'post_type' => 'gatherpress_event' ) );
+
+		for ( $i = 0; $i < 6; $i++ ) {
+			$user_id = self::factory()->user->create();
+			( new Rsvp( $event_id ) )->save( $user_id, 'attending' );
+		}
+
+		// The last to RSVP holds the role that sorts first.
+		update_option( 'gatherpress_settings', array( 'organizer' => wp_json_encode( array( array( 'id' => $user_id ) ) ) ) );
+		wp_set_current_user( $organizer_id );
+
+		$before = ( new Rsvp( $event_id ) )->responses();
+		$this->remember_settings_pages( $builds );
+		$after = ( new Rsvp( $event_id ) )->responses();
+
+		$this->assertSame( 1, $builds );
+		$this->assertSame( $before, $after );
+		$this->assertCount( 6, $after['attending']['records'] );
+		$this->assertSame( array( $user_id, 'Organizer' ), array( $after['attending']['records'][0]['user_id'], $after['attending']['records'][0]['role'] ) );
+	}
+
+	/**
+	 * Who holds a role is read from the option, so a change made during the
+	 * request shows up.
+	 */
+	public function test_remembered_settings_pages_follow_saved_roles() {
+		$user_id = self::factory()->user->create();
+		$roles   = Roles::get_instance();
+
+		$this->remember_settings_pages( $builds );
+		$this->assertSame( 'Member', $roles->get_user_role( $user_id ) );
+
+		update_option( 'gatherpress_settings', array( 'organizer' => wp_json_encode( array( array( 'id' => $user_id ) ) ) ) );
+		$this->assertSame( 'Organizer', $roles->get_user_role( $user_id ) );
+	}
+
+	/**
+	 * Another language or another site gets its own pages.
+	 */
+	public function test_remembered_settings_pages_follow_locale_and_site() {
+		$translate = static function ( $translation, $text ) {
+			return 'Organizer' === $text ? determine_locale() . '/' . get_current_blog_id() : $translation;
+		};
+		$label     = static fn() => Roles::get_instance()->get_user_roles()['organizer']['labels']['singular_name'];
+		$german    = static fn() => 'de_DE';
+		$site_id   = get_current_blog_id();
+
+		add_filter( 'gettext_gatherpress', $translate, 10, 2 );
+		$this->remember_settings_pages( $builds );
+
+		$this->assertSame( "en_US/$site_id", $label() );
+		$this->assertSame( "en_US/$site_id", $label() );
+		$this->assertSame( 1, $builds );
+
+		add_filter( 'determine_locale', $german, 99 );
+		$this->assertSame( "de_DE/$site_id", $label() );
+		remove_filter( 'determine_locale', $german, 99 );
+		$this->assertSame( "en_US/$site_id", $label() );
+
+		switch_to_blog( get_main_site_id() );
+		$other = $label();
+		restore_current_blog();
+		$this->assertSame( 'en_US/' . get_main_site_id(), $other );
+		$this->assertSame( "en_US/$site_id", $label() );
+	}
+
+	/**
+	 * Callbacks added after the pages were first built still count.
+	 */
+	public function test_remembered_settings_pages_allow_late_callbacks() {
+		$settings = \GatherPress\Core\Settings::get_instance();
+		$expected = $settings->get_sub_pages();
+
+		$this->remember_settings_pages( $builds );
+		$this->assertSame( $expected, $settings->get_sub_pages() );
+
+		add_filter(
+			'gatherpress_roles',
+			static function ( $roles ) {
+				$roles['host'] = array( 'labels' => array( 'singular_name' => 'Host' ) );
+
+				return $roles;
+			}
+		);
+		$this->assertArrayHasKey( 'host', Roles::get_instance()->get_user_roles() );
+
+		foreach ( array( 5, 10, 20 ) as $priority ) {
+			add_filter(
+				'gatherpress_sub_pages',
+				static fn( $pages ) => $pages + array( "late_$priority" => array( 'priority' => 99 ) ),
+				$priority
+			);
+		}
+
+		$this->assertEqualsCanonicalizing(
+			array_merge( array_keys( $expected ), array( 'late_5', 'late_10', 'late_20' ) ),
+			array_keys( $settings->get_sub_pages() )
+		);
+	}
+
+	/**
+	 * GatherPress is left alone in wp-admin, and when it registers nothing.
+	 */
+	public function test_settings_pages_not_remembered_in_admin_or_without_gatherpress() {
+		global $wp_filter;
+
+		$original = $wp_filter['gatherpress_sub_pages'];
+
+		set_current_screen( 'dashboard' );
+		remember_gatherpress_settings_pages();
+		$this->assertSame( $original, $wp_filter['gatherpress_sub_pages'] );
+
+		set_current_screen( 'front' );
+		unset( $wp_filter['gatherpress_sub_pages'] );
+		remember_gatherpress_settings_pages();
+		$this->assertFalse( has_filter( 'gatherpress_sub_pages' ) );
 	}
 }

@@ -530,11 +530,15 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 		);
 	}
 
-	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) && next_event() ) {
-		$query_vars['post__not_in'] = array_merge(
-			(array) ( $query_vars['post__not_in'] ?? array() ),
-			array( next_event()->ID )
-		);
+	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) ) {
+		$query_vars['groups_site_exclude_next_event'] = true;
+
+		if ( next_event() ) {
+			$query_vars['post__not_in'] = array_merge(
+				(array) ( $query_vars['post__not_in'] ?? array() ),
+				array( next_event()->ID )
+			);
+		}
 	}
 
 	return $query_vars;
@@ -542,41 +546,62 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_queries', 10, 2 );
 
 /**
- * Remember which event the "Next event" card is about to show.
+ * Get, or add to, the event dates the front page's "Upcoming events" section shows.
+ *
+ * @param \WP_Post[] $posts Events to add. One date of a series has its `gpre_occurrence`.
+ *
+ * @return \WP_Post[] Every event added so far.
+ */
+function listed_events( array $posts = array() ): array {
+	static $listed_events = array();
+
+	$listed_events = array_merge( $listed_events, $posts );
+
+	return $listed_events;
+}
+
+/**
+ * Remember what the "Upcoming events" section's card and grid are about to show.
  *
  * @param \WP_Query $query The query starting its loop.
  */
-function remember_next_event( $query ): void {
-	if ( $query instanceof \WP_Query && $query->get( 'groups_site_next_event' ) && $query->posts ) {
+function remember_listed_events( $query ): void {
+	if ( ! $query instanceof \WP_Query || ! $query->posts ) {
+		return;
+	}
+
+	if ( $query->get( 'groups_site_next_event' ) ) {
 		next_event( $query->posts[0] );
 	}
+
+	if ( $query->get( 'groups_site_next_event' ) || $query->get( 'groups_site_exclude_next_event' ) ) {
+		listed_events( $query->posts );
+	}
 }
-add_action( 'loop_start', __NAMESPACE__ . '\remember_next_event' );
+add_action( 'loop_start', __NAMESPACE__ . '\remember_listed_events' );
 
 /**
- * Leave the date in the "Next event" card out of "My upcoming events", since the card shows the member's status.
+ * Leave the dates "Upcoming events" shows out of "My upcoming events", since their cards show the member's status.
  *
- * Only that date: a member's other dates of the same series stay listed. A series
- * they organize has no recurrence ID until its first date passes.
+ * Only those dates: a member's other dates of the same series stay listed. A
+ * series they organize has no recurrence ID until its first date passes.
  *
  * @param array $entries The member's upcoming dates.
  *
  * @return array The dates to list.
  */
-function exclude_next_event_from_my_events( array $entries ): array {
-	$next_event = next_event();
-
-	if ( ! $next_event ) {
-		return $entries;
+function exclude_listed_events_from_my_events( array $entries ): array {
+	foreach ( listed_events() as $post ) {
+		$entries = array_filter(
+			$entries,
+			static fn( array $entry ): bool => $entry['event_id'] !== $post->ID ||
+				! in_array( $entry['recurrence_id'], array( '', $post->gpre_occurrence ?? '' ), true )
+		);
 	}
 
-	return array_filter(
-		$entries,
-		static fn( array $entry ): bool => $entry['event_id'] !== $next_event->ID ||
-			! in_array( $entry['recurrence_id'], array( '', $next_event->gpre_occurrence ?? '' ), true )
-	);
+	return $entries;
 }
-add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclude_next_event_from_my_events' );
+add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclude_listed_events_from_my_events' );
 
 /**
  * Drop the front page's grid of other events, with its "No upcoming events" message, when the "Next event" card shows the only one.
@@ -1688,4 +1713,93 @@ add_action( 'init', __NAMESPACE__ . '\register_event_format_block' );
 
 if ( did_action( 'init' ) ) {
 	register_event_format_block();
+}
+
+/**
+ * Get the current user's status for an upcoming event date.
+ *
+ * @param int    $event_id      The event.
+ * @param string $recurrence_id The date of a series, or an empty string.
+ *
+ * @return string `attending`, `waiting_list`, or an empty string.
+ */
+function get_my_event_status( int $event_id, string $recurrence_id ): string {
+	static $statuses = array();
+
+	$user_id = get_current_user_id();
+
+	if ( ! $user_id || ! function_exists( '\WordCamp\Groups\Frontend\My_Events\get_upcoming_events' ) ) {
+		return '';
+	}
+
+	// Once per page, not once per card.
+	if ( ! isset( $statuses[ $user_id ] ) ) {
+		$statuses[ $user_id ] = array();
+
+		foreach ( \WordCamp\Groups\Frontend\My_Events\get_upcoming_events( $user_id ) as $entry ) {
+			$statuses[ $user_id ][ $entry['event_id'] . '|' . $entry['recurrence_id'] ] = $entry['status'];
+		}
+	}
+
+	return $statuses[ $user_id ][ $event_id . '|' . $recurrence_id ] ?? '';
+}
+
+/**
+ * Render callback for the `groups-site/event-my-status` block.
+ *
+ * @param array          $attributes Block attributes.
+ * @param string         $content    Block inner content.
+ * @param \WP_Block|null $block      Block instance.
+ * @return string Rendered HTML.
+ */
+function render_event_my_status_block( array $attributes, string $content = '', ?\WP_Block $block = null ): string {
+	$post_id       = (int) ( $block->context['postId'] ?? get_the_ID() );
+	$occurrence    = class_exists( '\WordPressdotorg\GatherPress_Recurring_Events\Context' )
+		? \WordPressdotorg\GatherPress_Recurring_Events\Context::get()
+		: null;
+	$recurrence_id = $occurrence && (int) $occurrence->series_post_id === $post_id ? (string) $occurrence->recurrence_id : '';
+	$labels        = array(
+		'attending'    => __( "You're attending", 'wordcamporg' ),
+		'waiting_list' => __( "You're on the waiting list", 'wordcamporg' ),
+	);
+	$status        = get_my_event_status( $post_id, $recurrence_id );
+
+	if ( ! isset( $labels[ $status ] ) ) {
+		return '';
+	}
+
+	return sprintf(
+		'<div class="wp-block-groups-site-event-my-status groups-site-event-my-status%1$s"><span class="groups-site-event-my-status__badge">%2$s</span></div>',
+		'waiting_list' === $status ? ' is-waiting' : '',
+		esc_html( $labels[ $status ] )
+	);
+}
+
+/**
+ * Register the event-my-status block for event card grids.
+ */
+function register_event_my_status_block(): void {
+	if ( \WP_Block_Type_Registry::get_instance()->is_registered( 'groups-site/event-my-status' ) ) {
+		return;
+	}
+
+	register_block_type(
+		'groups-site/event-my-status',
+		array(
+			'api_version'     => 3,
+			'title'           => __( 'My Event Status', 'wordcamporg' ),
+			'category'        => 'groups-site',
+			'description'     => __( 'Marks an event card the current member is attending or on the waiting list for.', 'wordcamporg' ),
+			'uses_context'    => array( 'postId', 'postType' ),
+			'supports'        => array(
+				'html' => false,
+			),
+			'render_callback' => __NAMESPACE__ . '\render_event_my_status_block',
+		)
+	);
+}
+add_action( 'init', __NAMESPACE__ . '\register_event_my_status_block' );
+
+if ( did_action( 'init' ) ) {
+	register_event_my_status_block();
 }

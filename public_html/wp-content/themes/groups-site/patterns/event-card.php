@@ -45,6 +45,7 @@ $rsvp_count_attributes = array(
 		<!-- wp:group {"className":"groups-site-card-meta","style":{"spacing":{"blockGap":"4px"}},"layout":{"type":"constrained"}} -->
 		<div class="wp-block-group groups-site-card-meta">
 			<!-- wp:groups-site/event-cancelled /-->
+			<!-- wp:groups-site/event-my-status /-->
 			<!-- wp:gatherpress/rsvp-count <?php echo serialize_block_attributes( $rsvp_count_attributes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- serialize_block_attributes() escapes what could end the block comment. ?> /-->
 			<!-- wp:groups-site/event-format /-->
 			<!-- wp:gatherpress/venue -->

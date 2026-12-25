@@ -2252,20 +2252,16 @@ function parse_group_urlname( string $input ): string {
 		$path     = preg_replace( '#[?\#].*$#', '', $path );
 		$segments = array_values( array_filter( explode( '/', trim( $path, '/' ) ) ) );
 
-		// Drop a locale: always for the /pl-PL/ form, and for other locale-like
-		// segments only when a group follows, as urlnames such as "wp-rio" or
-		// "wp" look like a locale too.
-		if (
-			isset( $segments[0] ) &&
-			(
-				preg_match( '/^[a-z]{2,3}-[A-Z]{2}$/', $segments[0] ) ||
-				(
-					isset( $segments[1] ) &&
-					preg_match( '/^(?:[a-z]{2}|[a-z]{2,3}-[a-z]{2,4})$/i', $segments[0] ) &&
-					! in_array( strtolower( $segments[1] ), $page_names, true )
-				)
-			)
-		) {
+		$first  = $segments[0] ?? '';
+		$second = strtolower( $segments[1] ?? '' );
+
+		// "pl-PL" is always a locale. "wp-rio" and "wp" only look like one, so
+		// drop those only when a group follows.
+		$is_locale         = preg_match( '/^[a-z]{2,3}-[A-Z]{2}$/', $first );
+		$looks_like_locale = preg_match( '/^(?:[a-z]{2}|[a-z]{2,3}-[a-z]{2,4})$/i', $first );
+		$group_follows     = $second && ! in_array( $second, $page_names, true );
+
+		if ( $is_locale || ( $looks_like_locale && $group_follows ) ) {
 			array_shift( $segments );
 		}
 

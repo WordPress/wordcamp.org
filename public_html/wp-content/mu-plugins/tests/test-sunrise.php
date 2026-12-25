@@ -530,14 +530,15 @@ class Test_Sunrise extends Database_TestCase {
 	 * A city's address skips cancelled camps, unless every camp there was cancelled.
 	 */
 	public function test_city_address_skips_cancelled_camps() {
-		$this->create_cancelled_camp( self::$slash_year_2020_site_id );
-		$this->create_cancelled_camp( self::$year_dot_2019_site_id );
+		$this->create_camp( self::$slash_year_2020_site_id, 'wcpt-cancelled', '_secondary_site_id' );
+		$this->create_camp( self::$year_dot_2019_site_id );
+		$this->create_camp( self::$year_dot_2018_site_id, 'wcpt-closed' );
 
 		$this->assertSame( 'https://vancouver.wordcamp.test/2018-developers/', get_canonical_year_url( 'vancouver.wordcamp.test', '/' ) );
 		$this->assertSame( 'https://2018.seattle.wordcamp.test/', get_canonical_year_url( 'seattle.wordcamp.test', '/' ) );
 
-		$this->create_cancelled_camp( self::$slash_year_2018_dev_site_id );
-		$this->create_cancelled_camp( self::$slash_year_2016_site_id );
+		$this->create_camp( self::$slash_year_2018_dev_site_id );
+		$this->create_camp( self::$slash_year_2016_site_id );
 
 		$this->assertSame( 'https://vancouver.wordcamp.test/2020/', get_canonical_year_url( 'vancouver.wordcamp.test', '/' ) );
 	}

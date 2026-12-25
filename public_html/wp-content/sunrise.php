@@ -287,7 +287,9 @@ function get_flagship_canonical_url( $domain ) {
 }
 
 /**
- * Get the IDs of the sites whose camp was cancelled.
+ * Get the IDs of the sites whose camp was cancelled, cached for an hour.
+ *
+ * A site can belong to more than one camp, so it only counts when all of them were cancelled.
  *
  * This is a query of its own because HyperDB picks a server by table, and `sunrise.php` runs too early for `get_posts()`.
  *
@@ -296,20 +298,33 @@ function get_flagship_canonical_url( $domain ) {
 function get_cancelled_site_ids(): array {
 	global $wpdb;
 
+	$site_ids = wp_cache_get( 'cancelled_site_ids', 'site-options' );
+
+	if ( is_array( $site_ids ) ) {
+		return $site_ids;
+	}
+
 	$prefix = $wpdb->get_blog_prefix( WORDCAMP_ROOT_BLOG_ID );
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The prefix comes from `get_blog_prefix()`.
 	$site_ids = $wpdb->get_col( "
 		SELECT site_id.meta_value
 		FROM {$prefix}posts AS camp
-		JOIN {$prefix}postmeta AS site_id ON site_id.post_id = camp.ID AND site_id.meta_key = '_site_id'
+		JOIN {$prefix}postmeta AS site_id ON site_id.post_id = camp.ID
 		WHERE
 			camp.post_type = 'wordcamp' AND
-			camp.post_status = 'wcpt-cancelled'"
+			camp.post_status != 'trash' AND
+			site_id.meta_key IN ( '_site_id', '_secondary_site_id' )
+		GROUP BY site_id.meta_value
+		HAVING SUM( camp.post_status != 'wcpt-cancelled' ) = 0"
 	);
 	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-	return array_filter( array_map( 'absint', $site_ids ) );
+	$site_ids = array_filter( array_map( 'absint', $site_ids ) );
+
+	wp_cache_set( 'cancelled_site_ids', $site_ids, 'site-options', HOUR_IN_SECONDS );
+
+	return $site_ids;
 }
 
 load_network_sunrise();

@@ -303,8 +303,10 @@ function get_latest_home_url( $current_domain, $current_path ) {
 		return false;
 	}
 
-	// Sort cancelled camps last. The current one keeps its place, so that it doesn't link to an older camp as the next edition.
-	$cancelled_ids = implode( ',', array_diff( get_cancelled_site_ids(), array( get_current_blog_id() ) ) ?: array( 0 ) );
+	// Skip hidden sites and sort cancelled camps last. The current site is exempt from both, so that it doesn't link to an
+	// older camp as the next edition.
+	$current_id    = get_current_blog_id();
+	$cancelled_ids = implode( ',', array_diff( get_cancelled_site_ids(), array( $current_id ) ) ?: array( 0 ) );
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- `$where` is prepared above, and the IDs are integers.
 	$latest_site = $wpdb->get_results( "
@@ -312,6 +314,7 @@ function get_latest_home_url( $current_domain, $current_path ) {
 		FROM `$wpdb->blogs`
 		WHERE
 			$where
+			AND ( `blog_id` = $current_id OR ( `public` AND NOT `deleted` ) )
 		ORDER BY `blog_id` IN ( $cancelled_ids ), `$order_by` DESC
 		LIMIT 1"
 	);

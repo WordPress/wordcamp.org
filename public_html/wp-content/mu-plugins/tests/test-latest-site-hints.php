@@ -137,14 +137,43 @@ class Test_WordCamp_SEO extends Database_TestCase {
 	 * The banner never links to a cancelled camp, and a cancelled camp doesn't link to an older one.
 	 */
 	public function test_cancelled_camp_is_not_the_next_edition() {
-		$this->create_cancelled_camp( self::$slash_year_2020_site_id );
+		$this->create_camp( self::$slash_year_2020_site_id );
 
 		$this->assertSame( 'http://vancouver.wordcamp.test/2018-developers/', $this->get_newer_site_url_from( self::$slash_year_2016_site_id ) );
 		$this->assertFalse( $this->get_newer_site_url_from( self::$slash_year_2018_dev_site_id ), 'The latest camp that took place.' );
 		$this->assertFalse( $this->get_newer_site_url_from( self::$slash_year_2020_site_id ), 'The cancelled camp.' );
 
-		$this->create_cancelled_camp( self::$year_dot_2019_site_id );
+		$this->create_camp( self::$year_dot_2019_site_id );
 		$this->assertFalse( $this->get_newer_site_url_from( self::$year_dot_2018_site_id ), 'The year.city format.' );
+	}
+
+	/**
+	 * @covers WordCamp\Latest_Site_Hints\get_newer_site_url
+	 * @covers WordCamp\Sunrise\get_cancelled_site_ids
+	 *
+	 * A cancelled camp links to a newer active one, and a site with an active camp isn't treated as cancelled.
+	 */
+	public function test_active_camp_is_the_next_edition() {
+		$this->create_camp( self::$slash_year_2018_dev_site_id );
+		$this->create_camp( self::$slash_year_2020_site_id );
+		$this->create_camp( self::$slash_year_2020_site_id, 'wcpt-scheduled' );
+
+		$this->assertSame( 'http://vancouver.wordcamp.test/2020/', $this->get_newer_site_url_from( self::$slash_year_2016_site_id ) );
+		$this->assertSame( 'http://vancouver.wordcamp.test/2020/', $this->get_newer_site_url_from( self::$slash_year_2018_dev_site_id ) );
+	}
+
+	/**
+	 * @covers WordCamp\Latest_Site_Hints\get_newer_site_url
+	 *
+	 * The banner never links to a deleted site, and a hidden site doesn't link to an older one.
+	 */
+	public function test_hidden_site_is_not_the_next_edition() {
+		update_blog_status( self::$slash_year_2018_dev_site_id, 'deleted', 1 );
+		$this->create_camp( self::$slash_year_2020_site_id );
+		$this->assertFalse( $this->get_newer_site_url_from( self::$slash_year_2016_site_id ), 'A deleted site.' );
+
+		update_blog_status( self::$year_dot_2019_site_id, 'public', 0 );
+		$this->assertFalse( $this->get_newer_site_url_from( self::$year_dot_2019_site_id ), 'The hidden site itself.' );
 	}
 
 	/**

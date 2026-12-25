@@ -766,10 +766,10 @@ add_filter( 'get_pages', __NAMESPACE__ . '\filter_nav_page_list' );
  * resolves through this filter — hardcoded items, no per-site nav menu to
  * provision.
  *
- * Built at render time, so the member-facing items can react to the visitor:
+ * Built at render time, so the account item can react to the visitor:
  * logged-out visitors — the ones served from the page cache — all get the
- * same "Log in" link and no "My events", while logged-in views bypass the
- * cache, so the per-user nonce in the logout URL is safe.
+ * same "Log in" link, while logged-in views bypass the cache, so the per-user
+ * nonce in the logout URL is safe.
  *
  * @param array $menus Menus keyed by slug, each an array of label/url items.
  * @return array
@@ -820,17 +820,12 @@ function add_local_navigation_menus( $menus ) {
 		);
 	}
 
-	/*
-	 * A direct route to the member's own events (#2060), which otherwise have
-	 * to be found by scrolling the group's front page. The destination is the
-	 * `wporg/my-events` section on that page rather than a page of its own,
-	 * and the item is offered on the same terms the block renders on: members
-	 * of this group, since that's who the block has anything to show.
-	 */
-	if ( is_user_member_of_blog() ) {
+	// Like "Members": only when the page is published, with a relative URL so it can be marked current.
+	$contact_page = get_page_by_path( 'contact' );
+	if ( $contact_page && 'publish' === $contact_page->post_status ) {
 		$items[] = array(
-			'label' => __( 'My events', 'wordcamporg' ),
-			'url'   => home_url( '/#my-events' ),
+			'label' => __( 'Contact', 'wordcamporg' ),
+			'url'   => '/contact/',
 		);
 	}
 

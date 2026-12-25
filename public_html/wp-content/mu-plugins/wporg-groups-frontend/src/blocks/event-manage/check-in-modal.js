@@ -24,7 +24,10 @@ import {
 	countLeftToCheckIn,
 	filterAttendees,
 	stepWalkInCount,
+	unknownRsvps,
+	withChanges,
 	withCheckIn,
+	withFreshList,
 } from './check-in-helpers';
 
 /**
@@ -60,15 +63,85 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 	const [ savingWalkIns, setSavingWalkIns ] = useState( false );
 	const [ checkingInEveryone, setCheckingInEveryone ] = useState( false );
 
-	// The latest list, for rolling a failed toggle back against whatever
-	// other toggles have landed since it started.
 	const listRef = useRef( null );
 	listRef.current = list;
 
-	// Toggles in flight. A response only reflects the toggles saved before it,
-	// so while others are still pending the optimistic list is the newer one,
-	// and the server's list is only taken once the last of them lands.
-	const inFlight = useRef( 0 );
+	// When each row was last toggled here, by a counter that goes up with every
+	// toggle and request. `Infinity` while the toggle is still saving. A
+	// response only reflects the toggles saved before it was made, so rows
+	// toggled since its request was sent keep what's on screen.
+	const clock = useRef( 0 );
+	const toggledAt = useRef( new Map() );
+	const toggledSince = ( since ) =>
+		new Set( [ ...toggledAt.current.keys() ].filter( ( id ) => toggledAt.current.get( id ) > since ) );
+
+	// Loading the rows of people a toggle's response named but the list lacks.
+	const missing = useRef( [] );
+	const unlisted = useRef( new Set() );
+	const loadingRows = useRef( false );
+	const listsTaken = useRef( 0 );
+
+	const takeList = ( response, sentAt ) => {
+		const keep = toggledSince( sentAt );
+
+		listsTaken.current++;
+		setList( ( current ) => withFreshList( current, response, keep ) );
+	};
+
+	const loadMissingRows = () => {
+		if ( loadingRows.current ) {
+			return;
+		}
+
+		const sentAt = ++clock.current;
+		const asked = missing.current;
+		const taken = listsTaken.current;
+		loadingRows.current = true;
+
+		apiFetch( { path: checkInPath( eventId, '', recurrenceId ) } )
+			.then( ( response ) => {
+				const ids = new Set( response.attendees.map( ( attendee ) => attendee.commentId ) );
+
+				// Named by the server but not on its list, as when the account
+				// is gone. Remembered, so it isn't asked for on every toggle.
+				asked.filter( ( id ) => ! ids.has( id ) ).forEach( ( id ) => unlisted.current.add( id ) );
+
+				// A list that landed meanwhile may be the newer one.
+				if ( taken === listsTaken.current ) {
+					takeList( response, sentAt );
+					missing.current = missing.current.filter(
+						( id ) => ! ids.has( id ) && ! unlisted.current.has( id )
+					);
+				}
+				loadingRows.current = false;
+
+				if ( missing.current.length ) {
+					loadMissingRows();
+				}
+			} )
+			.catch( () => {
+				// The list still works without them, and the next toggle asks again.
+				loadingRows.current = false;
+			} );
+	};
+
+	// Takes the full list too, which a server without `compact` returns.
+	const takeResponse = ( response, sentAt ) => {
+		if ( response.attendees ) {
+			takeList( response, sentAt );
+			return;
+		}
+
+		const keep = toggledSince( sentAt );
+		setList( ( current ) => withChanges( current, response, keep ) );
+
+		missing.current = unknownRsvps( listRef.current, response ).filter(
+			( id ) => ! unlisted.current.has( id )
+		);
+		if ( missing.current.length ) {
+			loadMissingRows();
+		}
+	};
 
 	useEffect( () => {
 		apiFetch( { path: checkInPath( eventId, '', recurrenceId ) } )
@@ -82,20 +155,22 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		setNotice( null );
 		setList( ( current ) => withCheckIn( current, attendee.commentId, checkedIn ) );
 		setPending( ( current ) => [ ...current, attendee.commentId ] );
-		inFlight.current++;
+
+		const sentAt = ++clock.current;
+		toggledAt.current.set( attendee.commentId, Infinity );
 
 		apiFetch( {
 			path: checkInPath( eventId, `/${ attendee.commentId }`, recurrenceId ),
 			method: 'POST',
-			data: { checked_in: checkedIn },
+			data: { checked_in: checkedIn, compact: true },
 		} )
 			.then( ( response ) => {
-				if ( 1 === inFlight.current ) {
-					setList( response );
-				}
+				// This row is as the server has it, not as it was toggled.
+				toggledAt.current.set( attendee.commentId, sentAt );
+				takeResponse( response, sentAt );
 			} )
 			.catch( ( error ) => {
-				setList( withCheckIn( listRef.current, attendee.commentId, ! checkedIn ) );
+				setList( ( current ) => withCheckIn( current, attendee.commentId, ! checkedIn ) );
 				setNotice( {
 					status: 'error',
 					message: sprintf(
@@ -107,7 +182,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 				} );
 			} )
 			.finally( () => {
-				inFlight.current--;
+				toggledAt.current.set( attendee.commentId, ++clock.current );
 				setPending( ( current ) => current.filter( ( id ) => id !== attendee.commentId ) );
 			} );
 	};
@@ -118,6 +193,8 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		setNotice( null );
 		setCheckingInEveryone( true );
 
+		const sentAt = ++clock.current;
+
 		apiFetch( {
 			path: checkInPath( eventId, '/all', recurrenceId ),
 			method: 'POST',
@@ -127,7 +204,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 				// meanwhile aren't counted as this click's.
 				const added = response.checkedInNow;
 
-				setList( response );
+				takeList( response, sentAt );
 				setNotice( {
 					status: 'success',
 					message: sprintf(
@@ -156,13 +233,15 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		setNotice( null );
 		setAddingWalkIn( true );
 
+		const sentAt = ++clock.current;
+
 		apiFetch( {
 			path: checkInPath( eventId, '', recurrenceId, 'walk-in' ),
 			method: 'POST',
 			data: { login: walkIn.trim() },
 		} )
 			.then( ( response ) => {
-				setList( response );
+				takeList( response, sentAt );
 				setWalkIn( '' );
 				setNotice( { status: 'success', message: response.message } );
 			} )
@@ -183,12 +262,14 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		setNotice( null );
 		setSavingWalkIns( true );
 
+		const sentAt = ++clock.current;
+
 		apiFetch( {
 			path: checkInPath( eventId, '', recurrenceId, 'walk-in-count' ),
 			method: 'POST',
-			data: { count },
+			data: { count, compact: true },
 		} )
-			.then( setList )
+			.then( ( response ) => takeResponse( response, sentAt ) )
 			.catch( ( error ) => {
 				setNotice( {
 					status: 'error',

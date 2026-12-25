@@ -4,7 +4,10 @@ import {
 	filterAttendees,
 	MAX_WALK_INS,
 	stepWalkInCount,
+	unknownRsvps,
+	withChanges,
 	withCheckIn,
+	withFreshList,
 } from '../src/blocks/event-manage/check-in-helpers';
 
 const list = {
@@ -61,6 +64,54 @@ describe( 'check-in helpers', () => {
 		expect( stepWalkInCount( MAX_WALK_INS, 1 ) ).toBe( MAX_WALK_INS );
 		expect( stepWalkInCount( undefined, 1 ) ).toBe( 1 );
 	} );
+
+	it( 'brings every row up to date from a compact response', () => {
+		const rows = [ 1, 2, 3, 4 ].map( ( commentId ) => ( {
+			commentId,
+			name: `P${ commentId }`,
+			status: 'attending',
+			checkedIn: 2 === commentId,
+			noShow: false,
+		} ) );
+		const updated = withChanges(
+			{ attendees: rows, checkedInCount: 1, walkInsWithoutAccount: 0, isOpen: true },
+			{
+				attending: [ 1, 3 ],
+				waitingList: [ 4 ],
+				checkedIn: [ 1 ],
+				noShow: [ 3 ],
+				walkInsWithoutAccount: 5,
+				isOpen: true,
+			},
+			new Set( [ 4 ] )
+		);
+
+		// 2 left the list, 1 was checked in elsewhere, 3 marked a no-show, 4 moved to the waiting list.
+		expect( updated.attendees ).toEqual( [
+			{ ...rows[ 0 ], checkedIn: true },
+			{ ...rows[ 2 ], noShow: true },
+			{ ...rows[ 3 ], status: 'waiting_list' },
+		] );
+		expect( updated.checkedInCount ).toBe( 1 );
+		expect( updated.walkInsWithoutAccount ).toBe( 5 );
+	} );
+
+	it( 'keeps newer toggles over an older response', () => {
+		const changes = { attending: [ 1, 2 ], waitingList: [], checkedIn: [ 2 ], noShow: [] };
+		const toggled = withCheckIn( list, 1, true );
+
+		expect( withChanges( toggled, changes, new Set( [ 1 ] ) ).checkedInCount ).toBe( 2 );
+		expect( withChanges( toggled, changes ).checkedInCount ).toBe( 1 );
+		expect( withFreshList( toggled, list, new Set( [ 1 ] ) ).checkedInCount ).toBe( 2 );
+		expect( withFreshList( toggled, list ) ).toEqual( list );
+		expect( withFreshList( null, list ) ).toEqual( list );
+	} );
+
+	it( 'finds the RSVPs it has no row for', () => {
+		expect( unknownRsvps( list, { attending: [ 1, 2, 7 ], waitingList: [ 8 ] } ) ).toEqual( [ 7, 8 ] );
+		expect( unknownRsvps( list, { attending: [ 1 ], waitingList: [] } ) ).toEqual( [] );
+	} );
+
 	it( 'counts who "Check in everyone" would check in (#2468)', () => {
 		expect(
 			countLeftToCheckIn( [

@@ -51,6 +51,11 @@
  * `wporg_groups_frontend_before_rsvp` filter as the RSVP route, so a series'
  * dates each have their own list. All of them return the updated list.
  *
+ * The two called over and over at the door, the single check-in and the
+ * walk-in count, can return `build_changes()` instead: pass `compact` to get
+ * who is on the list and who is checked in, by RSVP ID, without rebuilding
+ * every attendee's row.
+ *
  * @package WordCamp\Groups\Frontend
  */
 
@@ -62,10 +67,13 @@ use GatherPress\Core\Event\Event;
 use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
 use GatherPress\Core\Rsvp\Flag\No_Show as No_Show_Flag;
+use GatherPress\Core\Rsvp\Flag\Setup as Flag_Setup;
 use GatherPress\Core\Rsvp\Query;
 use GatherPress\Core\Rsvp\Response\Status as Rsvp_Status;
 use GatherPress\Core\Rsvp\Rsvp;
+use GatherPress\Core\Rsvp\Storage;
 use WP_Comment;
+use WP_Comment_Query;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -179,6 +187,12 @@ function register_routes(): void {
 		'sanitize_callback' => 'sanitize_text_field',
 	);
 
+	// Opt-in, so a page loaded before this existed still gets the full list.
+	$compact_arg = array(
+		'type'    => 'boolean',
+		'default' => false,
+	);
+
 	register_rest_route(
 		NAMESPACE_V1,
 		'/event/(?P<id>\d+)/check-in',
@@ -207,6 +221,7 @@ function register_routes(): void {
 					'type'     => 'boolean',
 					'required' => true,
 				),
+				'compact'       => $compact_arg,
 				'recurrence_id' => $recurrence_arg,
 			),
 		)
@@ -262,6 +277,7 @@ function register_routes(): void {
 					'minimum'  => 0,
 					'maximum'  => MAX_WALK_INS,
 				),
+				'compact'       => $compact_arg,
 				'recurrence_id' => $recurrence_arg,
 			),
 		)
@@ -316,6 +332,39 @@ function prime_check_ins( array $comment_ids ): void {
 }
 
 /**
+ * The approved RSVPs of an event, for the date in context if there is one.
+ *
+ * @param int $event_id Event post ID.
+ * @return int[] RSVP comment IDs.
+ */
+function get_approved_rsvp_ids( int $event_id ): array {
+	return array_map(
+		'intval',
+		Query::get_instance()->get_rsvps(
+			array(
+				'post_id' => $event_id,
+				'status'  => 'approve',
+				'fields'  => 'ids',
+			)
+		)
+	);
+}
+
+/**
+ * Whether an RSVP has a flag, for an ID already known to be an RSVP's.
+ *
+ * A flag object loads the comment and its author to check that. Going through
+ * every RSVP of an event, that is several queries each. After
+ * `prime_check_ins()` this is none.
+ *
+ * @param int    $rsvp_id RSVP comment ID.
+ * @param string $flag    Flag slug.
+ */
+function rsvp_has_flag( int $rsvp_id, string $flag ): bool {
+	return in_array( $flag, Flag_Setup::get_instance()->get_flags( $rsvp_id ), true );
+}
+
+/**
  * Check an RSVP in, or undo it. `on_flag_changed()` keeps the event's record
  * of which dates use check-in in step.
  *
@@ -348,20 +397,13 @@ function sync_scope( int $event_id, string $scope ): void {
 	 * cache entry with the same query without it, and GatherPress's list of
 	 * the event's RSVPs would come back holding only the checked-in ones.
 	 */
-	$rsvp_ids = array_map(
-		'intval',
-		Query::get_instance()->get_rsvps(
-			array(
-				'post_id' => $event_id,
-				'status'  => 'approve',
-				'fields'  => 'ids',
-			)
-		)
-	);
+	$rsvp_ids = get_approved_rsvp_ids( $event_id );
 
 	prime_check_ins( $rsvp_ids );
 
-	$checked_in_ids = array_values( array_filter( $rsvp_ids, __NAMESPACE__ . '\is_checked_in' ) );
+	$checked_in_ids = array_values(
+		array_filter( $rsvp_ids, static fn( int $rsvp_id ): bool => rsvp_has_flag( $rsvp_id, Check_In_Flag::SLUG ) )
+	);
 
 	$recurrence_ids = get_comment_recurrence_ids( $checked_in_ids );
 	$has_check_ins  = false;
@@ -654,6 +696,101 @@ function build_list( Event $event, int $event_id ): array {
 }
 
 /**
+ * Who is on the check-in list and who is checked in, by RSVP ID only.
+ *
+ * Enough for a page that already has the list to bring every row up to date,
+ * including what other organizers changed meanwhile, and to notice someone it
+ * has no row for. Unlike `build_list()`, its cost barely grows with the event.
+ *
+ * It can name an RSVP the list leaves out: `build_list()` skips one whose
+ * account is gone, and finding those means loading every account.
+ *
+ * @param Event $event    The event, with its occurrence in context.
+ * @param int   $event_id Event post ID.
+ * @return array{attending: int[], waitingList: int[], checkedIn: int[], noShow: int[], walkInsWithoutAccount: int, isOpen: bool}
+ */
+function build_changes( Event $event, int $event_id ): array {
+	$rsvp_ids = get_approved_rsvp_ids( $event_id );
+	$changes  = array(
+		'attending'   => array(),
+		'waitingList' => array(),
+		'checkedIn'   => array(),
+		'noShow'      => array(),
+	);
+
+	// Loads the statuses along with the flags.
+	prime_check_ins( $rsvp_ids );
+
+	foreach ( $rsvp_ids as $rsvp_id ) {
+		$terms = get_object_term_cache( $rsvp_id, Rsvp_Status::TAXONOMY );
+
+		switch ( $terms && is_array( $terms ) ? $terms[0]->slug : '' ) {
+			case Rsvp_Status::ATTENDING->value:
+				$changes['attending'][] = $rsvp_id;
+				break;
+			case Rsvp_Status::WAITING_LIST->value:
+				$changes['waitingList'][] = $rsvp_id;
+				break;
+			default:
+				continue 2;
+		}
+
+		if ( rsvp_has_flag( $rsvp_id, Check_In_Flag::SLUG ) ) {
+			$changes['checkedIn'][] = $rsvp_id;
+		} elseif ( rsvp_has_flag( $rsvp_id, No_Show_Flag::SLUG ) ) {
+			$changes['noShow'][] = $rsvp_id;
+		}
+	}
+
+	$changes['walkInsWithoutAccount'] = get_walk_in_count( $event_id, current_scope( $event_id ) );
+	$changes['isOpen']                = is_open( $event );
+
+	return $changes;
+}
+
+/**
+ * Whether `build_list()` offers an RSVP, without building the list.
+ *
+ * GatherPress reads the RSVPs the same way as for the list, narrowed to this
+ * one, so every rule that keeps an RSVP off the list applies here too: the
+ * event, the date in context, approval, and an account that still exists.
+ *
+ * @param int $event_id   Event post ID, after `resolve_event()`.
+ * @param int $comment_id RSVP comment ID.
+ */
+function is_on_list( int $event_id, int $comment_id ): bool {
+	$narrow = static function ( WP_Comment_Query $query ) use ( $comment_id ): void {
+		$query->query_vars['comment__in'] = array( $comment_id );
+	};
+
+	add_action( 'pre_get_comments', $narrow );
+	$states = ( new Storage( $event_id ) )->all();
+	remove_action( 'pre_get_comments', $narrow );
+
+	foreach ( $states as $state ) {
+		if ( (int) $state->comment->comment_ID === $comment_id ) {
+			return in_array( $state->data->status, array( Rsvp_Status::ATTENDING, Rsvp_Status::WAITING_LIST ), true );
+		}
+	}
+
+	return false;
+}
+
+/**
+ * The response to a change: the updated list, or only what changed when the
+ * request asked for that.
+ *
+ * @param WP_REST_Request $request  REST request.
+ * @param Event           $event    The event, with its occurrence in context.
+ * @param int             $event_id Event post ID.
+ */
+function respond( WP_REST_Request $request, Event $event, int $event_id ): WP_REST_Response {
+	return new WP_REST_Response(
+		$request->get_param( 'compact' ) ? build_changes( $event, $event_id ) : build_list( $event, $event_id )
+	);
+}
+
+/**
  * GET /event/{id}/check-in
  *
  * @param WP_REST_Request $request REST request.
@@ -702,15 +839,13 @@ function update_check_in( WP_REST_Request $request ) {
 	 *   - A "not attending" RSVP: it would switch the date to check-in,
 	 *     dropping everyone who RSVP'd yes from "Events I attended".
 	 */
-	$offered = wp_list_pluck( build_list( $event, $event_id )['attendees'], 'commentId' );
-
-	if ( ! $comment instanceof WP_Comment || ! in_array( $comment_id, $offered, true ) ) {
+	if ( ! $comment instanceof WP_Comment || ! is_on_list( $event_id, $comment_id ) ) {
 		return new WP_Error( 'wporg_groups_invalid_rsvp', 'This person is not on the attendee list.', array( 'status' => 404 ) );
 	}
 
 	set_checked_in( $comment, (bool) $request->get_param( 'checked_in' ) );
 
-	return new WP_REST_Response( build_list( $event, $event_id ) );
+	return respond( $request, $event, $event_id );
 }
 
 /**
@@ -882,5 +1017,5 @@ function update_walk_in_count( WP_REST_Request $request ) {
 
 	set_walk_in_count( $event_id, current_scope( $event_id ), (int) $request->get_param( 'count' ) );
 
-	return new WP_REST_Response( build_list( $event, $event_id ) );
+	return respond( $request, $event, $event_id );
 }

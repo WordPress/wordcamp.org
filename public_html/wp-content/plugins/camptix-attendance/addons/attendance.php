@@ -39,6 +39,7 @@ class CampTix_Attendance extends CampTix_Addon {
 			$this->qr_enabled = true;
 
 			add_filter( 'camptix_email_ticket_content', array( $this, 'add_checkin_link_to_email' ), 10, 2 );
+			add_action( 'camptix_init_notify_shortcodes', array( $this, 'add_notify_shortcode' ) );
 			add_action( 'camptix_form_edit_attendee_additional_info', array( $this, 'render_checkin_qr_row' ) );
 			add_action( 'add_meta_boxes_tix_attendee', array( $this, 'add_checkin_metabox' ) );
 			add_action( 'admin_post_camptix_reissue_checkin_code', array( $this, 'reissue_checkin_code' ) );
@@ -872,7 +873,7 @@ class CampTix_Attendance extends CampTix_Addon {
 
 		?>
 
-		<tr class="tix-checkin-qr">
+		<tr id="tix-checkin-qr" class="tix-checkin-qr">
 			<td class="tix-left"><?php esc_html_e( 'Check-in QR code', 'wordcamporg' ); ?></td>
 			<td class="tix-right">
 				<?php // Dark on light whatever the theme, since some scanners can't read an inverted code. ?>
@@ -920,6 +921,41 @@ class CampTix_Attendance extends CampTix_Addon {
 		}
 
 		return substr_replace( $content, $checkin_text, $footer_position, 0 );
+	}
+
+	/**
+	 * Offer `[checkin_url]` in Notify e-mails.
+	 *
+	 * It's a link rather than the QR code itself, since many e-mail clients don't show SVG images.
+	 */
+	public function add_notify_shortcode() {
+		add_shortcode( 'checkin_url', array( $this, 'notify_shortcode_checkin_url' ) );
+	}
+
+	/**
+	 * Notify shortcode: returns the link to the attendee's check-in QR code.
+	 *
+	 * Attendees without a QR code, such as those with a pending payment, get their normal ticket link.
+	 *
+	 * @return string
+	 */
+	public function notify_shortcode_checkin_url() {
+		global $camptix;
+
+		$attendee_id = $camptix->tmp( 'attendee_id' );
+
+		if ( ! $attendee_id ) {
+			return '';
+		}
+
+		$edit_link = $camptix->get_edit_attendee_link( $attendee_id, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
+
+		if ( 'publish' !== get_post_status( $attendee_id ) || ! $this->get_checkin_qr_svg( $attendee_id ) ) {
+			return $edit_link;
+		}
+
+		// Go straight to the QR code instead of the top of the ticket form.
+		return strtok( $edit_link, '#' ) . '#tix-checkin-qr';
 	}
 
 	/**

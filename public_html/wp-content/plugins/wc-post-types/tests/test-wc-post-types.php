@@ -88,7 +88,7 @@ class Test_WordCamp_New_Site extends WP_UnitTestCase {
 	/**
 	 * @covers WordCamp_Post_Types_Plugin::add_nofollow_to_sponsor_links
 	 */
-	public function test_content_without_links_skips_sponsor_lookup() : void {
+	public function test_content_without_links_skips_sponsor_lookup(): void {
 		$content = '<p>No links here, just an <abbr>abbr</abbr>.</p>';
 		$before  = get_num_queries();
 
@@ -101,15 +101,18 @@ class Test_WordCamp_New_Site extends WP_UnitTestCase {
 	 *
 	 * @covers WordCamp_Post_Types_Plugin::get_sponsor_domains
 	 */
-	public function test_sponsor_domains_are_not_queried_one_by_one() : void {
+	public function test_sponsor_domains_are_not_queried_one_by_one(): void {
 		$few = $this->count_sponsor_domain_queries();
 
-		self::factory()->post->create_many( 10, array(
-			'post_type'  => 'wcb_sponsor',
-			'meta_input' => array(
-				'_wcpt_sponsor_website' => 'https://example.net/',
-			),
-		) );
+		self::factory()->post->create_many(
+			10,
+			array(
+				'post_type'  => 'wcb_sponsor',
+				'meta_input' => array(
+					'_wcpt_sponsor_website' => 'https://example.net/',
+				),
+			)
+		);
 
 		$this->assertSame( $few, $this->count_sponsor_domain_queries() );
 		$this->assertContains( 'www.example.net', WordCamp_Post_Types_Plugin::get_sponsor_domains() );
@@ -120,7 +123,7 @@ class Test_WordCamp_New_Site extends WP_UnitTestCase {
 	 *
 	 * @covers WordCamp_Post_Types_Plugin::get_sponsor_domains
 	 */
-	public function test_sponsor_domains_follow_edits_in_same_request() : void {
+	public function test_sponsor_domains_follow_edits_in_same_request(): void {
 		$sponsor_id = self::factory()->post->create( array(
 			'post_type'  => 'wcb_sponsor',
 			'meta_input' => array(
@@ -145,7 +148,7 @@ class Test_WordCamp_New_Site extends WP_UnitTestCase {
 	/**
 	 * @covers WordCamp_Post_Types_Plugin::get_sponsor_domains
 	 */
-	public function test_sponsor_domains_are_per_site() : void {
+	public function test_sponsor_domains_are_per_site(): void {
 		$this->assertContains( 'godaddy.com', WordCamp_Post_Types_Plugin::get_sponsor_domains() );
 
 		switch_to_blog( self::factory()->blog->create() );
@@ -159,7 +162,7 @@ class Test_WordCamp_New_Site extends WP_UnitTestCase {
 	/**
 	 * Count the queries needed to look up the sponsor domains with an empty cache.
 	 */
-	protected function count_sponsor_domain_queries() : int {
+	protected function count_sponsor_domain_queries(): int {
 		wp_cache_flush();
 		get_option( 'home' ); // Load the options outside of the measurement.
 		$before = get_num_queries();

@@ -9,10 +9,12 @@
  */
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 
 use function WordCamp\Groups\Frontend\Capabilities\current_user_can_manage_events;
 use function WordCamp\Groups\Frontend\Check_In\is_open as check_in_is_open;
+use function WordCamp\Groups\Frontend\Event_Cancel\can_change_status;
 use function WordCamp\Groups\Frontend\REST\current_user_can_copy_event;
 use function WordCamp\Groups\Frontend\REST\current_user_can_edit_event;
 
@@ -138,6 +140,19 @@ if ( $show_edit ) {
 	);
 }
 
+// Canceling (#2471) is for an upcoming one-off event; a canceled one can be restored until it would have started.
+if ( $show_edit && $is_single_event && can_change_status( $event_post_id ) ) {
+	$is_canceled   = ( new Event_Status( $event_post_id ) )->is_canceled();
+	$event_tools[] = array(
+		'icon'  => $is_canceled ? 'undo' : 'cancel',
+		'label' => $is_canceled ? __( 'Restore this event', 'wordcamporg' ) : __( 'Cancel this event', 'wordcamporg' ),
+		'attrs' => array(
+			'data-wporg-groups-modal'    => $is_canceled ? 'restore' : 'cancel',
+			'data-wporg-groups-event-id' => $event_post_id,
+		),
+	);
+}
+
 if ( $can_copy ) {
 	$event_tools[] = array(
 		'icon'  => 'copy',
@@ -161,6 +176,8 @@ $tool_icons = array(
 	'copy'     => 'M5.625 5.5h9.75c.069 0 .125.056.125.125v9.75a.125.125 0 0 1-.125.125h-9.75a.125.125 0 0 1-.125-.125v-9.75c0-.069.056-.125.125-.125ZM4 5.625C4 4.728 4.728 4 5.625 4h9.75C16.273 4 17 4.728 17 5.625v9.75c0 .898-.727 1.625-1.625 1.625h-9.75A1.625 1.625 0 0 1 4 15.375v-9.75Zm14.5 11.656v-9H20v9C20 18.8 18.77 20 17.251 20H6.25v-1.5h11.001c.69 0 1.249-.528 1.249-1.219Z',
 	'envelope' => 'M3 7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm2-.5h14c.3 0 .5.2.5.5v1L12 13.5 4.5 7.9V7c0-.3.2-.5.5-.5Zm-.5 3.3V17c0 .3.2.5.5.5h14c.3 0 .5-.2.5-.5V9.8L12 15.4 4.5 9.8Z',
 	'check'    => 'M16.5 7.5 10 13.9l-2.5-2.4-1 1 3.5 3.6 7.5-7.6z',
+	'cancel'   => 'M12 13.06l3.712 3.713 1.061-1.06L13.061 12l3.712-3.712-1.06-1.06L12 10.938 8.288 7.227l-1.061 1.06L10.939 12l-3.712 3.712 1.06 1.061L12 13.061z',
+	'undo'     => 'M18.3 11.7c-.6-.6-1.4-.9-2.3-.9H6.7l2.9-3.3-1.1-1-4.5 5L8.5 16l1-1-2.7-2.7H16c.5 0 .9.2 1.3.5 1 1 1 3.4 1 4.5v.3h1.5v-.2c0-1.5 0-4.3-1.5-5.7z',
 );
 
 $tools_label_id     = wp_unique_id( 'wporg-event-manage-label-' );

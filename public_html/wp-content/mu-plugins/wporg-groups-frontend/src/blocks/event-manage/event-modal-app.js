@@ -26,6 +26,7 @@ import { __ } from '@wordpress/i18n';
 import VenueEditor from './venue-editor';
 import MessageMembersModal from './message-members-modal';
 import CheckInModal from './check-in-modal';
+import CancelEventModal from './cancel-event-modal';
 import EventForm, { NS } from '../../components/event-form/event-form';
 
 	const AUTOSAVE_INTERVAL_MS = 5000;
@@ -441,6 +442,15 @@ import EventForm, { NS } from '../../components/event-form/event-form';
 				eventId: state.eventId,
 				recurrenceId: state.recurrenceId,
 				onClose: () => setState( { open: false, mode: 'create', eventId: 0 } ),
+			} );
+		}
+
+		if ( [ 'cancel', 'restore' ].includes( state.mode ) ) {
+			return h( CancelEventModal, {
+				eventId: state.eventId,
+				restore: 'restore' === state.mode,
+				onClose: () => setState( { open: false, mode: 'create', eventId: 0 } ),
+				onDone: () => window.location.reload(),
 			} );
 		}
 

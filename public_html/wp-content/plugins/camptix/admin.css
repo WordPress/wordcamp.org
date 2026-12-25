@@ -350,19 +350,19 @@ body.post-type-tix_attendee table.posts td.attended div.spinner {
 
 .tix-segment .segment-field-wrap {
 	float: left;
-	width: 40%;
+	width: 32%;
 	margin-right: 1%;
 }
 
 .tix-segment .segment-op-wrap {
 	float: left;
-	width: 10%;
+	width: 20%;
 	margin-right: 1%;
 }
 
 .tix-segment .segment-value-wrap {
 	float: left;
-	width: 48%;
+	width: 46%;
 }
 
 .tix-segment .segment-field,

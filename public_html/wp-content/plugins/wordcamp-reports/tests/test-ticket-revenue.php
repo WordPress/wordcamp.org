@@ -35,17 +35,16 @@ class Test_Ticket_Revenue extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Create an attendee with the given meta.
+	 * Create a post with the given meta, to stand in for an attendee.
+	 *
+	 * The report only reads meta, and a real `tix_attendee` post would run CampTix's save hooks.
 	 *
 	 * @param array $meta
 	 *
 	 * @return int
 	 */
 	protected function create_attendee( array $meta = array() ) {
-		return self::factory()->post->create( array(
-			'post_type'  => 'tix_attendee',
-			'meta_input' => $meta,
-		) );
+		return self::factory()->post->create( array( 'meta_input' => $meta ) );
 	}
 
 	/**

@@ -19,12 +19,8 @@ require_once dirname( __DIR__ ) . '/wporg-groups-frontend/inc/my-events.php';
 /**
  * Tests for the my-events block's notion of "my events".
  *
- * The block used to answer purely from RSVP data, so an organizer who had
- * created events but never clicked RSVP saw an empty block (#1810). These
- * cover both halves of the definition and the boundaries between them:
- * authored events count, attending events count, an event that is both is
- * listed once, and events that have finished or belong to someone else stay
- * out.
+ * Events the member RSVP'd to count. Events they only created, that have
+ * finished, or that belong to someone else stay out.
  *
  * The answer is a list of dates, not events, because a recurring series is
  * one post with many dates and only its first is stored in GatherPress's
@@ -322,38 +318,29 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An organizer who also RSVPs to their own event sees it once.
+	 * Creating an event isn't enough: the organizer has to be attending.
 	 */
-	public function test_authored_and_attending_event_is_listed_once() {
+	public function test_created_event_is_listed_only_when_attending() {
 		$organiser = self::factory()->user->create();
 		$event_id  = $this->make_event( $organiser );
 
+		$this->assertSame( array(), get_upcoming_events( $organiser ) );
+
 		$this->rsvp( $organiser, $event_id );
 
-		$this->assertSame(
-			array( $event_id ),
-			$this->event_ids( get_upcoming_events( $organiser ) ),
-			'An event that is both organized and RSVPed should not be duplicated.'
-		);
+		$this->assertSame( array( $event_id ), $this->event_ids( get_upcoming_events( $organiser ) ) );
 	}
 
 	/**
-	 * Events that have already finished stay out, however they qualify.
+	 * Events that have already finished stay out.
 	 */
 	public function test_past_events_are_excluded() {
 		$organiser = self::factory()->user->create();
 		$member    = self::factory()->user->create();
 
-		$this->make_event( $organiser, '-2 days' );
-
 		$past_rsvp = $this->make_event( $organiser, '-3 days' );
 		$this->rsvp( $member, $past_rsvp );
 
-		$this->assertSame(
-			array(),
-			$this->event_ids( get_upcoming_events( $organiser ) ),
-			'A finished event the member organized should not be listed.'
-		);
 		$this->assertSame(
 			array(),
 			$this->event_ids( get_upcoming_events( $member ) ),
@@ -387,6 +374,10 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 		$sooner  = $this->make_event( $organiser, '+2 days' );
 		$between = $this->make_event( $organiser, '+5 days' );
 
+		foreach ( array( $later, $sooner, $between ) as $event_id ) {
+			$this->rsvp( $organiser, $event_id );
+		}
+
 		$this->assertSame(
 			array( $sooner, $between, $later ),
 			$this->event_ids( get_upcoming_events( $organiser ) ),
@@ -419,8 +410,10 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 		$organiser = self::factory()->user->create();
 		$event_id  = $this->make_event( $organiser, '+3 days' );
 
+		$this->rsvp( $organiser, $event_id );
+
 		$this->assertSame(
-			array( $this->plain_entry( $event_id ) + array( 'status' => '' ) ),
+			array( $this->plain_entry( $event_id ) + array( 'status' => 'attending' ) ),
 			get_upcoming_events( $organiser )
 		);
 	}
@@ -481,37 +474,7 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An organizer who has RSVP'd to nothing gets the series' next date,
-	 * since no RSVP pins them to a particular one.
-	 */
-	public function test_authored_series_falls_back_to_its_next_date() {
-		$this->skip_without_occurrence_tables();
-
-		$organiser = self::factory()->user->create();
-		$series_id = $this->make_series( $organiser );
-
-		$this->add_occurrence( $series_id, '+3 weeks' );
-		$next = $this->add_occurrence( $series_id, '+1 week' );
-
-		$this->assertSame(
-			array(
-				array(
-					'event_id'      => $series_id,
-					'recurrence_id' => $next['recurrence_id'],
-					'start'         => $next['start'],
-					'timezone'      => $next['timezone'],
-					'status'        => '',
-				),
-			),
-			get_upcoming_events( $organiser ),
-			'A series the member organizes should be listed on its next date.'
-		);
-	}
-
-	/**
-	 * An organizer who RSVP'd to one date of their own series sees that date,
-	 * and only that one: the authored fallback would otherwise add the
-	 * series' next date as a second card for the same event.
+	 * An organizer who RSVP'd to one date of their own series sees only that date.
 	 */
 	public function test_organiser_rsvped_to_their_own_series_sees_only_that_date() {
 		$this->skip_without_occurrence_tables();
@@ -581,11 +544,6 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 			get_upcoming_events( $member ),
 			'A cancelled date should not be listed as one the member is attending.'
 		);
-		$this->assertSame(
-			array(),
-			get_upcoming_events( $organiser ),
-			'A series whose only remaining date is cancelled should not stand in for it either.'
-		);
 	}
 
 	/**
@@ -645,9 +603,7 @@ class Test_Groups_My_Events extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Authorship is not attendance. The upcoming list unions authored events
-	 * in so an organizer can confirm theirs is listed (#1810); "attended" is
-	 * a claim about where the member actually was, so it stays RSVP-only.
+	 * Authorship is not attendance.
 	 */
 	public function test_authored_past_event_is_not_listed_without_an_rsvp() {
 		$organiser = self::factory()->user->create();

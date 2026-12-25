@@ -484,22 +484,22 @@ function exclude_current_event_from_query( array $query_vars, \WP_Block $block )
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\exclude_current_event_from_query', 10, 2 );
 
 /**
- * Get or set the event the front page's "Next event" card shows.
+ * Get or replace the event dates the front page's "Upcoming events" section shows.
  *
- * @param \WP_Post|null $post The event to remember, or null to only read.
+ * @param \WP_Post[]|null $posts The dates to remember, or null to only read. One date of a series has its `gpre_occurrence`.
  *
- * @return \WP_Post|null The event, or null when the card isn't on the page. One date of a series has its `gpre_occurrence`.
+ * @return \WP_Post[] The dates, soonest first: the wide card's, then the grid's.
  */
-function next_event( ?\WP_Post $post = null ): ?\WP_Post {
-	static $next_event = null;
+function listed_events( ?array $posts = null ): array {
+	static $listed_events = array();
 
-	$next_event = $post ?? $next_event;
+	$listed_events = $posts ?? $listed_events;
 
-	return $next_event;
+	return $listed_events;
 }
 
 /**
- * Pick the event for the front page's "Next event" card, and leave it out of the grid below.
+ * Pick the event for the wide card in "Upcoming events", and leave it out of the grid below.
  *
  * The card skips canceled events, canceled dates of a series, and events behind
  * a password, none of which can be attended from it. The grid leaves out every
@@ -514,6 +514,8 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 	$block_query = $block->context['query'] ?? array();
 
 	if ( ! empty( $block_query['groups_site_next_event'] ) ) {
+		listed_events( array() );
+
 		$query_vars['groups_site_next_event'] = true;
 		$query_vars['gpre_skip_cancelled']    = true;
 		$query_vars['has_password']           = false;
@@ -532,13 +534,10 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 
 	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) ) {
 		$query_vars['groups_site_exclude_next_event'] = true;
-
-		if ( next_event() ) {
-			$query_vars['post__not_in'] = array_merge(
-				(array) ( $query_vars['post__not_in'] ?? array() ),
-				array( next_event()->ID )
-			);
-		}
+		$query_vars['post__not_in']                   = array_merge(
+			(array) ( $query_vars['post__not_in'] ?? array() ),
+			wp_list_pluck( listed_events(), 'ID' )
+		);
 	}
 
 	return $query_vars;
@@ -546,36 +545,13 @@ function filter_next_event_queries( array $query_vars, \WP_Block $block ): array
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_queries', 10, 2 );
 
 /**
- * Get, or add to, the event dates the front page's "Upcoming events" section shows.
- *
- * @param \WP_Post[] $posts Events to add. One date of a series has its `gpre_occurrence`.
- *
- * @return \WP_Post[] Every event added so far.
- */
-function listed_events( array $posts = array() ): array {
-	static $listed_events = array();
-
-	$listed_events = array_merge( $listed_events, $posts );
-
-	return $listed_events;
-}
-
-/**
- * Remember what the "Upcoming events" section's card and grid are about to show.
+ * Remember what the wide card and the grid in "Upcoming events" are about to show.
  *
  * @param \WP_Query $query The query starting its loop.
  */
 function remember_listed_events( $query ): void {
-	if ( ! $query instanceof \WP_Query || ! $query->posts ) {
-		return;
-	}
-
-	if ( $query->get( 'groups_site_next_event' ) ) {
-		next_event( $query->posts[0] );
-	}
-
-	if ( $query->get( 'groups_site_next_event' ) || $query->get( 'groups_site_exclude_next_event' ) ) {
-		listed_events( $query->posts );
+	if ( $query instanceof \WP_Query && ( $query->get( 'groups_site_next_event' ) || $query->get( 'groups_site_exclude_next_event' ) ) ) {
+		listed_events( array_merge( listed_events(), $query->posts ) );
 	}
 }
 add_action( 'loop_start', __NAMESPACE__ . '\remember_listed_events' );
@@ -602,7 +578,7 @@ function exclude_listed_events_from_my_events( array $entries ): array {
 add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclude_listed_events_from_my_events' );
 
 /**
- * Drop the front page's grid of other events, with its "No upcoming events" message, when the "Next event" card shows the only one.
+ * Drop the grid in "Upcoming events", with its "No upcoming events" message, when the wide card shows the only one.
  *
  * @param string $block_content The rendered Query Loop block.
  * @param array  $parsed_block  The block that produced it.
@@ -612,7 +588,7 @@ add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclud
 function hide_empty_other_events( $block_content, $parsed_block ) {
 	$class_name = $parsed_block['attrs']['className'] ?? '';
 
-	if ( ! next_event() || ! in_array( 'groups-site-other-events', explode( ' ', $class_name ), true ) ) {
+	if ( ! listed_events() || ! in_array( 'groups-site-other-events', explode( ' ', $class_name ), true ) ) {
 		return $block_content;
 	}
 

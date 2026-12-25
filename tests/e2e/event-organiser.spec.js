@@ -40,18 +40,14 @@ test.describe( 'event organizer (author role)', () => {
 
 		await expect( page.getByTestId( 'snackbar' ).getByText( 'Event published.' ) ).toBeVisible( { timeout: 15000 } );
 
-		await page.goto( '' );
+		// "Upcoming events" is capped, so on a busy site it may not have a slot
+		// for this event. Once the organizer attends it, the home page shows it
+		// either there or in "My upcoming events", which has no cap.
+		await page.getByTestId( 'snackbar' ).getByRole( 'link', { name: 'View Event' } ).click();
+		await page.locator( '.wp-block-wporg-event-rsvp .wporg-event-rsvp__button' ).click();
+		await expect( page.locator( '.wporg-event-rsvp__status' ) ).toContainText( "You're attending" );
 
-		// Not the homepage's "Upcoming events" widget — it's capped, and on a
-		// long-lived dev DB (or after this suite has run many times) it fills
-		// up with older same-day events, so a brand-new one isn't guaranteed a
-		// slot in it (the same issue event-manage-messaging.spec.js hit and
-		// worked around). The my-events block has no such cap: it's the
-		// #1810 behaviour itself — this organizer published the event and
-		// never RSVP'd to it — and reliably shows it regardless of how many
-		// other events exist.
-		await expect(
-			page.locator( '.wporg-my-events__title', { hasText: title } )
-		).toBeVisible();
+		await page.goto( '' );
+		await expect( page.locator( '#main' ).getByRole( 'heading', { name: title } ) ).toBeVisible();
 	} );
 } );

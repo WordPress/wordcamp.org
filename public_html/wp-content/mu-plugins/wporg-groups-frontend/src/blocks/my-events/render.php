@@ -47,7 +47,7 @@ $wporg_shows_upcoming = 'past' !== $wporg_variant;
 $wporg_shows_past     = 'upcoming' !== $wporg_variant;
 
 /**
- * Filters the upcoming dates "My upcoming events" lists, for a page that already shows one of them.
+ * Filters the upcoming dates "My upcoming events" lists, for a page that already shows some of them.
  *
  * @param array $entries The dates, as `get_upcoming_events()` returns them.
  */

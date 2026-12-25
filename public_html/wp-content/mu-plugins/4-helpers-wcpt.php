@@ -10,6 +10,48 @@ defined( 'WPINC' ) || die();
  * Helper functions related to the `wordcamp` post type.
  */
 
+/**
+ * Switch to another site to read its data, without switching to its language.
+ *
+ * `switch_to_blog()` also switches to the site's language, which reloads every translation. That's needed when
+ * something will be translated on the other site (like the emails that cron jobs send), but it's wasted when the
+ * caller only reads posts, meta, or options. Don't translate anything until switching back.
+ *
+ * Always pair this with `wcorg_restore_blog_after_data()`.
+ *
+ * @see wcorg_switch_to_blog_locale()
+ *
+ * @param int $site_id The ID of the site to switch to.
+ */
+function wcorg_switch_to_blog_for_data( $site_id ) {
+	global $wcorg_keep_locale;
+
+	$previous          = $wcorg_keep_locale;
+	$wcorg_keep_locale = true;
+
+	try {
+		switch_to_blog( $site_id );
+	} finally {
+		// Only this switch is exempt, so that any others made before switching back behave normally.
+		$wcorg_keep_locale = $previous;
+	}
+}
+
+/**
+ * Switch back after `wcorg_switch_to_blog_for_data()`.
+ */
+function wcorg_restore_blog_after_data() {
+	global $wcorg_keep_locale;
+
+	$previous          = $wcorg_keep_locale;
+	$wcorg_keep_locale = true;
+
+	try {
+		restore_current_blog();
+	} finally {
+		$wcorg_keep_locale = $previous;
+	}
+}
 
 /**
  * Retrieve `wordcamp` posts and their metadata.
@@ -56,7 +98,7 @@ function get_wordcamp_post( $site_id = null ) {
 	}
 
 	// Switch to central.wordcamp.org to get posts.
-	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+	wcorg_switch_to_blog_for_data( WORDCAMP_ROOT_BLOG_ID );
 
 	$wordcamp = get_posts( array(
 		'post_type'   => 'wordcamp',
@@ -72,7 +114,7 @@ function get_wordcamp_post( $site_id = null ) {
 		$wordcamp = false;
 	}
 
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $wordcamp;
 }
@@ -86,7 +128,7 @@ function get_wordcamp_post( $site_id = null ) {
  */
 function get_wordcamp_site_id( $wordcamp_post ) {
 	// Switch to central.wordcamp.org to get post meta.
-	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+	wcorg_switch_to_blog_for_data( WORDCAMP_ROOT_BLOG_ID );
 
 	$site_id = get_post_meta( $wordcamp_post->ID, '_site_id', true );
 	if ( ! $site_id ) {
@@ -98,7 +140,7 @@ function get_wordcamp_site_id( $wordcamp_post ) {
 		}
 	}
 
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $site_id;
 }
@@ -117,7 +159,7 @@ function get_wordcamp_site_id( $wordcamp_post ) {
 function get_wordcamp_name( $site_id = 0 ) {
 	$name = false;
 
-	switch_to_blog( $site_id );
+	wcorg_switch_to_blog_for_data( $site_id );
 
 	$wordcamp = get_wordcamp_post();
 	if ( $wordcamp ) {
@@ -136,7 +178,7 @@ function get_wordcamp_name( $site_id = 0 ) {
 		$name = get_bloginfo( 'name' );
 	}
 
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $name;
 }
@@ -260,10 +302,10 @@ function wcorg_get_wordcamp_duration( WP_Post $wordcamp ) {
  * Forked from `official-wordpress-events`.
  */
 function get_wordcamp_offset( WP_Post $wordcamp ): int {
-	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+	wcorg_switch_to_blog_for_data( WORDCAMP_ROOT_BLOG_ID );
 
 	if ( ! $wordcamp->{'Event Timezone'} || ! $wordcamp->{'Start Date (YYYY-mm-dd)'} ) {
-		restore_current_blog();
+		wcorg_restore_blog_after_data();
 		return 0;
 	}
 
@@ -274,7 +316,7 @@ function get_wordcamp_offset( WP_Post $wordcamp ): int {
 		$wordcamp_timezone
 	);
 
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $wordcamp_timezone->getOffset( $wordcamp_datetime );
 }
@@ -288,7 +330,7 @@ function get_wordcamp_offset( WP_Post $wordcamp ): int {
 function get_first_session_utc_start_time( int $wordcamp_id ): int {
 	$site_id = get_post_meta( $wordcamp_id, '_site_id', true );
 
-	switch_to_blog( $site_id );
+	wcorg_switch_to_blog_for_data( $site_id );
 
 	$sessions = get_posts( array(
 		'post_type'      => 'wcb_session',
@@ -299,14 +341,14 @@ function get_first_session_utc_start_time( int $wordcamp_id ): int {
 	) );
 
 	if ( count( $sessions ) < 1 ) {
-		restore_current_blog();
+		wcorg_restore_blog_after_data();
 		return 0;
 	}
 
 	$session = $sessions[0];
 	$value   = absint( get_post_meta( $session->ID, '_wcpt_session_time', true ) );
 
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $value;
 }
@@ -325,7 +367,7 @@ function get_first_session_utc_start_time( int $wordcamp_id ): int {
 function get_wordcamp_dropdown( $name = 'wordcamp_id', $query_options = array(), $selected = 0 ) {
 	global $wpdb;
 
-	switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
+	wcorg_switch_to_blog_for_data( WORDCAMP_ROOT_BLOG_ID );
 
 	if ( empty( $query_options ) ) {
 		$wordcamps = $wpdb->get_results( "
@@ -342,7 +384,7 @@ function get_wordcamp_dropdown( $name = 'wordcamp_id', $query_options = array(),
 		// Default to standard query when query_options is sent.
 		$wordcamps = get_wordcamps( $query_options );
 	}
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	wp_enqueue_script( 'select2' );
 	wp_enqueue_style(  'select2' );
@@ -398,10 +440,10 @@ function get_wordcamp_date_range( $wordcamp ) {
 	}
 
 	// Switch to central.wordcamp.org to get post meta.
-	switch_to_blog( BLOG_ID_CURRENT_SITE );
+	wcorg_switch_to_blog_for_data( BLOG_ID_CURRENT_SITE );
 	$start = (int) get_post_meta( $wordcamp->ID, 'Start Date (YYYY-mm-dd)', true );
 	$end   = (int) get_post_meta( $wordcamp->ID, 'End Date (YYYY-mm-dd)', true );
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	// Assume a single-day event if there is no end date.
 	if ( ! $end ) {
@@ -432,10 +474,10 @@ function get_wordcamp_location( $wordcamp ) {
 	}
 
 	// Switch to central.wordcamp.org to get post meta.
-	switch_to_blog( BLOG_ID_CURRENT_SITE );
+	wcorg_switch_to_blog_for_data( BLOG_ID_CURRENT_SITE );
 	$venue   = get_post_meta( $wordcamp->ID, 'Venue Name', true );
 	$address = get_post_meta( $wordcamp->ID, 'Physical Address', true );
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $venue . "\n" . $address;
 }
@@ -453,9 +495,9 @@ function is_wordcamp_virtual( $wordcamp ) {
 	}
 
 	// Switch to central.wordcamp.org to get post meta.
-	switch_to_blog( BLOG_ID_CURRENT_SITE );
+	wcorg_switch_to_blog_for_data( BLOG_ID_CURRENT_SITE );
 	$is_virtual = (bool) get_post_meta( $wordcamp->ID, 'Virtual event only', true );
-	restore_current_blog();
+	wcorg_restore_blog_after_data();
 
 	return $is_virtual;
 }

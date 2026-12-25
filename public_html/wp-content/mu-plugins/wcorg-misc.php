@@ -215,9 +215,14 @@ add_filter( 'body_class', 'wcorg_content_slugs_to_body_tag' );
  * @param string|null Null when called on `plugins_loaded`; the new locale when called from `change_locale`.
  */
 function wcorg_load_wordcamp_textdomain( $new_locale = null ) {
-	// Use the requested locale when switching/restoring, and the user's locale when initially loading the site.
+	// Use the requested locale when switching/restoring, and the page's locale when initially loading the site.
 	if ( empty( $new_locale ) ) {
-		$new_locale = get_user_locale();
+		$new_locale = determine_locale();
+
+		// The front end of English sites uses the user's locale for these strings.
+		if ( 'en_US' === $new_locale ) {
+			$new_locale = get_user_locale();
+		}
 	}
 
 	// Avoid merging strings partially-localized locales.
@@ -242,6 +247,13 @@ add_action( 'change_locale',  'wcorg_load_wordcamp_textdomain' );
  *       `switch_to_blog()` calls for any custom cron jobs that send mail, like in `wordcamp-payments-network`.
  */
 function wcorg_switch_to_blog_locale( $new_blog_id, $prev_blog_id, $context ) {
+	global $wcorg_keep_locale;
+
+	// Nothing will be translated on the other site. See `wcorg_switch_to_blog_for_data()`.
+	if ( $wcorg_keep_locale ) {
+		return;
+	}
+
 	/*
 	 * Return early when creating a new site, to avoid an infinite loop.
 	 *

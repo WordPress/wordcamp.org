@@ -113,9 +113,7 @@ export default function CheckInModal( { eventId, recurrenceId, onClose } ) {
 		setList( ( current ) => {
 			const updated = merge( current, response, keep );
 
-			return keepCount
-				? { ...updated, walkInsWithoutAccount: current.walkInsWithoutAccount }
-				: updated;
+			return keepCount ? { ...updated, walkInsWithoutAccount: current.walkInsWithoutAccount } : updated;
 		} );
 	};
 

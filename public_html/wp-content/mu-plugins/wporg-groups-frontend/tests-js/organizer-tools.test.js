@@ -12,18 +12,17 @@ function start() {
 		<button id="create" data-wporg-groups-modal="create">Create event</button>
 		<a id="settings" href="/members/" data-wporg-settings-open="members">Settings</a>
 		<div id="wporg-groups-event-modal-root"></div>
-		<template id="wporg-groups-organizer-tools" data-create-hash="#create-event">
+		<template id="wporg-groups-organizer-tools" data-create-hash="#create-event"
+			data-loading="Loading" data-failed="Failed" data-retry="Try again">
 			<script src="https://example.org/one.js" id="one-js"></script>
 			<script id="one-js-after">window.inlineRuns = ( window.inlineRuns || 0 ) + 1;</script>
 			<script src="https://example.org/two.js" id="two-js"></script>
-		</template>
-		<div id="wporg-groups-organizer-tools-status" role="status"
-			data-loading="Loading" data-failed="Failed" data-retry="Try again"></div>`;
+		</template>`;
 	jest.isolateModules( () => require( SRC ) );
 }
 
 const byId = ( id ) => document.getElementById( id );
-const status = () => byId( 'wporg-groups-organizer-tools-status' );
+const status = () => document.querySelector( '[role="status"]' );
 const added = () => [ ...document.querySelectorAll( 'body > script[src]' ) ].map( ( { id } ) => id );
 const flush = async ( time = 0 ) => jest.advanceTimersByTimeAsync( time );
 

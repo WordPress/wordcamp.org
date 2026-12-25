@@ -161,8 +161,8 @@ function dequeue_after_import_map(): void {
 }
 
 /**
- * Print the held back scripts where they don't load, and the element that
- * says how loading them is going.
+ * Print the held back scripts where they don't load, with what the loader
+ * says while it's loading them.
  */
 function print_held_scripts(): void {
 	if ( ! has_tools() ) {
@@ -170,16 +170,12 @@ function print_held_scripts(): void {
 	}
 
 	printf(
-		'<template id="wporg-groups-organizer-tools" data-create-hash="%s">',
-		esc_attr( '#' . CREATE_EVENT_FRAGMENT )
-	);
-	wp_scripts()->do_items( array( HELD_HANDLE ) );
-	echo '</template>';
-
-	printf(
-		'<div id="wporg-groups-organizer-tools-status" class="wporg-groups-tools-status" role="status" data-loading="%1$s" data-failed="%2$s" data-retry="%3$s"></div>',
+		'<template id="wporg-groups-organizer-tools" data-create-hash="%1$s" data-loading="%2$s" data-failed="%3$s" data-retry="%4$s">',
+		esc_attr( '#' . CREATE_EVENT_FRAGMENT ),
 		esc_attr__( 'Loading organizer tools…', 'wordcamporg' ),
 		esc_attr__( 'The organizer tools could not be loaded. Check your connection and try again.', 'wordcamporg' ),
 		esc_attr__( 'Try again', 'wordcamporg' )
 	);
+	wp_scripts()->do_items( array( HELD_HANDLE ) );
+	echo '</template>';
 }

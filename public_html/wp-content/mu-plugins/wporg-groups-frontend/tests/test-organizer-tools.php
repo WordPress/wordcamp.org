@@ -83,7 +83,7 @@ class Test_Organizer_Tools extends Groups_TestCase {
 
 		$html = get_echo( 'WordCamp\Groups\Frontend\Organizer_Tools\print_held_scripts' );
 
-		$this->assertMatchesRegularExpression( '#^<template [^>]*data-create-hash="\#create-event">.*</template><div [^>]*role="status"#s', $html );
+		$this->assertMatchesRegularExpression( '#^<template [^>]*data-create-hash="\#create-event"[^>]*>.*</template>$#s', $html );
 		$this->assertStringContainsString( 'var wporgGroupsEventModal =', $html );
 		$this->assertStringContainsString( 'id="wporg-group-settings-view-script-js"', $html );
 		$this->assertLessThan(

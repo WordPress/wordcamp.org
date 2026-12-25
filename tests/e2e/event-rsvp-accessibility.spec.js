@@ -27,7 +27,7 @@ test.describe( 'event RSVP accessibility', () => {
 		await expect( trigger ).toHaveCount( 1 );
 		expect( await trigger.evaluate( ( element ) => element.tagName ) ).toBe( 'BUTTON' );
 
-		const notice = page.getByRole( 'status' ).and( page.locator( '.wporg-event-rsvp__notice' ) );
+		const notice = page.getByRole( 'status' );
 		await expect( notice ).toHaveAttribute( 'aria-live', 'polite' );
 		await expect( notice ).toHaveAttribute( 'aria-atomic', 'true' );
 

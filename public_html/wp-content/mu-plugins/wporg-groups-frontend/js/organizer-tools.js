@@ -9,6 +9,7 @@
 		'[data-wporg-groups-modal]': 'wporg-groups-event-modal-root',
 		'[data-wporg-settings-open]': 'wporg-group-settings-root',
 	};
+	const TEMPLATE_ID = 'wporg-groups-organizer-tools';
 	const HOVER_MS = 80;
 	const STATUS_DELAY_MS = 400;
 	const MOUNT_TIMEOUT_MS = 15000;
@@ -16,6 +17,7 @@
 	let remaining = null; // The scripts still to run, in order.
 	let loading = null; // The load in progress, or the finished one.
 	let trigger = null; // The button to click again once loaded.
+	let status = null; // Where it says how loading is going.
 	let statusTimer = 0;
 
 	// Files that failed to download ahead. Chrome gives the next request for one the same failure.
@@ -129,7 +131,7 @@
 
 	async function loadScripts() {
 		if ( ! remaining ) {
-			const template = document.getElementById( 'wporg-groups-organizer-tools' );
+			const template = document.getElementById( TEMPLATE_ID );
 			remaining = Array.from( template.content.querySelectorAll( 'script' ) );
 		}
 
@@ -171,10 +173,20 @@
 	/**
 	 * Say how it's going, in a region that screen readers announce.
 	 *
+	 * It's added empty on the first click, some time before there's anything
+	 * to say: a region that appears together with its text may not be read out.
+	 *
 	 * @param {string} state `loading`, `failed`, or empty for nothing.
 	 */
 	function showStatus( state ) {
-		const status = document.getElementById( 'wporg-groups-organizer-tools-status' );
+		const text = document.getElementById( TEMPLATE_ID ).dataset;
+
+		if ( ! status ) {
+			status = document.createElement( 'div' );
+			status.className = 'wporg-groups-tools-status';
+			status.setAttribute( 'role', 'status' );
+			document.body.append( status );
+		}
 
 		clearTimeout( statusTimer );
 		status.textContent = '';
@@ -184,13 +196,13 @@
 		}
 
 		const message = document.createElement( 'p' );
-		message.textContent = status.dataset[ state ];
+		message.textContent = text[ state ];
 		status.append( message );
 
 		if ( 'failed' === state ) {
 			const retry = document.createElement( 'button' );
 			retry.type = 'button';
-			retry.textContent = status.dataset.retry;
+			retry.textContent = text.retry;
 			retry.addEventListener( 'click', () => {
 				trigger?.focus();
 				open( trigger );
@@ -269,7 +281,7 @@
 
 	function openFromHash() {
 		const root = document.getElementById( ROOTS[ '[data-wporg-groups-modal]' ] );
-		const { createHash } = document.getElementById( 'wporg-groups-organizer-tools' ).dataset;
+		const { createHash } = document.getElementById( TEMPLATE_ID ).dataset;
 		if ( root && ! ( 'ready' in root.dataset ) && createHash === window.location.hash ) {
 			open( null );
 		}

@@ -38,6 +38,7 @@ require_once __DIR__ . '/inc/rest.php';
 require_once __DIR__ . '/inc/post-titles.php';
 require_once __DIR__ . '/inc/export.php';
 require_once __DIR__ . '/inc/modal.php';
+require_once __DIR__ . '/inc/organizer-tools.php';
 require_once __DIR__ . '/inc/blocks.php';
 require_once __DIR__ . '/inc/block-directives.php';
 require_once __DIR__ . '/inc/event-email.php';
@@ -104,6 +105,7 @@ function bootstrap(): void {
 	RSVP_Confirmation\bootstrap();
 	Organizer_RSVP\bootstrap();
 	Modal\bootstrap();
+	Organizer_Tools\bootstrap();
 	Notifications\bootstrap();
 	Event_Email\bootstrap();
 	Group_Message\bootstrap();

@@ -1,0 +1,63 @@
+/**
+ * How loading the organizer tools is going (`js/organizer-tools.js`).
+ *
+ * Both blocks that open a modal import this, since either can be on a page
+ * without the other.
+ */
+
+[data-wporg-groups-modal][aria-busy="true"],
+[data-wporg-settings-open][aria-busy="true"] {
+	cursor: progress;
+	opacity: 0.7;
+}
+
+.wporg-groups-tools-status {
+	position: fixed;
+	z-index: 1001;
+	inset-inline: var(--wp--preset--spacing--20);
+	bottom: var(--wp--preset--spacing--20);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--wp--preset--spacing--10) var(--wp--preset--spacing--20);
+	box-sizing: border-box;
+	width: fit-content;
+	max-width: 520px;
+	margin-inline: auto;
+	border-radius: 4px;
+	background: var(--wp--preset--color--white);
+	color: var(--wp--preset--color--charcoal-0);
+	font-size: var(--wp--preset--font-size--small);
+	line-height: 1.55;
+}
+
+.wporg-groups-tools-status:not(:empty) {
+	padding: 16px 24px;
+	border: 1px solid var(--wp--preset--color--charcoal-4);
+}
+
+.wporg-groups-tools-status p {
+	margin: 0;
+}
+
+.wporg-groups-tools-status button {
+	padding: 0;
+	border: 0;
+	border-radius: 2px;
+	background: none;
+	color: var(--wp--preset--color--blueberry-1);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.wporg-groups-tools-status button:hover {
+	color: var(--wp--preset--color--deep-blueberry);
+}
+
+.wporg-groups-tools-status button:focus-visible {
+	outline: 2px solid var(--wp--preset--color--blueberry-1);
+	outline-offset: 2px;
+}

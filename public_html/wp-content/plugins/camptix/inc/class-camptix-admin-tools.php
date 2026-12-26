@@ -547,7 +547,7 @@ class CampTix_Admin_Tools {
 					</select>
 				</div>
 
-				<div class="segment-value-wrap">
+				<div class="segment-value-wrap" <# if ( data.model.op == 'is empty' ) { #>style="display: none;"<# } #>>
 					<# if ( data.type == 'select' ) { #>
 					<select class="segment-value">
 						<# _.each( data.values, function( value ) { #>
@@ -610,7 +610,7 @@ class CampTix_Admin_Tools {
 					<?php if ( in_array( $type, array( 'select', 'radio' ) ) ) : ?>
 
 						type: 'select',
-						ops: [ 'is', 'is not' ],
+						ops: [ 'is', 'is not', 'is empty' ],
 						values: <?php
 							$values = array();
 							foreach ( (array) get_post_meta( $question->ID, 'tix_values', true ) as $value ) {
@@ -651,7 +651,7 @@ class CampTix_Admin_Tools {
 					<?php elseif ( $type == 'text' ) : ?>
 
 						type: 'text',
-						ops: [ 'is', 'is not', 'contains', 'does not contain', 'starts with', 'does not start with' ],
+						ops: [ 'is', 'is not', 'contains', 'does not contain', 'starts with', 'does not start with', 'is empty' ],
 
 					<?php endif; ?>
 

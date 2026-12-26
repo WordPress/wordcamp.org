@@ -99,8 +99,29 @@ const fetchScheduleData = ( select, editorContext ) => {
 		return getExampleData();
 	}
 
-	// These must be kept in sync with `get_all_sessions()`.
-	const sessionArgs = {};
+	/*
+	 * These must be kept in sync with `get_all_sessions()`.
+	 *
+	 * The `view` context matters. `core-data` stores each context separately, but within one it merges records
+	 * a top-level field at a time. In the default `edit` context, this partial `meta` would replace the full
+	 * one that the post editor and other blocks read. Requesting all of `meta` instead would download each
+	 * session's `_crdt_document`, which can be several times larger than its content.
+	 */
+	const sessionArgs = {
+		context: 'view',
+		_fields: [
+			'id',
+			'link',
+			'meta._wcpt_session_time',
+			'meta._wcpt_session_duration',
+			'meta._wcpt_session_type',
+			'session_category',
+			'session_speakers',
+			'session_track',
+			'slug',
+			'title',
+		],
+	};
 
 	// These must be kept in sync with `get_all_tracks()`.
 	const trackArgs = {
@@ -114,9 +135,13 @@ const fetchScheduleData = ( select, editorContext ) => {
 		 * v1. We can build a more robust solution in the future, if there's a need.
 		 */
 		orderby: 'slug',
+		_fields: [ 'id', 'name', 'slug' ],
 	};
 
-	// These must be kept in sync with `get_all_categories()`.
+	/*
+	 * These must be kept in sync with `get_all_categories()`, except that `_fields` is left out, so that the
+	 * request is shared with the Sessions block when both are on the page.
+	 */
 	const categoryArgs = {};
 
 	const allSessions = getEntities( 'postType', 'wcb_session', sessionArgs );

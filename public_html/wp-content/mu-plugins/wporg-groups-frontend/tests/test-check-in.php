@@ -7,6 +7,7 @@ use DateTimeZone;
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Flag\Check_In as Check_In_Flag;
 use GatherPress\Core\Rsvp\Flag\No_Show as No_Show_Flag;
+use GatherPress\Core\Rsvp\Response\Status as Rsvp_Status;
 use GatherPress\Core\Rsvp\Rsvp;
 use WordPressdotorg\GatherPress_Recurring_Events\Context;
 use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
@@ -14,9 +15,12 @@ use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
 use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WP_REST_Request;
 
+use function WordCamp\Groups\Frontend\Check_In\build_changes;
+use function WordCamp\Groups\Frontend\Check_In\build_list;
 use function WordCamp\Groups\Frontend\Check_In\event_has_check_ins;
 use function WordCamp\Groups\Frontend\Check_In\get_walk_in_count;
 use function WordCamp\Groups\Frontend\Check_In\is_checked_in;
+use function WordCamp\Groups\Frontend\Check_In\is_on_list;
 use function WordCamp\Groups\Frontend\Export\collect_export_data;
 use function WordCamp\Groups\Frontend\My_Events\get_past_events;
 
@@ -398,6 +402,201 @@ class Test_Groups_Check_In extends Groups_TestCase {
 				)
 			)
 		);
+	}
+
+	/**
+	 * The one-RSVP check has to refuse exactly what the list leaves out, for
+	 * the organizer's own reader and for one who sees GatherPress's cached
+	 * responses.
+	 */
+	public function test_single_rsvp_check_agrees_with_the_list() {
+		$event_id       = $this->create_event();
+		$other_event_id = $this->create_event();
+		$expected       = array();
+
+		$expected['attending']     = array( $this->rsvp( $event_id )[1], true );
+		$expected['waiting list']  = array( $this->rsvp( $event_id, 'waiting_list' )[1], true );
+		$expected['not attending'] = array( $this->rsvp( $event_id, 'not_attending' )[1], false );
+		$expected['another event'] = array( $this->rsvp( $other_event_id )[1], false );
+		$expected['a comment']     = array( self::factory()->comment->create( array( 'comment_post_ID' => $event_id ) ), false );
+		$expected['no such ID']    = array( 999999999, false );
+
+		foreach ( array( 'hold', 'spam', 'trash' ) as $status ) {
+			$comment_id = $this->rsvp( $event_id )[1];
+			wp_set_comment_status( $comment_id, $status );
+			$expected[ $status ] = array( $comment_id, false );
+		}
+
+		// Someone removed from the group.
+		list( $removed_id, $removed_rsvp ) = $this->rsvp( $event_id );
+		remove_user_from_blog( $removed_id, get_current_blog_id() );
+		$expected['removed member'] = array( $removed_rsvp, null );
+
+		// An RSVP that outlived the account.
+		list( , $orphan_rsvp ) = $this->rsvp( $event_id );
+		global $wpdb;
+		$wpdb->update( $wpdb->comments, array( 'user_id' => 999999999 ), array( 'comment_ID' => $orphan_rsvp ) );
+		clean_comment_cache( $orphan_rsvp );
+		$expected['deleted account'] = array( $orphan_rsvp, false );
+
+		list( , $anonymous_rsvp ) = $this->rsvp( $event_id );
+		update_comment_meta( $anonymous_rsvp, 'gatherpress_rsvp_anonymous', 1 );
+		$expected['anonymous'] = array( $anonymous_rsvp, true );
+
+		// RSVPs without an account: by email, and with nobody behind them.
+		foreach ( array( 'guest@example.org', '' ) as $email ) {
+			$comment_id = wp_insert_comment(
+				array(
+					'comment_post_ID'      => $event_id,
+					'comment_type'         => Rsvp::COMMENT_TYPE,
+					'comment_author_email' => $email,
+					'comment_approved'     => 1,
+				)
+			);
+			wp_set_object_terms( $comment_id, 'attending', Rsvp_Status::TAXONOMY );
+			$expected[ "email '$email'" ] = array( $comment_id, '' !== $email );
+		}
+
+		$comment_id = wp_insert_comment(
+			array(
+				'comment_post_ID'  => $event_id,
+				'comment_type'     => Rsvp::COMMENT_TYPE,
+				'comment_approved' => 1,
+				'user_id'          => self::factory()->user->create(),
+			)
+		);
+		$expected['no status'] = array( $comment_id, false );
+
+		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+
+		foreach ( array( $this->author_id, $editor_id ) as $reader_id ) {
+			wp_set_current_user( $reader_id );
+			$listed = wp_list_pluck( build_list( new Event( $event_id ), $event_id )['attendees'], 'commentId' );
+
+			foreach ( $expected as $case => list( $comment_id, $should_list ) ) {
+				$this->assertSame( in_array( $comment_id, $listed, true ), is_on_list( $event_id, $comment_id ), $case );
+
+				if ( null !== $should_list ) {
+					$this->assertSame( $should_list, is_on_list( $event_id, $comment_id ), $case );
+				}
+			}
+		}
+
+		$this->assertCount( count( $listed ), array_unique( $listed ) );
+	}
+
+	/**
+	 * The same on a series, where the list is one date's.
+	 */
+	public function test_single_rsvp_check_agrees_with_the_list_per_date() {
+		list( $event_id, $past, $past_rsvp, $future, $future_rsvp ) = $this->create_series();
+
+		foreach ( array( $past, $future ) as $occurrence ) {
+			Context::set( Occurrences::get( $event_id, $occurrence->recurrence_id ) );
+			$listed = wp_list_pluck( build_list( new Event( $event_id ), $event_id )['attendees'], 'commentId' );
+
+			foreach ( array( $past_rsvp, $future_rsvp ) as $comment_id ) {
+				$this->assertSame( in_array( $comment_id, $listed, true ), is_on_list( $event_id, $comment_id ) );
+			}
+
+			$this->assertCount( 1, $listed );
+			$this->assertSame( $listed, build_changes( new Event( $event_id ), $event_id )['attending'] );
+			Context::set( null );
+		}
+	}
+
+	/**
+	 * Dispatch a toggle that asks for the compact response.
+	 */
+	private function toggle_compact( int $event_id, int $comment_id, bool $checked_in ): \WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', "/wporg-groups/v1/event/{$event_id}/check-in/{$comment_id}" );
+		$request->set_body_params(
+			array(
+				'checked_in' => $checked_in,
+				'compact'    => true,
+			)
+		);
+
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * The compact response says the same as the full list, including what
+	 * another organizer changed since the page loaded.
+	 */
+	public function test_compact_response_matches_the_list() {
+		$event_id            = $this->create_event();
+		list( , $mine )      = $this->rsvp( $event_id );
+		list( , $theirs )    = $this->rsvp( $event_id );
+		list( , $no_show )   = $this->rsvp( $event_id );
+		list( , $waiting )   = $this->rsvp( $event_id, 'waiting_list' );
+		list( , $declined )  = $this->rsvp( $event_id, 'not_attending' );
+		list( , $untouched ) = $this->rsvp( $event_id );
+
+		( new Check_In_Flag( $theirs ) )->add();
+		( new Check_In_Flag( $waiting ) )->add();
+		( new No_Show_Flag( $no_show ) )->add();
+		$this->walk_in_count( $event_id, 3 );
+
+		$response = $this->toggle_compact( $event_id, $mine, true );
+		$changes  = $response->get_data();
+		$list     = build_list( new Event( $event_id ), $event_id );
+		$ids      = static fn( array $where ): array => array_values( wp_list_pluck( wp_list_filter( $list['attendees'], $where ), 'commentId' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayNotHasKey( 'attendees', $changes );
+		$this->assertEqualsCanonicalizing( $ids( array( 'status' => 'attending' ) ), $changes['attending'] );
+		$this->assertEqualsCanonicalizing( $ids( array( 'status' => 'waiting_list' ) ), $changes['waitingList'] );
+		$this->assertEqualsCanonicalizing( $ids( array( 'checkedIn' => true ) ), $changes['checkedIn'] );
+		$this->assertEqualsCanonicalizing( array( $mine, $theirs, $waiting ), $changes['checkedIn'] );
+		$this->assertSame( array( $no_show ), $changes['noShow'] );
+		$this->assertNotContains( $declined, array_merge( $changes['attending'], $changes['waitingList'] ) );
+		$this->assertContains( $untouched, $changes['attending'] );
+		$this->assertSame( 3, $changes['walkInsWithoutAccount'] );
+		$this->assertTrue( $changes['isOpen'] );
+
+		$changes = $this->toggle_compact( $event_id, $mine, false )->get_data();
+		$this->assertEqualsCanonicalizing( array( $theirs, $waiting ), $changes['checkedIn'] );
+	}
+
+	/**
+	 * Refusals are the same whichever response was asked for.
+	 */
+	public function test_compact_request_is_refused_the_same() {
+		$event_id             = $this->create_event();
+		list( , $comment_id ) = $this->rsvp( $event_id, 'not_attending' );
+
+		$this->assertSame( 404, $this->toggle_compact( $event_id, $comment_id, true )->get_status() );
+		$this->assertFalse( is_checked_in( $comment_id ) );
+	}
+
+	/**
+	 * A tap costs the same number of queries at any size of event.
+	 */
+	public function test_compact_check_in_does_not_read_every_attendee() {
+		global $wpdb;
+
+		$queries = array();
+
+		// The first check-in on a site also creates the flag's term.
+		$event_id = $this->create_event();
+		$this->toggle( $event_id, $this->rsvp( $event_id )[1], true );
+
+		foreach ( array( 3, 15 ) as $size ) {
+			$event_id = $this->create_event();
+
+			for ( $i = 0; $i < $size; $i++ ) {
+				list( , $comment_id ) = $this->rsvp( $event_id );
+			}
+
+			wp_cache_flush();
+			wp_set_current_user( $this->author_id );
+			$before = $wpdb->num_queries;
+			$this->assertSame( 200, $this->toggle_compact( $event_id, $comment_id, true )->get_status() );
+			$queries[] = $wpdb->num_queries - $before;
+		}
+
+		$this->assertSame( $queries[0], $queries[1] );
 	}
 
 	/**
@@ -797,6 +996,27 @@ class Test_Groups_Check_In extends Groups_TestCase {
 
 		$this->assertNull( $events[ $unchecked_event ]['counts']['checked_in'] );
 		$this->assertSame( array( null ), array_column( $events[ $unchecked_event ]['rsvps'], 'checked_in' ) );
+	}
+
+	/**
+	 * The count can answer with the compact response too.
+	 */
+	public function test_compact_walk_in_count() {
+		$event_id             = $this->create_event();
+		list( , $comment_id ) = $this->rsvp( $event_id );
+
+		$request = new WP_REST_Request( 'POST', "/wporg-groups/v1/event/{$event_id}/walk-in-count" );
+		$request->set_body_params(
+			array(
+				'count'   => 2,
+				'compact' => true,
+			)
+		);
+		$data = rest_do_request( $request )->get_data();
+
+		$this->assertArrayNotHasKey( 'attendees', $data );
+		$this->assertSame( array( $comment_id ), $data['attending'] );
+		$this->assertSame( 2, $data['walkInsWithoutAccount'] );
 	}
 
 	/**

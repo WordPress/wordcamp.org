@@ -50,6 +50,70 @@ export function withCheckIn( list, commentId, checkedIn ) {
 }
 
 /**
+ * The list brought up to date from a compact response, which names RSVPs by
+ * ID only. Rows no longer on the list are dropped; someone new has no row to
+ * show until the full list is loaded, see `unknownRsvps()`.
+ *
+ * @param {Object}      list    List as returned by the API.
+ * @param {Object}      changes Compact response.
+ * @param {Set<number>} keep    RSVPs whose check-in changed here after the
+ *                              request was sent, so this side is the newer one.
+ * @return {Object} Updated list.
+ */
+export function withChanges( list, changes, keep = new Set() ) {
+	const waiting = new Set( changes.waitingList );
+	const listed = new Set( [ ...changes.attending, ...changes.waitingList ] );
+	const checkedIn = new Set( changes.checkedIn );
+	const noShow = new Set( changes.noShow );
+
+	const attendees = list.attendees
+		.filter( ( { commentId } ) => listed.has( commentId ) )
+		.map( ( attendee ) => ( {
+			...attendee,
+			status: waiting.has( attendee.commentId ) ? 'waiting_list' : 'attending',
+			checkedIn: keep.has( attendee.commentId ) ? attendee.checkedIn : checkedIn.has( attendee.commentId ),
+			noShow: noShow.has( attendee.commentId ),
+		} ) );
+
+	return {
+		...list,
+		attendees,
+		checkedInCount: attendees.filter( ( attendee ) => attendee.checkedIn ).length,
+		walkInsWithoutAccount: changes.walkInsWithoutAccount,
+		isOpen: changes.isOpen,
+	};
+}
+
+/**
+ * A full list from the API, with the check-ins changed here after it was
+ * asked for left as they are.
+ *
+ * @param {Object|null} current List on screen, if any.
+ * @param {Object}      fresh   List as returned by the API.
+ * @param {Set<number>} keep    RSVPs to keep as they are on screen.
+ * @return {Object} Updated list.
+ */
+export function withFreshList( current, fresh, keep = new Set() ) {
+	return ( current?.attendees || [] )
+		.filter( ( attendee ) => keep.has( attendee.commentId ) )
+		.reduce( ( list, attendee ) => withCheckIn( list, attendee.commentId, attendee.checkedIn ), fresh );
+}
+
+/**
+ * RSVPs a compact response names that the list has no row for, such as a
+ * walk-in another organizer added.
+ *
+ * @param {Object} list    List as returned by the API.
+ * @param {Object} changes Compact response.
+ * @return {number[]} RSVP comment IDs.
+ */
+export function unknownRsvps( list, changes ) {
+	const known = new Set( list.attendees.map( ( attendee ) => attendee.commentId ) );
+
+	return [ ...changes.attending, ...changes.waitingList ].filter( ( id ) => ! known.has( id ) );
+}
+
+/**
  * How many people "Check in everyone" would check in: those who RSVP'd
  * attending and aren't checked in yet. The waiting list, and anyone marked
  * as a no-show in wp-admin, are left to be checked in one by one, as on the

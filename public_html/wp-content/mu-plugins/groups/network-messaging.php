@@ -273,16 +273,13 @@ function get_group_choices(): array {
 /**
  * Get one page of recipients from a single group.
  *
- * @param int      $site_id  Group site ID.
- * @param string   $audience One of the `AUDIENCE_*` constants.
- * @param int      $number   Maximum users to return.
- * @param int      $offset   Users to skip.
- * @param int|null $found    Set to the number of users the page held, before
- *                           those without a valid email are dropped. Advance
- *                           the offset by this, not by the number returned.
+ * @param int    $site_id  Group site ID.
+ * @param string $audience One of the `AUDIENCE_*` constants.
+ * @param int    $number   Maximum users to return.
+ * @param int    $offset   Users to skip.
  * @return array<int, array{email: string, name: string}>
  */
-function get_site_recipients( int $site_id, string $audience, int $number, int $offset = 0, ?int &$found = null ): array {
+function get_site_recipients( int $site_id, string $audience, int $number, int $offset = 0 ): array {
 	$args = array(
 		'blog_id' => $site_id,
 		'number'  => $number,
@@ -299,15 +296,9 @@ function get_site_recipients( int $site_id, string $audience, int $number, int $
 		$args['meta_value'] = Member_Joined\SOURCE_IMPORT; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_query_meta_value
 	}
 
-	$users      = get_users( $args );
-	$found      = count( $users );
 	$recipients = array();
 
-	foreach ( $users as $user ) {
-		if ( ! is_email( $user->user_email ) ) {
-			continue;
-		}
-
+	foreach ( get_users( $args ) as $user ) {
 		$recipients[] = array(
 			'email' => $user->user_email,
 			'name'  => $user->display_name,
@@ -507,15 +498,13 @@ function process_batch(): void {
 				++$processed;
 
 				$site_id = (int) $job['pending_sites'][0];
-				$batch   = get_site_recipients( $site_id, $job['audience'], BATCH_SIZE, $job['site_offset'], $found );
+				$batch   = get_site_recipients( $site_id, $job['audience'], BATCH_SIZE, $job['site_offset'] );
 
-				// Page on the users the query returned, not the valid emails, so a
-				// page of invalid emails does not end the group early.
-				if ( 0 === $found ) {
+				if ( empty( $batch ) ) {
 					array_shift( $job['pending_sites'] );
 					$job['site_offset'] = 0;
 				} else {
-					$job['site_offset'] += $found;
+					$job['site_offset'] += count( $batch );
 					$job['queue']        = $batch;
 				}
 
@@ -527,7 +516,9 @@ function process_batch(): void {
 
 			++$processed;
 
-			if ( isset( $job['sent'][ $key ] ) ) {
+			// Invalid emails are dropped here, not in `get_site_recipients()`, so
+			// `site_offset` counts every user the query returned.
+			if ( isset( $job['sent'][ $key ] ) || ! is_email( $recipient['email'] ) ) {
 				continue;
 			}
 

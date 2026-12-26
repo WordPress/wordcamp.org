@@ -49,7 +49,7 @@ function render( $attributes ) {
 
 	$container_classes = array(
 		'wordcamp-organizers',
-		sanitize_html_class( $attributes['className'] ),
+		$attributes['className'],
 	);
 
 	if ( ! empty( $attributes['align'] ) ) {

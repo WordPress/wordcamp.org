@@ -299,10 +299,6 @@ function get_site_recipients( int $site_id, string $audience, int $number, int $
 	$recipients = array();
 
 	foreach ( get_users( $args ) as $user ) {
-		if ( ! is_email( $user->user_email ) ) {
-			continue;
-		}
-
 		$recipients[] = array(
 			'email' => $user->user_email,
 			'name'  => $user->display_name,
@@ -520,7 +516,9 @@ function process_batch(): void {
 
 			++$processed;
 
-			if ( isset( $job['sent'][ $key ] ) ) {
+			// Invalid emails are dropped here, not in `get_site_recipients()`, so
+			// `site_offset` counts every user the query returned.
+			if ( isset( $job['sent'][ $key ] ) || ! is_email( $recipient['email'] ) ) {
 				continue;
 			}
 

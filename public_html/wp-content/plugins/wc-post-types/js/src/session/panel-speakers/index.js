@@ -60,7 +60,8 @@ export default compose( [
 			{
 				status: 'any',
 				per_page: -1,
-				_embed: true,
+				// Only what the picker shows. Full records are megabytes on a large camp.
+				_fields: 'id,title',
 			}
 		);
 

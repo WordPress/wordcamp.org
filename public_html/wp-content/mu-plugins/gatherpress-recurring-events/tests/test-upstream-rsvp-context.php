@@ -74,6 +74,36 @@ final class Test_Upstream_Rsvp_Context extends WP_UnitTestCase {
 		parent::tearDown();
 	}
 
+	/**
+	 * The groups' event cards count RSVPs without GatherPress's roster, and
+	 * still count only the date in context.
+	 */
+	public function test_event_card_counts_only_the_date_in_context(): void {
+		$series = $this->create_series_with_rsvps();
+		$block  = sprintf( '<!-- wp:gatherpress/rsvp-count {"postId":%d} /-->', $series['post_id'] );
+
+		Context::set( $series['dates'][1] );
+		( new Rsvp( $series['post_id'] ) )->save( $series['first_user'], 'attending' );
+
+		// Without a date, all three RSVPs of the series.
+		foreach ( array( 1, 2, 0, null ) as $index => $on_date ) {
+			Context::set( null === $on_date ? null : $series['dates'][ $index ] );
+
+			$expected = $on_date ?? 3;
+			$counted  = \WordCamp\Groups\Frontend\RSVP_Count\count_responses( $series['post_id'] );
+			$output   = do_blocks( $block );
+
+			$this->assertSame( $expected, $counted['attending']['count'] );
+			$this->assertSame( $expected, ( new Rsvp( $series['post_id'] ) )->responses()['attending']['count'] );
+
+			if ( $expected ) {
+				$this->assertStringContainsString( sprintf( '&quot;attending&quot;:%d', $expected ), $output );
+			} else {
+				$this->assertSame( '', $output );
+			}
+		}
+	}
+
 	/** Answers with the roster of the date the request names, not the series'. */
 	public function test_responses_are_scoped_to_the_requested_occurrence(): void {
 		$series = $this->create_series_with_rsvps();

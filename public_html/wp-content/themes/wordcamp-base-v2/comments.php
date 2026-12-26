@@ -30,8 +30,23 @@ if ( post_password_required() ) {
 	<?php if ( have_comments() ) : ?>
 		<h2 class="comments-title">
 			<?php
-				printf( _n( 'One thought on &ldquo;%2$s&rdquo;', '%1$s thoughts on &ldquo;%2$s&rdquo;', get_comments_number(), 'wordcamporg' ),
-					number_format_i18n( get_comments_number() ), '<span>' . get_the_title() . '</span>' );
+			$comments_number = (int) get_comments_number();
+			$comments_post   = '<span>' . get_the_title() . '</span>';
+
+			if ( 1 === $comments_number ) {
+				printf(
+					/* translators: %s: Post title. */
+					wp_kses_post( __( 'One thought on &ldquo;%s&rdquo;', 'wordcamporg' ) ),
+					wp_kses_post( $comments_post )
+				);
+			} else {
+				printf(
+					/* translators: 1: Number of comments, 2: Post title. */
+					wp_kses_post( _n( '%1$s thought on &ldquo;%2$s&rdquo;', '%1$s thoughts on &ldquo;%2$s&rdquo;', $comments_number, 'wordcamporg' ) ),
+					esc_html( number_format_i18n( $comments_number ) ),
+					wp_kses_post( $comments_post )
+				);
+			}
 			?>
 		</h2>
 

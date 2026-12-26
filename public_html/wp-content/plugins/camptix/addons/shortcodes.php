@@ -270,27 +270,23 @@ class CampTix_Addon_Shortcodes extends CampTix_Addon {
 
 		$questions = $this->get_questions_from_titles( $attr['questions'] );
 
-		$paged   = 0;
-		$printed = 0;
-
 		ob_start();
 		?>
 		<div id="tix-attendees">
 			<ul class="tix-attendee-list tix-columns-<?php echo absint( $attr['columns'] ); ?>">
 				<?php
-				while ( true && $printed < $attr['posts_per_page'] ) {
-					$paged ++;
+				$attendees = array();
 
+				if ( $attr['posts_per_page'] > 0 ) {
 					$attendee_args = apply_filters(
 						'camptix_attendees_shortcode_query_args',
 						array_merge(
 							array(
-								'post_type'      => 'tix_attendee',
-								'posts_per_page' => 200,
-								'post_status'    => array( 'publish', 'pending' ),
-								'paged'          => $paged,
-								'order'          => $attr['order'],
-								'orderby'        => $attr['orderby'],
+								'post_type'        => 'tix_attendee',
+								'posts_per_page'   => $attr['posts_per_page'],
+								'post_status'      => array( 'publish', 'pending' ),
+								'order'            => $attr['order'],
+								'orderby'          => $attr['orderby'],
 								'fields'           => 'ids', // ! no post objects
 								'cache_results'    => false,
 								'suppress_filters' => false, // Required for posts_orderby filter.
@@ -313,29 +309,28 @@ class CampTix_Addon_Shortcodes extends CampTix_Addon {
 						add_filter( 'posts_orderby', $collate_filter );
 					}
 
+					// Get every ID at once. Paging here would repeat the whole filtered sort for each page.
 					$attendees = get_posts( $attendee_args );
 
 					if ( $collate_filter ) {
 						remove_filter( 'posts_orderby', $collate_filter );
 					}
+				}
 
-					if ( ! is_array( $attendees ) || count( $attendees ) < 1 ) {
-						break; // life saver!
-					}
+				// Load the data in batches, to keep memory use down on large events.
+				foreach ( array_chunk( $attendees, 200 ) as $attendee_ids ) {
+					// Callbacks on `get_post_metadata` can ask for the post, so avoid a query for each attendee.
+					_prime_post_caches( $attendee_ids, false, false );
 
 					// Disable object cache for prepared metadata.
-					$camptix->filter_post_meta = $camptix->prepare_metadata_for( $attendees );
+					$camptix->filter_post_meta = $camptix->prepare_metadata_for( $attendee_ids );
 
-					foreach ( $attendees as $attendee_id ) {
+					foreach ( $attendee_ids as $attendee_id ) {
 						$attendee_answers = (array) get_post_meta( $attendee_id, 'tix_questions', true );
-						if ( $printed >= $attr['posts_per_page'] ) {
-							break;
-						}
 
 						// Skip attendees marked as private.
 						$privacy = get_post_meta( $attendee_id, 'tix_privacy', true );
 						if ( 'private' === $privacy ) {
-							$printed ++;
 							continue;
 						}
 
@@ -386,12 +381,10 @@ class CampTix_Addon_Shortcodes extends CampTix_Addon {
 						do_action( 'camptix_attendees_shortcode_item', $attendee_id );
 
 						echo '</li>';
-
-						$printed ++;
 					} // foreach
 
 					$camptix->filter_post_meta = false; // cleanup.
-				} // while true
+				} // foreach batch
 				?>
 			</ul>
 		</div>

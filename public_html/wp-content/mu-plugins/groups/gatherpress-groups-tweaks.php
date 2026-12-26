@@ -1593,3 +1593,62 @@ function exclude_rsvps_from_general_comment_queries( \WP_Comment_Query $query ):
 	}
 }
 add_action( 'pre_get_comments', __NAMESPACE__ . '\exclude_rsvps_from_general_comment_queries', 20 );
+
+/**
+ * Build GatherPress's settings pages once per request instead of on every call.
+ *
+ * GatherPress looks up its role names through the whole settings tree, and
+ * does so for every RSVP and again for every comparison while it sorts them.
+ * Each lookup rebuilds and translates every settings page, which took most of
+ * the time spent on a page listing a large event's attendees.
+ *
+ * The callbacks registered so far move behind a single one that remembers
+ * their result. Callbacks added later still run on every call, but one that is
+ * already registered can't be removed after this, so do that before
+ * `wp_loaded`. Only the latest result is kept, so that a job going through
+ * every group doesn't collect one per site.
+ *
+ * Not used in wp-admin, where GatherPress shows and saves these pages.
+ */
+function remember_gatherpress_settings_pages(): void {
+	global $wp_filter;
+
+	$original = $wp_filter['gatherpress_sub_pages'] ?? null;
+
+	if ( is_admin() || ! $original instanceof \WP_Hook || ! $original->has_filters() ) {
+		return;
+	}
+
+	$remembered_for = null;
+	$remembered     = null;
+
+	unset( $wp_filter['gatherpress_sub_pages'] );
+
+	add_filter(
+		'gatherpress_sub_pages',
+		static function ( ...$args ) use ( $original, &$remembered_for, &$remembered ) {
+			// Anything but GatherPress's own call, which starts from an empty list.
+			if ( array( array() ) !== $args ) {
+				return $original->apply_filters( $args[0], $args );
+			}
+
+			// What the pages depend on: the site, the language their labels
+			// are in, and the callbacks that can change the roles among them.
+			$current = array(
+				get_current_blog_id(),
+				determine_locale(),
+				$GLOBALS['wp_filter']['gatherpress_roles']->callbacks ?? array(),
+			);
+
+			if ( $current !== $remembered_for ) {
+				$remembered     = $original->apply_filters( array(), $args );
+				$remembered_for = $current;
+			}
+
+			return $remembered;
+		},
+		10,
+		PHP_INT_MAX
+	);
+}
+add_action( 'wp_loaded', __NAMESPACE__ . '\remember_gatherpress_settings_pages', PHP_INT_MAX );

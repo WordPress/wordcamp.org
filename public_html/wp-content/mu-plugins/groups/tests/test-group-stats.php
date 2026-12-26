@@ -263,65 +263,36 @@ class Test_Group_Stats extends Groups_TestCase {
 	}
 
 	/**
-	 * A run that slips into the next hour still refreshes the sites due in the hour it was late for.
+	 * The hourly event starts on the hour, and one that is off the hour is moved.
 	 *
-	 * @covers \WordCamp\Groups\Group_Stats\refresh_due_sites
+	 * @covers \WordCamp\Groups\Group_Stats\schedule_refresh
 	 */
-	public function test_late_run_refreshes_the_hour_it_missed() {
-		$due_at = strtotime( '2026-03-02 00:00:00 UTC' ) + ( $this->site_id % 24 ) * HOUR_IN_SECONDS;
-
-		Group_Stats\refresh_due_sites( $due_at - 30 * MINUTE_IN_SECONDS );
-		$this->assertSame( '', get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
-
-		// The run for the site's hour comes after that hour ends.
-		Group_Stats\refresh_due_sites( $due_at + HOUR_IN_SECONDS + 5 * MINUTE_IN_SECONDS );
-		$this->assertNotEmpty( get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
-	}
-
-	/**
-	 * Two runs in the same hour refresh its sites once.
-	 *
-	 * @covers \WordCamp\Groups\Group_Stats\refresh_due_sites
-	 */
-	public function test_second_run_in_the_same_hour_does_nothing() {
-		$due_at = strtotime( '2026-03-02 00:00:00 UTC' ) + ( $this->site_id % 24 ) * HOUR_IN_SECONDS;
-
-		Group_Stats\refresh_due_sites( $due_at + MINUTE_IN_SECONDS );
-		$this->assertNotEmpty( get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
-
-		delete_site_meta( $this->site_id, Group_Stats\META_KEY );
-
-		Group_Stats\refresh_due_sites( $due_at + 50 * MINUTE_IN_SECONDS );
-		$this->assertSame( '', get_site_meta( $this->site_id, Group_Stats\META_KEY, true ) );
-	}
-
-	/**
-	 * A site that throws does not stop the run, and the run still records its hours.
-	 *
-	 * @covers \WordCamp\Groups\Group_Stats\refresh_due_sites
-	 */
-	public function test_site_that_throws_does_not_hold_up_later_hours() {
-		$due_at = strtotime( '2026-03-02 00:00:00 UTC' ) + ( $this->site_id % 24 ) * HOUR_IN_SECONDS;
-		$site   = $this->site_id;
-		$die    = static function ( $meta_id, $object_id ) use ( $site ) {
-			if ( $site === (int) $object_id ) {
-				throw new \RuntimeException( 'Broken site.' );
-			}
-		};
-
-		Group_Stats\refresh_due_sites( $due_at - 30 * MINUTE_IN_SECONDS );
-		delete_site_meta( $this->site_id, Group_Stats\META_KEY );
-		add_action( 'added_blog_meta', $die, 10, 2 );
+	public function test_refresh_is_scheduled_on_the_hour() {
+		switch_to_blog( GROUPS_ROOT_BLOG_ID );
 
 		try {
-			Group_Stats\refresh_due_sites( $due_at + 2 * HOUR_IN_SECONDS + 5 * MINUTE_IN_SECONDS );
-		} finally {
-			remove_action( 'added_blog_meta', $die, 10 );
-		}
+			$on_the_hour = strtotime( '2026-03-02 05:00:00 UTC' );
 
-		$this->assertSame(
-			intdiv( $due_at, HOUR_IN_SECONDS ) + 2,
-			(int) get_option( Group_Stats\LAST_HOUR_OPTION )
-		);
+			// The event the first version scheduled, at whatever second it first loaded.
+			wp_clear_scheduled_hook( Group_Stats\CRON_HOOK );
+			wp_schedule_event( $on_the_hour - 2, 'hourly', Group_Stats\CRON_HOOK );
+
+			Group_Stats\schedule_refresh();
+
+			$next = wp_next_scheduled( Group_Stats\CRON_HOOK );
+			$this->assertSame( 0, $next % HOUR_IN_SECONDS );
+			$this->assertEqualsWithDelta( time(), $next, HOUR_IN_SECONDS );
+			$this->assertSame( 'hourly', wp_get_schedule( Group_Stats\CRON_HOOK ) );
+
+			// An event already on the hour is left alone.
+			wp_clear_scheduled_hook( Group_Stats\CRON_HOOK );
+			wp_schedule_event( $on_the_hour, 'hourly', Group_Stats\CRON_HOOK );
+
+			Group_Stats\schedule_refresh();
+
+			$this->assertSame( $on_the_hour, wp_next_scheduled( Group_Stats\CRON_HOOK ) );
+		} finally {
+			restore_current_blog();
+		}
 	}
 }

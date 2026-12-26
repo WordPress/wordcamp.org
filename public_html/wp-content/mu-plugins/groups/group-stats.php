@@ -45,13 +45,25 @@ add_action( REFRESH_HOOK, __NAMESPACE__ . '\refresh_site' );
 
 /**
  * Schedule the hourly refresh on the groups root.
+ *
+ * It runs on the hour, so a late run still falls in the hour it is for. An event
+ * that is off the hour is moved.
  */
 function schedule_refresh(): void {
-	if ( GROUPS_ROOT_BLOG_ID !== get_current_blog_id() || wp_next_scheduled( CRON_HOOK ) ) {
+	if ( GROUPS_ROOT_BLOG_ID !== get_current_blog_id() ) {
 		return;
 	}
 
-	wp_schedule_event( time(), 'hourly', CRON_HOOK );
+	$next = wp_next_scheduled( CRON_HOOK );
+
+	if ( $next && 0 === $next % HOUR_IN_SECONDS ) {
+		return;
+	}
+
+	$now = time();
+
+	wp_clear_scheduled_hook( CRON_HOOK );
+	wp_schedule_event( $now - $now % HOUR_IN_SECONDS, 'hourly', CRON_HOOK );
 }
 
 /**

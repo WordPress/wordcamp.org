@@ -1189,20 +1189,40 @@ class CampTix_Attendance extends CampTix_Addon {
 		$callback = function ( $clauses ) use ( $search ) {
 			global $wpdb;
 
-			$search = $wpdb->esc_like( wp_unslash( $search ) );
+			$email  = trim( wp_unslash( $search ) );
+			$search = '%' . $wpdb->esc_like( wp_unslash( $search ) ) . '%';
 
 			$clauses['join'] .= "
 				INNER JOIN $wpdb->postmeta tix_first_name ON ( ID = tix_first_name.post_id AND tix_first_name.meta_key = 'tix_first_name' )
 				INNER JOIN $wpdb->postmeta tix_last_name ON ( ID = tix_last_name.post_id AND tix_last_name.meta_key = 'tix_last_name' )
 			";
 
-			$clauses['where'] .= $wpdb->prepare( "
-				AND (
-					tix_first_name.meta_value LIKE '%%%s%%' OR
-					tix_last_name.meta_value LIKE '%%%s%%' OR
-					CONCAT( tix_first_name.meta_value, ' ', tix_last_name.meta_value ) LIKE '%%%s%%'
-				)
-			", $search, $search, $search );
+			$email_match = '';
+
+			// Only a complete address matches, so the link-only UI can't be used to discover emails.
+			if ( is_email( $email ) ) {
+				$clauses['join'] .= "
+					LEFT JOIN $wpdb->postmeta tix_email ON ( ID = tix_email.post_id AND tix_email.meta_key = 'tix_email' )
+					LEFT JOIN $wpdb->postmeta tix_receipt_email ON ( ID = tix_receipt_email.post_id AND tix_receipt_email.meta_key = 'tix_receipt_email' )
+				";
+
+				$email_match = $wpdb->prepare(
+					' OR LOWER( tix_email.meta_value ) = LOWER( %s ) OR LOWER( tix_receipt_email.meta_value ) = LOWER( %s )',
+					$email,
+					$email
+				);
+			}
+
+			$name_match = $wpdb->prepare(
+				"tix_first_name.meta_value LIKE %s OR
+				tix_last_name.meta_value LIKE %s OR
+				CONCAT( tix_first_name.meta_value, ' ', tix_last_name.meta_value ) LIKE %s",
+				$search,
+				$search,
+				$search
+			);
+
+			$clauses['where'] .= " AND ( $name_match $email_match )";
 
 			return $clauses;
 		};

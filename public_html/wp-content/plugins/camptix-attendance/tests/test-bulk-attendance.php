@@ -140,6 +140,34 @@ class Test_Bulk_Attendance extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Search finds attendees by their full email or the buyer's, in any case.
+	 */
+	public function test_query_search_matches_complete_email() {
+		$addon = $this->make_fixture();
+
+		update_post_meta( $this->fx['a2'], 'tix_email', 'grace@example.org' );
+		update_post_meta( $this->fx['a2'], 'tix_receipt_email', 'buyer@example.org' );
+		update_post_meta( $this->fx['a3'], 'tix_receipt_email', 'buyer@example.org' );
+		update_post_meta( $this->fx['draft'], 'tix_email', 'grace@example.org' );
+
+		$this->assertEqualSets( array( $this->fx['a2'] ), $addon->query_attendee_ids( $this->filters(), 'Grace@Example.org' ) );
+		$this->assertEqualSets( array( $this->fx['a2'], $this->fx['a3'] ), $addon->query_attendee_ids( $this->filters(), 'buyer@example.org' ) );
+	}
+
+	/**
+	 * Search does not match part of an email address.
+	 */
+	public function test_query_search_ignores_partial_email() {
+		$addon = $this->make_fixture();
+
+		update_post_meta( $this->fx['a2'], 'tix_email', 'grace@example.org' );
+
+		$this->assertSame( array(), $addon->query_attendee_ids( $this->filters(), 'grace@example' ) );
+		$this->assertSame( array(), $addon->query_attendee_ids( $this->filters(), 'race@example.org' ) );
+		$this->assertSame( array(), $addon->query_attendee_ids( $this->filters(), 'example.org' ) );
+	}
+
+	/**
 	 * Query returns empty when no tickets selected.
 	 */
 	public function test_query_returns_empty_when_no_tickets_selected() {

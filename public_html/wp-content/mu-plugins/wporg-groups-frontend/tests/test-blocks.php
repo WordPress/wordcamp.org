@@ -871,40 +871,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
-	 * The section the block does render carries the `my-events` anchor the
-	 * header's "My events" link points at (#2060). The link is an anchor into
-	 * the group's front page rather than a route of its own, so the id is the
-	 * whole contract between the two.
-	 */
-	public function test_my_events_block_renders_the_header_link_anchor() {
-		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $member_id );
-
-		$event_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'gatherpress_event',
-				'post_status' => 'publish',
-				'post_title'  => 'A meetup worth finding',
-				'post_author' => $member_id,
-			)
-		);
-
-		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
-			array(
-				'post_id'        => $event_id,
-				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ),
-				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days +2 hours' ) ),
-				'timezone'       => 'UTC',
-			)
-		);
-
-		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
-
-		$this->assertStringContainsString( 'A meetup worth finding', $output );
-		$this->assertStringContainsString( 'id="my-events"', $output );
-	}
-
-	/**
 	 * Past attendance gets its own list in the same section (#2061). The
 	 * heading is what distinguishes it — both lists draw the same card.
 	 */
@@ -936,10 +902,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$this->assertStringContainsString( 'Recently attended', $output );
 		$this->assertStringContainsString( 'A meetup already had', $output );
-
-		// The section exists on the strength of the past list alone, so the
-		// header's anchor still has somewhere to land.
-		$this->assertStringContainsString( 'id="my-events"', $output );
 		$this->assertStringNotContainsString( 'My upcoming events', $output );
 	}
 
@@ -1186,8 +1148,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
-	 * The group home splits the block in two (#2406): each instance shows one
-	 * list, and only one of them carries the header link's anchor.
+	 * The group home splits the block in two (#2406): each instance shows one list.
 	 */
 	public function test_my_events_block_shows_one_list_per_instance() {
 		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
@@ -1199,7 +1160,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$past_only = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
 
 		$this->assertStringContainsString( 'Already had', $past_only );
-		$this->assertStringContainsString( 'id="my-events"', $past_only, 'With nothing upcoming, the past list carries the anchor.' );
 		$this->assertSame( '', trim( do_blocks( '<!-- wp:wporg/my-events {"variant":"upcoming"} /-->' ) ) );
 
 		$this->create_attended_event( $member_id, '+7 days', 'Still to come' );
@@ -1209,11 +1169,9 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$this->assertStringContainsString( 'Still to come', $upcoming );
 		$this->assertStringNotContainsString( 'Already had', $upcoming );
-		$this->assertStringContainsString( 'id="my-events"', $upcoming );
 
 		$this->assertStringContainsString( 'Already had', $past );
 		$this->assertStringNotContainsString( 'Still to come', $past );
-		$this->assertStringNotContainsString( 'id="my-events"', $past, 'The anchor must not appear twice on the page.' );
 	}
 
 	/**

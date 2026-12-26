@@ -61,6 +61,10 @@ class CampTix_Plugin {
 	protected $order;
 	protected $tickets_url;
 	protected $flush_tickets_page;
+
+	// Sites whose ticket stats need a recount: blog ID => when that was queued. See queue_stats_recount().
+	protected $stats_recount_queue = array();
+
 	public $removed_shortcodes = array();
 
 	// Allow others to use this.
@@ -80,6 +84,9 @@ class CampTix_Plugin {
 
 	// How long past the 24 hours a draft is kept when its payment can't be looked up; see keep_draft_for_next_sweep().
 	public const DRAFT_LOOKUP_RETRY = 6 * HOUR_IN_SECONDS;
+
+	// How long attendee saves can put off the stats recount in a request that keeps running; see queue_stats_recount().
+	public const STATS_RECOUNT_MAX_WAIT = 10;
 
 	/**
 	 * Forward field_* method calls to admin_setup for backward compatibility.
@@ -123,6 +130,9 @@ class CampTix_Plugin {
 		add_action( 'init', array( $this, 'init' ) );
 		add_action( 'init', array( $this, 'schedule_events' ), 9 );
 		add_action( 'shutdown', array( $this, 'shutdown' ) );
+
+		// Late, because add-ons can still save attendees on shutdown (e.g. to release activity seats).
+		add_action( 'shutdown', array( $this, 'recount_queued_stats' ), 100 );
 	}
 
 	/**
@@ -189,7 +199,7 @@ class CampTix_Plugin {
 		add_action( 'transition_post_status', array( $this, 'transition_post_status' ), 10, 3 );
 		add_action( 'wp_ajax_camptix_client_stats', array( $this, 'process_client_stats' ) );
 		add_action( 'wp_ajax_nopriv_camptix_client_stats', array( $this, 'process_client_stats' ) );
-		add_action( 'edit_post_tix_attendee', array( $this, 'cron_camptix_stats_ticket_validation' ) );
+		add_action( 'edit_post_tix_attendee', array( $this, 'queue_stats_recount' ) );
 
 		// Notices, errors and infos, all in one.
 		add_action( 'camptix_notices', array( $this, 'do_notices' ) );
@@ -2112,9 +2122,51 @@ class CampTix_Plugin {
 	}
 
 	/**
-	 * Daily cron to ensure that the camtix_stats data is correct.
+	 * Recount the ticket stats once this request is done saving attendees.
 	 *
-	 * This is hooked onto both a daily cron, and the tix_ticket update hook.
+	 * The recount runs a query over the attendees for every ticket type, and a checkout saves each
+	 * attendee several times, some of them while other buyers wait on the checkout lock.
+	 *
+	 * A long cron or WP-CLI job recounts as it goes, so its stats don't wait for the job to end.
+	 */
+	public function queue_stats_recount() {
+		$blog_id = get_current_blog_id();
+
+		$this->stats_recount_queue[ $blog_id ] ??= time();
+
+		if ( time() - $this->stats_recount_queue[ $blog_id ] >= self::STATS_RECOUNT_MAX_WAIT ) {
+			unset( $this->stats_recount_queue[ $blog_id ] );
+			$this->cron_camptix_stats_ticket_validation();
+		}
+	}
+
+	/**
+	 * Run the recounts queued by queue_stats_recount(), on the sites they were queued for.
+	 */
+	public function recount_queued_stats() {
+		foreach ( array_keys( $this->stats_recount_queue ) as $blog_id ) {
+			unset( $this->stats_recount_queue[ $blog_id ] );
+
+			// The Stripe webhook runs on the root site and saves attendees of the site that sold the ticket.
+			$switched = get_current_blog_id() !== $blog_id;
+			if ( $switched ) {
+				switch_to_blog( $blog_id );
+				$this->load_options();
+			}
+
+			$this->cron_camptix_stats_ticket_validation();
+
+			if ( $switched ) {
+				restore_current_blog();
+				$this->load_options();
+			}
+		}
+	}
+
+	/**
+	 * Recalculate the sold and remaining stats from the attendees and tickets.
+	 *
+	 * Runs daily, and once per request that saves an attendee: see queue_stats_recount().
 	 */
 	public function cron_camptix_stats_ticket_validation() {
 		if ( $this->is_wordcamp_closed() ) {

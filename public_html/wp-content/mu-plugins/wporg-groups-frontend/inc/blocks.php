@@ -12,6 +12,7 @@ use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Rsvp;
 use WP_HTML_Tag_Processor;
 
+use function WordCamp\Groups\Frontend\Check_In\count_people;
 use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_count_label;
 
@@ -186,7 +187,7 @@ function hide_empty_rsvp_count( ?string $block_content, ?array $block ): ?string
  * @param array  $records       The event's attending RSVP records.
  */
 function render_past_rsvp_count( string $block_content, int $post_id, array $records ): string {
-	$count = count( get_attended_records( $post_id, $records ) );
+	$count = count_people( get_attended_records( $post_id, $records ) );
 	$tags  = new WP_HTML_Tag_Processor( $block_content );
 
 	if ( ! $count || ! $tags->next_tag() ) {

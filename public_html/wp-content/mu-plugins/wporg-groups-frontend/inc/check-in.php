@@ -450,6 +450,21 @@ function get_attended_records( int $event_id, array $records ): array {
 }
 
 /**
+ * Count the total people represented by RSVP records, guests included.
+ *
+ * @param array $records GatherPress RSVP records.
+ * @return int Total people count.
+ */
+function count_people( array $records ): int {
+	return array_sum(
+		array_map(
+			static fn( array $record ): int => 1 + (int) ( $record['guests'] ?? 0 ),
+			$records
+		)
+	);
+}
+
+/**
  * How many walk-ins without an account came to each date of an event.
  *
  * @param int $event_id Event post ID.
@@ -635,6 +650,7 @@ function build_list( Event $event, int $event_id ): array {
 			'login'     => $user ? $user->user_login : '',
 			'photo'     => (string) ( $record['photo'] ?? '' ),
 			'status'    => (string) ( $record['status'] ?? '' ),
+			'guests'    => (int) ( $record['guests'] ?? 0 ),
 			'checkedIn' => $checked_in,
 			'noShow'    => $no_show,
 		);

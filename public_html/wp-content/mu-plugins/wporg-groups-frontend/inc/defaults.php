@@ -44,6 +44,7 @@ use WordCamp\Groups\Frontend\Event_Language;
  *     language:string
  *     topics:string[]
  *     capacity:int
+ *     guest_limit:int
  * }
  */
 function get_default_event_data(): array {
@@ -63,6 +64,8 @@ function get_default_event_data(): array {
 		'topics'            => array(),
 		// No attendee limit unless the organizer sets one (#2254).
 		'capacity'          => 0,
+		// No guests unless the organizer allows them (#2394).
+		'guest_limit'       => 0,
 	);
 
 	$most_recent = get_most_recent_event_id();

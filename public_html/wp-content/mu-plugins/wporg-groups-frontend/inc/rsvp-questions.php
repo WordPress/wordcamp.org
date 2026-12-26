@@ -124,10 +124,17 @@ function guard_gatherpress_rsvp_route( array $endpoints ): array {
 				return $allowed;
 			}
 
+			$event_id    = (int) $request->get_param( 'post_id' );
+			$guest_limit = max( 0, (int) get_post_meta( $event_id, 'gatherpress_guest_limit', true ) );
+			$guests      = $request->has_param( 'guests' )
+				? min( absint( $request->get_param( 'guests' ) ), $guest_limit )
+				: null;
+
 			$in_window = check_rsvp(
-				(int) $request->get_param( 'post_id' ),
+				$event_id,
 				sanitize_key( (string) $request->get_param( 'status' ) ),
-				(int) $request->get_param( 'user_id' )
+				(int) $request->get_param( 'user_id' ),
+				$guests
 			);
 
 			if ( true !== $in_window ) {

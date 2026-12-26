@@ -12,6 +12,7 @@
 use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Rsvp;
 
+use function WordCamp\Groups\Frontend\Check_In\count_people;
 use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
 
 $event_post_id = ! empty( $block->context['postId'] )
@@ -41,7 +42,7 @@ if ( $is_past ) {
 	$records = get_attended_records( $event_post_id, $records );
 }
 
-$count = count( $records );
+$count = count_people( $records );
 
 // The sidebar already says "Be the first to RSVP", so an empty section here
 // would only repeat it.
@@ -77,7 +78,14 @@ $render_attendee = static function ( array $record ): void {
 				height="40"
 				loading="lazy"
 			/>
-			<span class="wporg-event-attendees__name"><?php echo esc_html( $record['name'] ?? '' ); ?></span>
+			<span class="wporg-event-attendees__info">
+				<span class="wporg-event-attendees__name"><?php echo esc_html( $record['name'] ?? '' ); ?></span>
+				<?php if ( ! empty( $record['guests'] ) ) : ?>
+					<span class="wporg-event-attendees__guests">
+						<?php echo esc_html( sprintf( _n( '+%s guest', '+%s guests', $record['guests'], 'wordcamporg' ), number_format_i18n( $record['guests'] ) ) ); ?>
+					</span>
+				<?php endif; ?>
+			</span>
 		</a>
 	</li>
 	<?php
@@ -88,10 +96,12 @@ $extra_attributes = array( 'class' => 'wporg-event-attendees' );
 // Only an upcoming event can change without a reload, so only it carries what
 // `view.js` needs to rebuild the list.
 if ( ! $is_past ) {
-	$extra_attributes['data-post-id']         = (string) $event_post_id;
-	$extra_attributes['data-heading-format']  = $heading_format;
-	$extra_attributes['data-show-all-format'] = $show_all_format;
-	$extra_attributes['data-visible-limit']   = (string) $visible_limit;
+	$extra_attributes['data-post-id']           = (string) $event_post_id;
+	$extra_attributes['data-heading-format']    = $heading_format;
+	$extra_attributes['data-show-all-format']   = $show_all_format;
+	$extra_attributes['data-visible-limit']     = (string) $visible_limit;
+	$extra_attributes['data-guest-format-one']  = __( '+%s guest', 'wordcamporg' );
+	$extra_attributes['data-guest-format-many'] = __( '+%s guests', 'wordcamporg' );
 }
 
 if ( ! $count ) {

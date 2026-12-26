@@ -156,21 +156,29 @@ function get_unavailable_message( int $event_id ): string {
  * Joining the waiting list counts as a new RSVP: GatherPress moves people on
  * it to attending when there's room.
  *
- * @param int    $event_id Event post ID.
- * @param string $status   The RSVP status being requested.
- * @param int    $user_id  Who is RSVPing. Defaults to the current user.
+ * @param int      $event_id Event post ID.
+ * @param string   $status   The RSVP status being requested.
+ * @param int      $user_id  Who is RSVPing. Defaults to the current user.
+ * @param int|null $guests   Requested guest count, or null when unchanged/omitted.
  * @return true|WP_Error True when the RSVP may be saved.
  */
-function check_rsvp( int $event_id, string $status, int $user_id = 0 ) {
+function check_rsvp( int $event_id, string $status, int $user_id = 0, ?int $guests = null ) {
 	if ( ! in_array( $status, array( 'attending', 'waiting_list' ), true ) ) {
 		return true;
 	}
 
-	$user_id  = $user_id ? $user_id : get_current_user_id();
-	$existing = $user_id ? ( ( new Rsvp( $event_id ) )->get( $user_id )['status'] ?? '' ) : '';
+	$user_id       = $user_id ? $user_id : get_current_user_id();
+	$existing_rsvp = $user_id ? ( new Rsvp( $event_id ) )->get( $user_id ) : null;
+	$existing      = $existing_rsvp['status'] ?? '';
 
 	if ( in_array( $existing, array( 'attending', 'waiting_list' ), true ) ) {
-		return true;
+		// Answers stay editable after RSVPs close, but changing guests changes
+		// the headcount and stays held to the RSVP window like a new RSVP.
+		$existing_guests = 'attending' === $existing ? (int) ( $existing_rsvp['guests'] ?? 0 ) : 0;
+
+		if ( null === $guests || 'attending' !== $status || $guests === $existing_guests ) {
+			return true;
+		}
 	}
 
 	$state = get_state( $event_id );

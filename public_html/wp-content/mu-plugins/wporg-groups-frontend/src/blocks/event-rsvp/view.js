@@ -136,6 +136,33 @@ store( 'wporg/event-rsvp', {
 		get cancelLabel() {
 			return isWaiting( getContext() ) ? label( 'leaveWaitingList' ) : label( 'cancelRsvp' );
 		},
+
+		get canEditGuests() {
+			const ctx = getContext();
+			return Number( ctx.guestLimit ) > 0 && ! isWaiting( ctx ) && ! ctx.rsvpUnavailable;
+		},
+
+		get showGuestsField() {
+			const ctx = getContext();
+			return (
+				Number( ctx.guestLimit ) > 0 &&
+				! isWaiting( ctx ) &&
+				( hasResponse( ctx ) || ! isFull( ctx ) )
+			);
+		},
+
+		get isGuestsDisabled() {
+			const ctx = getContext();
+			return hasResponse( ctx ) && !! ctx.rsvpUnavailable;
+		},
+
+		get showSaveDetails() {
+			const ctx = getContext();
+			return (
+				hasResponse( ctx ) &&
+				( !! ctx.hasQuestions || ( Number( ctx.guestLimit ) > 0 && ! isWaiting( ctx ) && ! ctx.rsvpUnavailable ) )
+			);
+		},
 	},
 
 	actions: {
@@ -199,8 +226,8 @@ store( 'wporg/event-rsvp', {
 				goToLoginUrl( ctx.loginUrl );
 				return;
 			}
-			// Questions to answer first: the modal is where they live.
-			if ( ctx.hasQuestions ) {
+			// Questions or guests to enter first: the modal is where they live.
+			if ( ctx.hasQuestions || ( Number( ctx.guestLimit ) > 0 && ! isFull( ctx ) ) ) {
 				openRsvpModal( ctx, ref );
 				return;
 			}
@@ -326,6 +353,11 @@ function openRsvpModal( ctx, trigger ) {
 	ctx.modalOpen = true;
 	document.body.style.overflow = 'hidden';
 
+	const guestsInput = modal.querySelector( '.wporg-event-rsvp__guests-input' );
+	if ( guestsInput ) {
+		guestsInput.value = String( Number( ctx.currentUserGuests ) || 0 );
+	}
+
 	const focusable = getFocusableElements( modal );
 	scheduleFocus( focusable[ 0 ] || modal );
 }
@@ -381,9 +413,13 @@ function scheduleFocus( element ) {
 function collectAnswers( block ) {
 	const answers = {};
 	const missingInputs = [];
+	let answersChanged = false;
 
 	block?.querySelectorAll( '.wporg-event-rsvp__question-input' ).forEach( ( input ) => {
 		const value = input.value.trim();
+		if ( value !== ( input.defaultValue ?? '' ).trim() ) {
+			answersChanged = true;
+		}
 		if ( ! value && input.required ) {
 			missingInputs.push( input );
 		}
@@ -392,7 +428,7 @@ function collectAnswers( block ) {
 		answers[ input.dataset.questionId ] = value;
 	} );
 
-	return { answers, missingRequired: 0 < missingInputs.length, missingInputs };
+	return { answers, answersChanged, missingRequired: 0 < missingInputs.length, missingInputs };
 }
 
 /**
@@ -416,6 +452,30 @@ function flagMissingAnswers( block, missingInputs ) {
 	} );
 
 	scheduleFocus( missingInputs[ 0 ] );
+}
+
+/**
+ * Read the guest count out of this block's modal, within the event's limit.
+ *
+ * @param {Element} block The `.wp-block-wporg-event-rsvp` element.
+ * @param {Object}  ctx   The block's interactivity context.
+ * @return {number} The number of guests to send.
+ */
+function collectGuests( block, ctx ) {
+	const limit = Number( ctx.guestLimit ) || 0;
+	const input = block?.querySelector( '.wporg-event-rsvp__guests-input' );
+
+	if ( ! input || limit <= 0 || isWaiting( ctx ) || ( ! hasResponse( ctx ) && isFull( ctx ) ) ) {
+		return 0;
+	}
+
+	const guests = parseInt( input.value, 10 );
+
+	if ( ! Number.isFinite( guests ) || guests < 0 ) {
+		return 0;
+	}
+
+	return Math.min( guests, limit );
 }
 
 async function doToggleRsvp( ctx, actionElement ) {
@@ -485,9 +545,11 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 	}
 
 	const block = actionElement?.closest( '.wp-block-wporg-event-rsvp' );
-	const { answers, missingRequired, missingInputs } = ctx.hasQuestions
+	const { answers, answersChanged, missingRequired, missingInputs } = ctx.hasQuestions
 		? collectAnswers( block )
-		: { answers: {}, missingRequired: false, missingInputs: [] };
+		: { answers: {}, answersChanged: false, missingRequired: false, missingInputs: [] };
+	const guestsDisabled = hasResponse( ctx ) && !! ctx.rsvpUnavailable;
+	const guests = guestsDisabled ? undefined : collectGuests( block, ctx );
 
 	// The server rejects this too — checking here just saves a round trip and
 	// keeps whatever the attendee already typed on screen.
@@ -508,6 +570,7 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 	const oldStatus = ctx.currentUserStatus;
 	const oldCount = ctx.attendingCount;
 	const oldWaiting = ctx.waitingCount;
+	const oldGuests = Number( ctx.currentUserGuests ) || 0;
 	if ( ! answersOnly ) {
 		applyOptimisticStatus( ctx, newStatus );
 		if ( ! ctx.modalOpen ) {
@@ -517,16 +580,36 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 	ctx.rsvpLoading = true;
 
 	try {
-		const data = await sendRsvp( ctx, newStatus, answers );
+		const data = await sendRsvp( ctx, newStatus, answers, guests );
+		const newGuests = Number( data.guests ) || 0;
+		const guestsChanged = guests !== undefined && newGuests !== oldGuests;
 
 		ctx.currentUserStatus = data.status;
+		ctx.currentUserGuests = newGuests;
 		ctx.attendingCount = data.responses.attending.count;
 		ctx.waitingCount = data.responses.waiting_list?.count ?? ctx.waitingCount;
-		ctx.rsvpNotice = answersOnly
-			? labelFromContext( ctx, 'answersSaved' )
-			: getRsvpSuccessNotice( ctx, data.status, oldStatus );
+
+		if ( answersOnly ) {
+			if ( ! ctx.hasQuestions || ( guestsChanged && ! answersChanged ) ) {
+				ctx.rsvpNotice = labelFromContext( ctx, 'guestsSaved' ) || labelFromContext( ctx, 'answersSaved' );
+			} else if ( guestsChanged && answersChanged ) {
+				ctx.rsvpNotice = labelFromContext( ctx, 'rsvpUpdated' ) || labelFromContext( ctx, 'answersSaved' );
+			} else {
+				ctx.rsvpNotice = labelFromContext( ctx, 'answersSaved' );
+			}
+		} else {
+			ctx.rsvpNotice = getRsvpSuccessNotice( ctx, data.status, oldStatus );
+		}
 		ctx.rsvpNoticeSuccess = true;
 		ctx.rsvpNoticeError = false;
+
+		block?.querySelectorAll( '.wporg-event-rsvp__question-input' ).forEach( ( input ) => {
+			input.defaultValue = input.value.trim();
+		} );
+		const guestsInput = block?.querySelector( '.wporg-event-rsvp__guests-input' );
+		if ( guestsInput ) {
+			guestsInput.value = String( newGuests );
+		}
 
 		// Organizers see answers and the waiting list inline in the attendee
 		// list, which the client-side refresh can't rebuild — reload so their
@@ -615,7 +698,7 @@ async function getNonce( apiBase ) {
  * status and the answers to the event's custom registration questions are
  * written in one request and required questions can block the RSVP.
  */
-async function sendRsvp( ctx, status, answers, retry = false ) {
+async function sendRsvp( ctx, status, answers, guests, retry = false ) {
 	const nonce = await getNonce( ctx.apiBase );
 	const resp = await sameOriginFetch( ctx.rsvpApi, {
 		method: 'POST',
@@ -624,12 +707,17 @@ async function sendRsvp( ctx, status, answers, retry = false ) {
 			'Content-Type': 'application/json',
 			'X-WP-Nonce': nonce,
 		},
-		body: JSON.stringify( { status, answers: answers || {}, recurrence_id: ctx.recurrenceId || undefined } ),
+		body: JSON.stringify( {
+			status,
+			answers: answers || {},
+			guests,
+			recurrence_id: ctx.recurrenceId || undefined,
+		} ),
 	} );
 
 	if ( resp.status === 403 && ! retry ) {
 		cachedNonce = null;
-		return sendRsvp( ctx, status, answers, true );
+		return sendRsvp( ctx, status, answers, guests, true );
 	}
 
 	const data = await resp.json();
@@ -690,8 +778,17 @@ async function refreshAttendees( ctx, actionElement ) {
 
 			list.innerHTML = records.length
 				? records
-						.map(
-							( record ) =>
+						.map( ( record ) => {
+							const guests = Number( record.guests ) || 0;
+							const guestFormat = 1 === guests ? ctx.guestFormatOne : ctx.guestFormatMany;
+							const guestsHtml =
+								guests > 0 && guestFormat
+									? '<span class="wporg-event-rsvp__attendee-guests">' +
+									  escHtml( formatLabel( guestFormat, [ formatNumber( guests ) ] ) ) +
+									  '</span>'
+									: '';
+
+							return (
 								'<a class="wporg-event-rsvp__attendee" href="' +
 								escAttr( record.profile ) +
 								'" target="_blank" rel="noopener">' +
@@ -702,8 +799,10 @@ async function refreshAttendees( ctx, actionElement ) {
 								'<span class="wporg-event-rsvp__attendee-name">' +
 								escHtml( record.name ) +
 								'</span>' +
+								guestsHtml +
 								'</div></a>'
-						)
+							);
+						} )
 						.join( '' )
 				: '<p class="wporg-event-rsvp__empty">' +
 				  escHtml( labelFromContext( ctx, 'emptyAttendees' ) ) +
@@ -712,7 +811,7 @@ async function refreshAttendees( ctx, actionElement ) {
 			const avatars = block.querySelector( '.wporg-event-rsvp__avatars' );
 			if ( avatars ) {
 				const visible = records.slice( 0, ctx.maxAvatars );
-				const overflow = Math.max( 0, data.data.attending.count - ctx.maxAvatars );
+				const overflow = Math.max( 0, records.length - ctx.maxAvatars );
 
 				avatars.innerHTML =
 					visible

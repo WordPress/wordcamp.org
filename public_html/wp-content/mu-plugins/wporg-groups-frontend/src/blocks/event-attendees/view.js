@@ -52,11 +52,28 @@ function renderAttendee( record ) {
 	avatar.height = 40;
 	avatar.loading = 'lazy';
 
+	const info = document.createElement( 'span' );
+	info.className = 'wporg-event-attendees__info';
+
 	const name = document.createElement( 'span' );
 	name.className = 'wporg-event-attendees__name';
 	name.textContent = record.name || '';
+	info.append( name );
 
-	link.append( avatar, name );
+	const guests = Number( record.guests ) || 0;
+	if ( guests > 0 ) {
+		const section = document.querySelector( '.wporg-event-attendees[data-guest-format-one]' );
+		const format = section?.dataset[ 1 === guests ? 'guestFormatOne' : 'guestFormatMany' ];
+		if ( format ) {
+			const suffix = document.createElement( 'span' );
+			suffix.className = 'wporg-event-attendees__guests';
+			suffix.textContent = formatCount( format, guests );
+			info.append( suffix );
+		}
+	}
+
+	link.append( avatar, info );
+
 	item.append( link );
 
 	return item;
@@ -69,7 +86,7 @@ function renderAttendee( record ) {
 export function render( section, records ) {
 	const { headingFormat, showAllFormat } = section.dataset;
 	const limit = Number( section.dataset.visibleLimit ) || 12;
-	const count = records.length;
+	const count = records.reduce( ( total, record ) => total + 1 + ( Number( record.guests ) || 0 ), 0 );
 
 	const list = document.createElement( 'ul' );
 	list.className = 'wporg-event-attendees__list';

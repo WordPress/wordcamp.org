@@ -4,10 +4,11 @@
  *
  * Every create, archive, reactivate, transfer decision, message and export
  * run is logged with who did it, when, and to which group. So is an
- * organizer removing a member (#2395) or messaging their whole group (#2409). It's an audit
- * trail now that Program Supporters use these tools as well as network admins
- * (#2294), and the source for crediting that work on WordPress.org profiles
- * later (#2075, #2076).
+ * organizer removing a member (#2395), a member's role changing (#2699), or an
+ * organizer messaging their whole group (#2409). It's an audit trail now that
+ * Program Supporters use these tools as well as network admins (#2294), and
+ * the source for crediting that work on WordPress.org profiles later (#2075,
+ * #2076).
  *
  * Each entry is a post of a non-public type on the Groups network's root
  * site, with the actor in its `_user_id` meta, so "everything user X did" is
@@ -35,6 +36,8 @@ use WordCamp\Logger;
 use WP_Error;
 use WP_Query;
 
+use function WordCamp\Groups\Frontend\Capabilities\get_role_tier_label;
+
 defined( 'WPINC' ) || die();
 
 const POST_TYPE = 'wporg_groups_action';
@@ -49,6 +52,7 @@ add_action( 'wporg_groups_ownership_transfer_rejected', __NAMESPACE__ . '\record
 add_action( 'wporg_groups_member_removed', __NAMESPACE__ . '\record_member_removed', 10, 3 );
 add_action( 'wporg_groups_member_banned', __NAMESPACE__ . '\record_member_banned', 10, 2 );
 add_action( 'wporg_groups_member_unbanned', __NAMESPACE__ . '\record_member_unbanned', 10, 2 );
+add_action( 'wporg_groups_member_role_changed', __NAMESPACE__ . '\record_role_changed', 10, 4 );
 add_action( 'wporg_groups_group_message_queued', __NAMESPACE__ . '\record_group_message', 10, 2 );
 
 /**
@@ -70,6 +74,7 @@ function get_action_labels(): array {
 		'member_removed'    => __( 'Removed a member', 'wordcamporg' ),
 		'member_banned'     => __( 'Banned a member', 'wordcamporg' ),
 		'member_unbanned'   => __( 'Lifted a ban', 'wordcamporg' ),
+		'role_changed'      => __( 'Changed a role', 'wordcamporg' ),
 		'group_messaged'    => __( 'Messaged their group', 'wordcamporg' ),
 	);
 }
@@ -237,6 +242,26 @@ function record_member_unbanned( int $site_id, int $user_id ): void {
 }
 
 /**
+ * Log a change to a member's role in a group.
+ *
+ * @param int    $site_id  Group site ID.
+ * @param int    $user_id  The member.
+ * @param string $old_role Their previous role.
+ * @param string $new_role Their new role.
+ */
+function record_role_changed( int $site_id, int $user_id, string $old_role, string $new_role ): void {
+	record(
+		'role_changed',
+		$site_id,
+		array(
+			'member_user_id' => $user_id,
+			'old_role'       => $old_role,
+			'new_role'       => $new_role,
+		)
+	);
+}
+
+/**
  * Log an organizer messaging their whole group.
  *
  * @param int    $site_id Group site ID.
@@ -380,6 +405,15 @@ function format_details( array $entry ): string {
 		case 'member_banned':
 		case 'member_unbanned':
 			return format_user( (int) ( $context['banned_user_id'] ?? 0 ) );
+
+		case 'role_changed':
+			return sprintf(
+				/* translators: 1: member, 2: previous role, 3: new role. */
+				__( '%1$s, from %2$s to %3$s', 'wordcamporg' ),
+				format_user( (int) ( $context['member_user_id'] ?? 0 ) ),
+				get_role_tier_label( $context['old_role'] ?? '' ),
+				get_role_tier_label( $context['new_role'] ?? '' )
+			);
 
 		case 'group_messaged':
 			return sprintf(

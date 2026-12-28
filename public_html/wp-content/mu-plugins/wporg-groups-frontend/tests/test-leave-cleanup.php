@@ -111,6 +111,23 @@ class Test_Groups_Leave_Cleanup extends Groups_TestCase {
 	}
 
 	/**
+	 * GatherPress refuses a new RSVP from someone whose old one is in the
+	 * trash, so leaving a group must not put it there: they may come back.
+	 */
+	public function test_can_rsvp_again_after_leaving_and_rejoining() {
+		$user_id  = $this->create_member();
+		$event_id = $this->create_event( false );
+
+		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $user_id, 'attending' );
+		$this->assertSame( 1, cancel_future_rsvps( $user_id ) );
+
+		$again = ( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $user_id, 'attending' );
+
+		$this->assertSame( 'attending', $again['status'] );
+		$this->assertSame( 1, $this->attending_count( $event_id ) );
+	}
+
+	/**
 	 * A waiting-list place is a seat too: holding one after leaving keeps
 	 * somebody else out of the event.
 	 */

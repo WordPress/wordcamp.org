@@ -696,6 +696,24 @@ class Test_Groups_Check_In extends Groups_TestCase {
 	}
 
 	/**
+	 * GatherPress refuses an RSVP from someone whose earlier one is in the
+	 * trash, unless an organizer makes it. Checking in a walk-in is that.
+	 */
+	public function test_walk_in_whose_rsvp_was_trashed() {
+		$event_id                     = $this->create_event();
+		list( $user_id, $comment_id ) = $this->rsvp( $event_id );
+		wp_trash_comment( $comment_id );
+
+		$response = $this->walk_in( $event_id, get_userdata( $user_id )->user_login );
+
+		$this->assertSame( 200, $response->get_status() );
+
+		$record = ( new Rsvp( $event_id ) )->get( $user_id );
+		$this->assertSame( 'attending', $record['status'] );
+		$this->assertTrue( is_checked_in( (int) $record['comment_id'] ) );
+	}
+
+	/**
 	 * A full event puts the walk-in on the waiting list, and they are still
 	 * checked in: check-in, not status, records that they came.
 	 */

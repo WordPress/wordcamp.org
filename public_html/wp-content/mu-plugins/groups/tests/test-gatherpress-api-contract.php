@@ -44,7 +44,7 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 		// `Rsvp` instance. It also renamed `Event::$event` to `Event::$post`,
 		// which check-in no longer reads, so no property is listed here.
 		'GatherPress\Core\Rsvp\Rsvp'        => array(
-			'methods'   => array( 'get', 'save', 'responses', 'is_enabled', 'check_waiting_list' ),
+			'methods'   => array( 'get', 'save', 'as_organizer', 'responses', 'is_enabled', 'check_waiting_list' ),
 			'constants' => array( 'COMMENT_TYPE' ),
 		),
 		'GatherPress\Core\Rsvp\Cache'       => array(

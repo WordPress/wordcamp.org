@@ -142,7 +142,8 @@ The group home shows a teaser of the group's About page between “My upcoming e
 ### Where a new feature goes
 
 - Something visitors use gets a page of its own, like Members and Contact.
-- The group home links to that page. It doesn't repeat it. A page linked from the home sidebar, like Contact, doesn't also need a local navigation item.
+- The group home links to that page. It doesn't repeat it.
+- The local navigation is for a group's main pages: All Events, Members, and Contact, plus the log in or log out link. Don't use it to link to a section of the group home.
 - Settings holds setup only. Lists that organizers work through, like contact messages, live in wp-admin, along with the setup for that list.
 - An action on one thing lives where that thing is shown, like the organizer tools on an event.
 

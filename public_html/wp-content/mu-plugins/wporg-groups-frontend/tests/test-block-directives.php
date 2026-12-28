@@ -108,9 +108,9 @@ class Test_Groups_Block_Directives extends Groups_TestCase {
 		);
 
 		if ( $filtered ) {
-			// Only KSES can catch the first, and only KSES repairs the second.
+			// Only KSES can catch the first, and only KSES repairs the second. Some versions drop it, so it has no closing tag.
 			$content[] = '<p><math><title /></math><b id="wp-interactivity-data">B</b></p>';
-			$content[] = '<span<i data-wp-init="actions.go">Malformed</i>';
+			$content[] = '<span<i data-wp-init="actions.go">Malformed';
 		}
 
 		$post = self::factory()->post->create_and_get(

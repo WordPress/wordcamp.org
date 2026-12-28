@@ -156,6 +156,10 @@ body .is-layout-flex.page-upcoming-title-past-wrapper {
 			}
 				}
 
+:is(:is(.wporg-events__cover .wp-block-columns) .wp-block-column):last-child {
+				position: relative;
+			}
+
 @media (min-width: 1440px) {
 
 :is(:is(.wporg-events__cover .wp-block-columns) .wp-block-column):last-child {
@@ -174,20 +178,39 @@ body .is-layout-flex.page-upcoming-title-past-wrapper {
 				display: block;
 			}
 
-.wporg-events__cover .wp-block-wporg-google-map {
+.wporg-events__cover .wp-block-wporg-google-map,.wporg-events__cover .wporg-events__map-placeholder {
 		height: 430px;
 	}
 
 @media (max-width: 599px) {
 
-.wporg-events__cover .wp-block-wporg-google-map {
+.wporg-events__cover .wp-block-wporg-google-map,.wporg-events__cover .wporg-events__map-placeholder {
 			height: 246px;
 	}
 		}
 
+.wporg-events__cover .wp-block-wporg-google-map {
+		position: relative;
+		z-index: 1;
+	}
+
 :is(.wporg-events__cover .wp-block-wporg-google-map) .wporg-google-map__container {
 			height: 100%;
+
+			/* Show the placeholder until the map draws over it. */
+			background-color: transparent;
 		}
+
+/* Larger than any map tile, so it's the page's LCP element instead of a tile that loads late. */
+
+.wporg-events__cover .wporg-events__map-placeholder {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		margin: 0;
+		object-fit: cover;
+	}
 
 @media (max-width: 781px) {
 

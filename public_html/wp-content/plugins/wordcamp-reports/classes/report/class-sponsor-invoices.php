@@ -363,68 +363,70 @@ class Sponsor_Invoices extends Date_Range {
 			return $qbo->error;
 		}
 
-		$indexed_invoice_ids = array_keys( $indexed_invoices );
+		return $this->normalize_payments( $payments, $indexed_invoices );
+	}
 
-		// Isolate the ID of the invoice each payment is for.
-		array_walk(
-			$payments,
-			function( &$payment ) use ( $indexed_invoice_ids ) {
-				$payment->invoice_id = 0;
-
-				if ( isset( $payment->Line ) ) {
-					if ( ! is_array( $payment->Line ) ) {
-						$payment->Line = array( $payment->Line );
-					}
-
-					foreach ( $payment->Line as $line ) {
-						if ( ! isset( $line->LinkedTxn ) ) {
-							continue;
-						}
-
-						if ( ! is_array( $line->LinkedTxn ) ) {
-							$line->LinkedTxn = array( $line->LinkedTxn );
-						}
-
-						foreach ( $line->LinkedTxn as $txn ) {
-							if ( 'Invoice' === $txn->TxnType && in_array( absint( $txn->TxnId ), $indexed_invoice_ids, true ) ) {
-								$payment->invoice_id = absint( $txn->TxnId );
-								break 2;
-							}
-						}
-					}
-				}
-			}
-		);
-
-		// Filter out payments that aren't for relevant invoices.
-		$payments = array_filter(
-			$payments,
-			function ( $payment ) {
-				if ( 0 !== $payment->invoice_id ) {
-					return true;
-				}
-
-				return false;
-			}
-		);
-
-		// Normalize data keys.
+	/**
+	 * Match payments to the invoices they're for, and normalize their data keys.
+	 *
+	 * @param array $payments         Payment objects from QBO.
+	 * @param array $indexed_invoices Relevant invoices that are indexed in the WordCamp system.
+	 *
+	 * @return array Payments that are for one of the relevant invoices.
+	 */
+	protected function normalize_payments( array $payments, array $indexed_invoices ) {
 		$normalized_payments = array();
 
 		foreach ( $payments as $payment ) {
+			$invoice_id = $this->get_payment_invoice_id( $payment, array_keys( $indexed_invoices ) );
+
+			// Skip payments that aren't for relevant invoices.
+			if ( ! $invoice_id ) {
+				continue;
+			}
+
 			$normalized_payments[] = array(
 				'date'          => $payment->TxnDate,
 				'type'          => 'Payment',
-				'invoice_id'    => $payment->invoice_id,
-				'wordcamp_name' => $indexed_invoices[ $payment->invoice_id ]['wordcamp_name'],
-				'sponsor_name'  => $indexed_invoices[ $payment->invoice_id ]['sponsor_name'],
-				'invoice_title' => $indexed_invoices[ $payment->invoice_id ]['invoice_title'],
+				'invoice_id'    => $invoice_id,
+				'wordcamp_name' => $indexed_invoices[ $invoice_id ]['wordcamp_name'],
+				'sponsor_name'  => $indexed_invoices[ $invoice_id ]['sponsor_name'],
+				'invoice_title' => $indexed_invoices[ $invoice_id ]['invoice_title'],
 				'currency'      => ( isset( $payment->CurrencyRef->value ) ) ? $payment->CurrencyRef->value : $payment->CurrencyRef,
 				'amount'        => $payment->TotalAmt,
 			);
 		}
 
 		return $normalized_payments;
+	}
+
+	/**
+	 * Get the ID of the relevant invoice that a payment is for.
+	 *
+	 * @param object $payment             Payment object from QBO.
+	 * @param array  $indexed_invoice_ids QBO IDs of the relevant invoices.
+	 *
+	 * @return int The QBO invoice ID, or 0 if the payment isn't for a relevant invoice.
+	 */
+	protected function get_payment_invoice_id( $payment, array $indexed_invoice_ids ) {
+		// QBO returns a lone item as an object rather than an array of one.
+		$lines = $payment->Line ?? array();
+		$lines = is_array( $lines ) ? $lines : array( $lines );
+
+		foreach ( $lines as $line ) {
+			$transactions = $line->LinkedTxn ?? array();
+			$transactions = is_array( $transactions ) ? $transactions : array( $transactions );
+
+			foreach ( $transactions as $transaction ) {
+				$transaction_id = absint( $transaction->TxnId );
+
+				if ( 'Invoice' === $transaction->TxnType && in_array( $transaction_id, $indexed_invoice_ids, true ) ) {
+					return $transaction_id;
+				}
+			}
+		}
+
+		return 0;
 	}
 
 	/**

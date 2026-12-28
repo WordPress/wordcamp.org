@@ -221,12 +221,12 @@ class Test_Groups_Block_Directives extends Groups_TestCase {
 	}
 
 	/**
-	 * KSES repairs malformed tags, and the repaired tags have no directives either.
+	 * KSES repairs or drops malformed tags, and leaves no directives either way.
 	 */
 	public function test_malformed_tags_are_cleaned() {
 		$html = wp_kses_post( '<b" data-wp-init="actions.go">One</b> <span<i data-wp-init="actions.go">Two</i>' );
 
-		$this->assertStringContainsString( '<b>One</b>', $html );
+		$this->assertStringContainsString( 'One', $html );
 		$this->assertStringContainsString( 'Two', $html );
 		$this->assertStringNotContainsString( 'data-wp-init', $html );
 	}

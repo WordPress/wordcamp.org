@@ -139,7 +139,11 @@ which tests publish through the same hook.
   and blocks needed matching checks in `save_rsvp()` and the block's
   `$is_closed`. For each new rule in the changelog (status, capacity,
   registration window), check whether our paths bypass the place
-  GatherPress enforces it.
+  GatherPress enforces it. The reverse happens too: 0.37.4 put a rule inside
+  `Rsvp::save()`, which refuses anyone whose RSVP is in the trash or spam, or
+  was unapproved, unless the caller uses `as_organizer()`. So saves an
+  organizer makes for someone else need that call, and our code must never
+  trash an RSVP it only means to cancel.
   **A class existing is not enough.** Verify every method/constant/property
   call site. A wrong-but-existing import (`Blocks\Event_Query` vs. the real
   `Event\Query`) passed every existence check across two versions and only
@@ -183,7 +187,7 @@ docker compose ps   # expect wordcamp.test + wordcamp.db running
 docker compose exec wordcamp.test wp plugin list --url=events.wordpress.test/group/sunshine-coast-qld/ | grep gatherpress
 # If missing/inactive:
 docker compose exec wordcamp.test wp plugin install \
-  https://github.com/GatherPress/gatherpress/releases/download/0.37.3/gatherpress.0.37.3.zip \
+  https://github.com/GatherPress/gatherpress/releases/download/0.37.4/gatherpress.0.37.4.zip \
   --activate --url=events.wordpress.test/group/sunshine-coast-qld/
 ```
 
@@ -225,7 +229,7 @@ front end) but is just unmigrated data:
 
 ```bash
 docker compose exec wordcamp.test wp plugin install \
-  https://github.com/GatherPress/gatherpress-alpha/releases/download/0.37.3/gatherpress-alpha.0.37.3.zip \
+  https://github.com/GatherPress/gatherpress-alpha/releases/download/0.37.4/gatherpress-alpha.0.37.4.zip \
   --activate --url=events.wordpress.test/group/sunshine-coast-qld/
 docker compose exec wordcamp.test wp gatherpress alpha fix --url=events.wordpress.test/group/sunshine-coast-qld/
 ```
@@ -773,5 +777,5 @@ current status before treating any as new:
 | Symptom | Exercised by | Notes |
 |---|---|---|
 | `my-events` empty for a creator who never RSVP'd | Section 3 as an event creator | RSVP-based by design; confirm it still matches the product decision. |
-| A departed member's RSVP still in `wp_comments` with `comment_approved = trash` | Section 3 leave-group, then inspect the comment rows | Expected. `Leave_Cleanup\cancel_future_rsvps()` uses `wp_delete_comment()` without force, matching GatherPress's `no_status` path (`Rsvp\Storage::save()`), so with trash enabled (default) it trashes. The seat is released either way (RSVP counts read approved comments only). `deleted_comment` doesn't fire, so the recurring-events occurrence mapping is cleaned when the trash is emptied. Past RSVPs kept on purpose (attendance history). |
+| A member who left before the 0.37.4 upgrade can't RSVP again to an event they had cancelled by leaving | Section 3 leave-group, rejoin, RSVP | `Leave_Cleanup\cancel_future_rsvps()` used to trash RSVPs, and 0.37.4 reads a trashed one as moderated. It now deletes them. Rows trashed earlier go when core empties the trash (30 days). Past RSVPs are kept on purpose (attendance history). |
 | `groups-site` activatable on non-groups-network sites | Not covered (network-admin action) | Try `wp theme activate groups-site --url=<non-groups-network-site>`; it should be blocked. |

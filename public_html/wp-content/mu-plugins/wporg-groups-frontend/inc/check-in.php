@@ -833,9 +833,10 @@ function add_walk_in( WP_REST_Request $request ) {
 	// Someone already attending or on the waiting list keeps their RSVP as it
 	// is; anyone else who turned up gets one. A full event may still put them
 	// on the waiting list, which doesn't matter here: they are checked in,
-	// and check-in is what records that they came.
+	// and check-in is what records that they came. Saved as an organizer, so
+	// someone a moderator took off the list earlier can be let in at the door.
 	if ( ! in_array( $status, array( 'attending', 'waiting_list' ), true ) ) {
-		$existing = $rsvp->save( $user->ID, 'attending' );
+		$existing = $rsvp->as_organizer()->save( $user->ID, 'attending' );
 	}
 
 	$comment = get_comment( (int) ( $existing['comment_id'] ?? 0 ) );

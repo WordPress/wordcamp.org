@@ -38,6 +38,7 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		$this->assertSame( 0, $settings['enable_anonymous_rsvp'] );
 		$this->assertSame( 0, $settings['enable_open_rsvp'] );
 		$this->assertSame( 'event', $settings['events_url'] );
+		$this->assertSame( 'topic', $settings['topics_url'] );
 	}
 
 	/**
@@ -97,6 +98,7 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 		$this->assertSame( 1, $settings['show_timezone'] );
 		$this->assertSame( 0, $settings['enable_open_rsvp'] );
 		$this->assertSame( 'event', $settings['events_url'] );
+		$this->assertSame( 'topic', $settings['topics_url'] );
 	}
 
 	/**

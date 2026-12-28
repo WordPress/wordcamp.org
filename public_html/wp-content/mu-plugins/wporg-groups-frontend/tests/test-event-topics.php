@@ -271,20 +271,44 @@ class Test_Groups_Event_Topics extends Groups_TestCase {
 	}
 
 	/**
-	 * The event page lists each topic, linked to the filtered archive, and
-	 * shows nothing when there are none.
+	 * The event page lists each topic, linked to its page, and shows nothing
+	 * when there are none.
 	 */
-	public function test_block_links_each_topic_to_the_filtered_archive() {
+	public function test_block_links_each_topic_to_its_page() {
 		$event_id = $this->create_event_with_topics( array( 'Block Themes' ) );
 
 		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
 		$markup = do_blocks( '<!-- wp:wporg/event-topics /-->' );
 
 		$this->assertStringContainsString( '>Block Themes</a>', $markup );
-		$this->assertStringContainsString( 'event_topic=block-themes', $markup );
+		$this->assertStringContainsString( esc_url( get_term_link( 'block-themes', self::TAXONOMY ) ), $markup );
 
 		set_event_topics( $event_id, array() );
 		$this->assertSame( '', do_blocks( '<!-- wp:wporg/event-topics /-->' ) );
+	}
+
+	/**
+	 * A topic's page has its own breadcrumb, a clickable description and a full card grid.
+	 */
+	public function test_topic_page() {
+		require_once SUT_WP_CONTENT_DIR . 'themes/groups-site/functions.php';
+		add_filter( 'wporg_block_site_breadcrumbs', 'WordCamp\\Groups\\Site\\filter_site_breadcrumbs' );
+		add_filter( 'term_description', 'WordCamp\\Groups\\Site\\link_topic_description_urls', 9, 3 );
+
+		$this->create_event_with_topics( array( 'Themes & Blocks' ) );
+		$term = get_term_by( 'slug', 'themes-blocks', self::TAXONOMY );
+		wp_update_term( $term->term_id, self::TAXONOMY, array( 'description' => 'News: https://example.org/a--b/640x480' ) );
+
+		// `go_to()` clears the screen first, and this suite defines `WP_ADMIN`.
+		add_action( 'parse_request', static fn() => set_current_screen( 'front' ) );
+		$this->go_to( home_url( '?' . self::TAXONOMY . '=themes-blocks' ) );
+		$breadcrumbs = apply_filters( 'wporg_block_site_breadcrumbs', array() );
+
+		$this->assertSame( array( get_bloginfo( 'name' ), 'Events', 'Themes & Blocks' ), wp_list_pluck( $breadcrumbs, 'title' ) );
+		$this->assertSame( get_post_type_archive_link( 'gatherpress_event' ), $breadcrumbs[1]['url'] );
+		$this->assertFalse( $breadcrumbs[2]['url'] );
+		$this->assertStringContainsString( '<a href="https://example.org/a--b/640x480"', do_blocks( '<!-- wp:term-description /-->' ) );
+		$this->assertSame( 12, $GLOBALS['wp_query']->get( 'posts_per_page' ) );
 	}
 
 	/**

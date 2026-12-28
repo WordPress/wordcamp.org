@@ -30,23 +30,26 @@ function bootstrap(): void {
  * @return array
  */
 function filter_site_image( $image ) {
-	$source = false;
+	$image_ids = array( get_cover_image_id() );
 
 	if ( is_tax( 'gatherpress_topic' ) ) {
-		$source = wp_get_attachment_image_src( get_topic_image_id( get_queried_object() ), 'large' );
+		array_unshift( $image_ids, get_topic_image_id( get_queried_object() ) );
 	}
 
-	$source = $source ?: wp_get_attachment_image_src( get_cover_image_id(), 'large' );
+	// Core reads an ID of 0 as the current post.
+	foreach ( array_filter( $image_ids ) as $image_id ) {
+		$source = wp_get_attachment_image_src( $image_id, 'large' );
 
-	if ( ! $source ) {
-		return $image;
+		if ( $source ) {
+			return array(
+				'src'    => $source[0],
+				'width'  => $source[1],
+				'height' => $source[2],
+			);
+		}
 	}
 
-	return array(
-		'src'    => $source[0],
-		'width'  => $source[1],
-		'height' => $source[2],
-	);
+	return $image;
 }
 
 /**

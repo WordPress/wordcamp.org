@@ -261,4 +261,38 @@ class Test_Group_Stats extends Groups_TestCase {
 
 		$this->assertSame( 'Online', Group_Stats\build_summary( $this->site_id )['location'] );
 	}
+
+	/**
+	 * The hourly event starts on the hour, and one that is off the hour is moved.
+	 *
+	 * @covers \WordCamp\Groups\Group_Stats\schedule_refresh
+	 */
+	public function test_refresh_is_scheduled_on_the_hour() {
+		switch_to_blog( GROUPS_ROOT_BLOG_ID );
+
+		try {
+			$on_the_hour = strtotime( '2026-03-02 05:00:00 UTC' );
+
+			// The event the first version scheduled, at whatever second it first loaded.
+			wp_clear_scheduled_hook( Group_Stats\CRON_HOOK );
+			wp_schedule_event( $on_the_hour - 2, 'hourly', Group_Stats\CRON_HOOK );
+
+			Group_Stats\schedule_refresh();
+
+			$next = wp_next_scheduled( Group_Stats\CRON_HOOK );
+			$this->assertSame( 0, $next % HOUR_IN_SECONDS );
+			$this->assertEqualsWithDelta( time(), $next, HOUR_IN_SECONDS );
+			$this->assertSame( 'hourly', wp_get_schedule( Group_Stats\CRON_HOOK ) );
+
+			// An event already on the hour is left alone.
+			wp_clear_scheduled_hook( Group_Stats\CRON_HOOK );
+			wp_schedule_event( $on_the_hour, 'hourly', Group_Stats\CRON_HOOK );
+
+			Group_Stats\schedule_refresh();
+
+			$this->assertSame( $on_the_hour, wp_next_scheduled( Group_Stats\CRON_HOOK ) );
+		} finally {
+			restore_current_blog();
+		}
+	}
 }

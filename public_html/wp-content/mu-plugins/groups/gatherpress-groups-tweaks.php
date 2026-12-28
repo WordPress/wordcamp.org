@@ -1126,6 +1126,18 @@ function apply_event_archive_main_query( \WP_Query $query ): void {
 add_action( 'pre_get_posts', __NAMESPACE__ . '\apply_event_archive_main_query', 5 );
 
 /**
+ * Show as many events per topic page as the events archive does, to fill its three-column grid.
+ *
+ * @param \WP_Query $query The query about to run.
+ */
+function set_topic_page_size( \WP_Query $query ): void {
+	if ( ! is_admin() && $query->is_main_query() && ! $query->is_feed() && $query->is_tax( 'gatherpress_topic' ) ) {
+		$query->set( 'posts_per_page', 12 );
+	}
+}
+add_action( 'pre_get_posts', __NAMESPACE__ . '\set_topic_page_size' );
+
+/**
  * Where an old Query Loop page link on the events archive now lives.
  *
  * Before the grid rendered from the main query, its Query Loop paginated with

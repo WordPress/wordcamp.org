@@ -244,7 +244,7 @@ add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\filter_ev
  * @param int $post_id The post whose featured image is being rendered.
  */
 function start_archive_event_card_image( $post_id ): void {
-	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
+	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_tax( 'gatherpress_topic' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
 		add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\archive_event_card_image_sizes' );
 	}
 }
@@ -902,6 +902,23 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 		);
 	}
 
+	if ( is_tax( 'gatherpress_topic' ) ) {
+		return array(
+			array(
+				'url'   => home_url( '/' ),
+				'title' => get_bloginfo( 'name', 'display' ),
+			),
+			array(
+				'url'   => get_post_type_archive_link( 'gatherpress_event' ) ?: home_url( '/event/' ),
+				'title' => __( 'Events', 'wordcamporg' ),
+			),
+			array(
+				'url'   => false,
+				'title' => html_entity_decode( single_term_title( '', false ) ),
+			),
+		);
+	}
+
 	$title = '';
 
 	if ( is_post_type_archive( 'gatherpress_event' ) ) {
@@ -921,6 +938,16 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 	return $breadcrumbs;
 }
 add_filter( 'wporg_block_site_breadcrumbs', __NAMESPACE__ . '\filter_site_breadcrumbs' );
+
+/**
+ * Link plain URLs in a topic's description, which organizers type into a plain text field.
+ *
+ * @param string $content The rendered term description block.
+ */
+function link_topic_description_urls( string $content ): string {
+	return is_tax( 'gatherpress_topic' ) ? make_clickable( $content ) : $content;
+}
+add_filter( 'render_block_core/term-description', __NAMESPACE__ . '\link_topic_description_urls' );
 
 /**
  * Inject the theme's custom GatherPress templates into the template hierarchy.

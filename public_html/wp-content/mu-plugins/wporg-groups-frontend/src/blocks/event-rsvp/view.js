@@ -6,7 +6,7 @@
  */
 
 import { getContext, getElement, store, withScope } from '@wordpress/interactivity';
-import { fetchGatherPressNonce, goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
+import { eventRoute, fetchGatherPressNonce, goToLoginUrl, restFetch } from '../../components/same-origin';
 
 const MAX_TIMEOUT = 2147483647;
 
@@ -462,8 +462,8 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 	if ( ! ctx.isMember && ctx.joinApi ) {
 		ctx.rsvpLoading = true;
 		try {
-			const nonce = await getNonce( ctx.apiBase );
-			const joinResp = await sameOriginFetch( ctx.joinApi, {
+			const nonce = await getNonce( ctx );
+			const joinResp = await restFetch( ctx.joinApi, '/wporg-groups/v1/members/join?source=rsvp', {
 				method: 'POST',
 				credentials: 'same-origin',
 				headers: { 'X-WP-Nonce': nonce },
@@ -602,11 +602,11 @@ function announceRsvpChange( ctx, data ) {
 	);
 }
 
-async function getNonce( apiBase ) {
+async function getNonce( ctx ) {
 	if ( cachedNonce ) {
 		return cachedNonce;
 	}
-	cachedNonce = await fetchGatherPressNonce( apiBase );
+	cachedNonce = await fetchGatherPressNonce( ctx.apiBase, ctx.recurrenceId );
 	return cachedNonce;
 }
 
@@ -616,8 +616,8 @@ async function getNonce( apiBase ) {
  * written in one request and required questions can block the RSVP.
  */
 async function sendRsvp( ctx, status, answers, retry = false ) {
-	const nonce = await getNonce( ctx.apiBase );
-	const resp = await sameOriginFetch( ctx.rsvpApi, {
+	const nonce = await getNonce( ctx );
+	const resp = await restFetch( ctx.rsvpApi, `/wporg-groups/v1/event/${ Number( ctx.postId ) }/rsvp`, {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: {
@@ -664,7 +664,8 @@ async function refreshAttendees( ctx, actionElement ) {
 	}
 
 	try {
-		const resp = await sameOriginFetch( ctx.apiBase + '/rsvp-responses?post_id=' + ctx.postId );
+		const query = '/rsvp-responses?post_id=' + Number( ctx.postId );
+		const resp = await restFetch( ctx.apiBase + query, eventRoute( ctx.recurrenceId ) + query );
 		const data = await resp.json();
 
 		if ( data.success && data.data?.attending?.records ) {

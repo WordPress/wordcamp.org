@@ -2,8 +2,6 @@
 
 namespace WordCamp\Groups\Tests;
 
-use function WordCamp\Groups\Frontend\Block_Directives\remove_saved_directives;
-
 defined( 'WPINC' ) || die();
 
 require_once __DIR__ . '/class-groups-testcase.php';
@@ -15,25 +13,27 @@ require_once __DIR__ . '/class-groups-testcase.php';
  */
 class Test_Groups_Block_Directives extends Groups_TestCase {
 
-	const RENDERED_BLOCK = 'wporg-groups-test/rendered-directives';
+	const BLOCK = 'wporg-groups-test/rendered-directives';
+	const URL   = 'https://example.org/data-wp-context/';
 
 	/**
-	 * Registers a block whose render adds its own directives.
+	 * Registers a block that adds its own directive, and prints its settings.
 	 */
 	public function set_up() {
 		parent::set_up();
 
 		register_block_type(
-			self::RENDERED_BLOCK,
+			self::BLOCK,
 			array(
-				'attributes'      => array( 'label' => array( 'type' => 'string' ) ),
-				'render_callback' => static function ( $attributes ) {
-					return sprintf(
-						'<div data-wp-interactive="wporg/test" data-wp-context="%s">%s</div>',
-						esc_attr( wp_json_encode( array( 'id' => 1 ) ) ),
-						wp_kses_post( $attributes['label'] ?? '' )
-					);
-				},
+				'attributes'      => array(
+					'url'   => array( 'type' => 'string' ),
+					'items' => array( 'type' => 'array' ),
+				),
+				'render_callback' => static fn( $attributes ) => sprintf(
+					'<a data-wp-interactive="wporg/test" href="%s">%s</a>',
+					esc_url( $attributes['url'] ),
+					$attributes['items'][0]['html']
+				),
 			)
 		);
 	}
@@ -42,99 +42,120 @@ class Test_Groups_Block_Directives extends Groups_TestCase {
 	 * Unregisters the test block.
 	 */
 	public function tear_down() {
-		unregister_block_type( self::RENDERED_BLOCK );
+		unregister_block_type( self::BLOCK );
+		kses_remove_filters();
+		_wp_footnotes_remove_filters();
 
 		parent::tear_down();
 	}
 
 	/**
-	 * Saved block markup renders without `data-wp-*` attributes, keeping everything else.
+	 * A page prints the directives its blocks add, and none from the HTML stored in any of its fields.
+	 *
+	 * @testWith [true]
+	 *           [false]
+	 *
+	 * @param bool $filtered Whether KSES ran on save. If not, the content is from before saving cleaned it.
 	 */
-	public function test_saved_markup_renders_without_directives() {
-		$html = do_blocks(
-			'<!-- wp:paragraph --><p class="note" data-note="kept" data-wp-interactive="wporg/event-rsvp" data-wp-context=\'{"a":1}\' DATA-WP-INIT="actions.go" data-wp-on--click="actions.go">Text</p><!-- /wp:paragraph -->'
-		);
+	public function test_stored_html_has_no_directives( bool $filtered ) {
+		if ( $filtered ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+			kses_init_filters();
+			_wp_footnotes_kses_init_filters();
+		} else {
+			kses_remove_filters();
+			_wp_footnotes_remove_filters();
+		}
 
-		$this->assertStringNotContainsStringIgnoringCase( 'data-wp-', $html );
-		$this->assertStringContainsString( 'class="note', $html );
-		$this->assertStringContainsString( 'data-note="kept"', $html );
-		$this->assertStringContainsString( '>Text</p>', $html );
-	}
-
-	/**
-	 * Inner blocks and markup outside any block are covered too.
-	 */
-	public function test_nested_and_classic_markup_renders_without_directives() {
-		$html = do_blocks(
-			'<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p><span data-wp-init="actions.go">Nested</span></p><!-- /wp:paragraph --></div><!-- /wp:group -->' .
-			'<p data-wp-interactive="wporg/event-rsvp">Classic</p>'
-		);
-
-		$this->assertStringNotContainsString( 'data-wp-', $html );
-		$this->assertStringContainsString( 'Nested', $html );
-		$this->assertStringContainsString( 'Classic', $html );
-	}
-
-	/**
-	 * Synced patterns render their content through the same path.
-	 */
-	public function test_synced_pattern_renders_without_directives() {
-		$pattern_id = self::factory()->post->create(
+		$pattern = self::factory()->post->create(
 			array(
 				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_content' => '<!-- wp:paragraph --><p data-wp-init="actions.go">Pattern</p><!-- /wp:paragraph -->',
+				'post_content' => '<!-- wp:paragraph --><p>' . $this->stored( 'pattern' ) . '</p><!-- /wp:paragraph -->',
 			)
 		);
-
-		$html = do_blocks( '<!-- wp:block {"ref":' . $pattern_id . '} /-->' );
-
-		$this->assertStringNotContainsString( 'data-wp-', $html );
-		$this->assertStringContainsString( 'Pattern', $html );
-	}
-
-	/**
-	 * A block's render code adds directives; attribute values it outputs don't.
-	 */
-	public function test_directives_added_by_render_code_are_kept() {
-		$html = do_blocks(
-			serialize_block(
-				array(
-					'blockName'    => self::RENDERED_BLOCK,
-					'attrs'        => array( 'label' => '<span data-wp-init="actions.go">Label</span>' ),
-					'innerBlocks'  => array(),
-					'innerHTML'    => '',
-					'innerContent' => array(),
-				)
-			)
-		);
-
-		$this->assertStringContainsString( 'data-wp-interactive="wporg/test"', $html );
-		$this->assertStringContainsString( 'data-wp-context=', $html );
-		$this->assertStringNotContainsString( 'data-wp-init', $html );
-		$this->assertStringContainsString( 'Label', $html );
-	}
-
-	/**
-	 * String attribute values are cleaned at any depth; other values are left alone.
-	 */
-	public function test_nested_attribute_values_are_cleaned() {
-		$block = remove_saved_directives(
+		$image   = self::factory()->attachment->create_object(
+			'image.jpg',
+			0,
 			array(
-				'blockName'    => 'core/paragraph',
-				'attrs'        => array(
-					'count' => 3,
-					'items' => array( array( 'html' => '<b data-wp-text="state.x">Bold</b>' ) ),
+				'post_mime_type' => 'image/jpeg',
+				'post_excerpt'   => $this->stored( 'gallery' ),
+			)
+		);
+		$block   = array(
+			'blockName'    => self::BLOCK,
+			'attrs'        => array(
+				'url'   => self::URL,
+				'items' => array( array( 'html' => $this->stored( 'attribute' ) ) ),
+			),
+			'innerContent' => array(),
+		);
+		$content = array(
+			$this->stored( 'classic' ),
+			'<!-- wp:paragraph --><p id="wp-interactivity-data">' . $this->stored( 'paragraph' ) . '</p><!-- /wp:paragraph -->',
+			serialize_block( $block ),
+			'<!-- wp:block {"ref":' . $pattern . '} /-->',
+			'<!-- wp:latest-posts {"displayPostContent":true} /-->',
+			'<!-- wp:post-excerpt {"anchor":"wp-script-module-data-@wordpress/interactivity"} /-->',
+			'<!-- wp:footnotes /-->',
+			'[gallery ids="' . $image . '"]',
+			'[caption id="wp-interactivity-data" width="100"]<img src="a.jpg" />Caption[/caption]',
+			// The calendar renders its inner blocks itself, and prints them through KSES.
+			'<!-- wp:query {"query":{"postType":"gatherpress_event"}} --><div><!-- wp:gatherpress/calendar --><!-- wp:gatherpress/calendar-week --><!-- wp:gatherpress/calendar-day -->' .
+				'<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"gatherpress/calendar-day"}}}} --><p data-stored="calendar" data-wp-init="actions.go"></p><!-- /wp:paragraph -->' .
+				'<!-- /wp:gatherpress/calendar-day --><!-- /wp:gatherpress/calendar-week --><!-- /wp:gatherpress/calendar --></div><!-- /wp:query -->',
+			// Browsers read tags here that the tag processor takes for text.
+			'<p><math><title /></math>' . $this->stored( 'mathml' ) . '</p>',
+		);
+
+		if ( $filtered ) {
+			// Only KSES can catch the first, and only KSES repairs the second. Some versions drop it, so it has no closing tag.
+			$content[] = '<p><math><title /></math><b id="wp-interactivity-data">B</b></p>';
+			$content[] = '<span<i data-wp-init="actions.go">Malformed';
+		}
+
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_content' => wp_slash( implode( "\n", $content ) ),
+				'post_excerpt' => $this->stored( 'excerpt' ),
+				'meta_input'   => array(
+					'footnotes' => wp_slash( wp_json_encode( array(
+						array(
+							'id' => 'wp-interactivity-data', 'content' => $this->stored( 'footnote' ),
+						),
+					) ) ),
 				),
-				'innerBlocks'  => array(),
-				'innerHTML'    => '<p>Plain</p>',
-				'innerContent' => array( '<p>Plain</p>', null ),
 			)
 		);
 
-		$this->assertStringNotContainsString( 'data-wp-', $block['attrs']['items'][0]['html'] );
-		$this->assertStringEndsWith( '>Bold</b>', $block['attrs']['items'][0]['html'] );
-		$this->assertSame( 3, $block['attrs']['count'] );
-		$this->assertSame( array( '<p>Plain</p>', null ), $block['innerContent'] );
+		foreach ( array( $post->post_content, $post->post_excerpt, $post->footnotes ) as $value ) {
+			$this->assertSame( ! $filtered, str_contains( $value, 'data-wp-init' ) );
+		}
+
+		$this->go_to( '?p=' . $post->ID );
+		$html   = apply_filters( 'the_content', $post->post_content );
+		$tags   = \WP_HTML_Processor::create_fragment( $html );
+		$stored = array();
+
+		while ( $tags->next_tag() ) {
+			$stored[] = $tags->get_attribute( 'data-stored' );
+			$this->assertNotSame( 'actions.go', $tags->get_attribute( 'data-wp-init' ), 'Directive in: ' . $tags->get_attribute( 'data-stored' ) );
+			$this->assertDoesNotMatchRegularExpression( '/^wp-(script-module-data-|interactivity-data)/', (string) $tags->get_attribute( 'id' ) );
+		}
+
+		$this->assertNull( $tags->get_last_error() );
+		$this->assertEqualsCanonicalizing(
+			array( 'attribute', 'calendar', 'classic', 'excerpt', 'footnote', 'gallery', 'mathml', 'paragraph', 'pattern' ),
+			array_values( array_unique( array_filter( $stored ) ) )
+		);
+		$this->assertStringContainsString( 'data-wp-interactive="wporg/test"', $html );
+		$this->assertStringContainsString( 'data-wp-interactive="gatherpress/calendar-day"', $html );
+		$this->assertStringContainsString( 'href="' . self::URL . '"', $html );
+	}
+
+	/**
+	 * HTML with a directive, and an attribute that stays.
+	 */
+	private function stored( string $name ): string {
+		return sprintf( '<em data-stored="%s" data-wp-init="actions.go">Text</em>', $name );
 	}
 }

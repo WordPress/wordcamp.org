@@ -8,7 +8,7 @@
  */
 
 import { store, getContext } from '@wordpress/interactivity';
-import { sameOriginFetch } from '../../components/same-origin';
+import { restFetch } from '../../components/same-origin';
 
 store( 'wporg/group-members', {
 	actions: {
@@ -29,7 +29,7 @@ store( 'wporg/group-members', {
 			ctx.isError = false;
 
 			try {
-				const resp = await sameOriginFetch( ctx.roleApi, {
+				const resp = await restFetch( ctx.roleApi, '/wporg-groups/v1/members/me/role', {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: {

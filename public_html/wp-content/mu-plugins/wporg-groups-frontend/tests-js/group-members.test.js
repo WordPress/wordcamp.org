@@ -15,6 +15,8 @@ jest.mock(
 	{ virtual: true }
 );
 
+document.head.innerHTML = '<link rel="https://api.w.org/" href="/wp-json/">';
+
 function loadStore() {
 	jest.resetModules();
 	require( '../src/blocks/group-members/view' );

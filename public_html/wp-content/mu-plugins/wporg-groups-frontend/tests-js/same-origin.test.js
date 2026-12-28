@@ -1,6 +1,6 @@
 /* eslint-disable id-length -- Fetch Response fixtures use the native `ok` property. */
 
-import { goToLoginUrl, sameOriginFetch, sameOriginUrl } from '../src/components/same-origin';
+import { goToLoginUrl, restFetch, sameOriginUrl } from '../src/components/same-origin';
 
 describe( 'sameOriginUrl', () => {
 	test.each( [
@@ -25,21 +25,47 @@ describe( 'sameOriginUrl', () => {
 	} );
 } );
 
-describe( 'sameOriginFetch', () => {
+describe( 'restFetch', () => {
+	const route = '/wporg-groups/v1/event/12/rsvp';
+
 	beforeEach( () => {
+		document.head.innerHTML = '<link rel="https://api.w.org/" href="/group/seattle/wp-json/">';
 		global.fetch = jest.fn().mockResolvedValue( { ok: true } );
 	} );
 
-	test( 'passes same-origin requests through', async () => {
+	test.each( [
+		'/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp',
+		`${ window.location.origin }/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp`,
+	] )( 'requests %s', async ( url ) => {
 		const options = { method: 'POST' };
 
-		await sameOriginFetch( '/wp-json/wporg-groups/v1/members/join', options );
+		await restFetch( url, route, options );
 
-		expect( global.fetch ).toHaveBeenCalledWith( '/wp-json/wporg-groups/v1/members/join', options );
+		expect( global.fetch ).toHaveBeenCalledWith( url, options );
 	} );
 
-	test( 'does not request other origins', async () => {
-		await expect( sameOriginFetch( 'https://example.com/collect', { method: 'POST' } ) ).rejects.toThrow();
+	test( 'matches the query string when the route has one', async () => {
+		await restFetch( '/group/seattle/wp-json/a/v1/join?source=rsvp', '/a/v1/join?source=rsvp' );
+
+		expect( global.fetch ).toHaveBeenCalledWith( '/group/seattle/wp-json/a/v1/join?source=rsvp' );
+	} );
+
+	test.each( [
+		'https://example.com/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/group/seattle/wp-json/wporg-groups/v1/event/13/rsvp',
+		'/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp?_method=DELETE',
+		'/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp/../../../members/9/role',
+		'/group/seattle/wp-json/wporg-groups/v1/members/9/role?role=member&x=/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/?rest_route=/wp/v2/posts&x=/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/wp-admin/admin-ajax.php#/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/group/portland/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/wp-admin/admin-ajax.php/wp-json/wporg-groups/v1/event/12/rsvp',
+		'/group/seattle/wp-json/wporg-groups/v1/event/12/rsvp#x',
+		'',
+		undefined,
+	] )( 'does not request %p', async ( url ) => {
+		await expect( restFetch( url, route, { method: 'POST' } ) ).rejects.toThrow();
 
 		expect( global.fetch ).not.toHaveBeenCalled();
 	} );

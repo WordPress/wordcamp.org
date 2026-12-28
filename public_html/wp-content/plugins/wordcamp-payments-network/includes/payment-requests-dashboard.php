@@ -156,13 +156,14 @@ class Payment_Requests_Dashboard {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
-		$entry_id   = $wpdb->get_var( $wpdb->prepare( "
+		$entry_id   = $wpdb->get_var( $wpdb->prepare( '
 			SELECT id
-			FROM {$table_name}
+			FROM %i
 			WHERE
 				`blog_id` = %d AND
 				`post_id` = %d
-			LIMIT 1;",
+			LIMIT 1;',
+			$table_name,
 			get_current_blog_id(),
 			$request->ID
 		) );

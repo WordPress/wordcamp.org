@@ -90,6 +90,9 @@ class Payment_Requests_Dashboard {
 	 * This is a backup for the diff-based updates in `save_post()` / `delete_post()`. Those are fast but have the
 	 * chance of getting out of sync over time if an error occurs, etc. This is slow but more likely to be accurate.
 	 * The diff-based updates keep things up to date in-between the full updates done here.
+	 *
+	 * The table is never emptied, so that it stays searchable while this runs. Rows are updated in place, and
+	 * those that no longer match a request are deleted at the end.
 	 */
 	public static function aggregate() {
 		global $wpdb, $wp_object_cache;
@@ -98,8 +101,11 @@ class Payment_Requests_Dashboard {
 		require_once WP_PLUGIN_DIR . '/wordcamp-payments/includes/payment-request.php';
 		WCP_Payment_Request::register_post_statuses();
 
-		// Truncate existing table.
-		$wpdb->query( 'TRUNCATE TABLE ' . self::get_table_name() );
+		$table_name = self::get_table_name();
+
+		// Rows added after this point are left alone, since they can't be stale yet.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- No user input.
+		$stale_ids = array_flip( $wpdb->get_col( "SELECT id FROM {$table_name}" ) );
 
 		// This may need to be refactored in the future to use batching to avoid out-of-memory-issues.
 		$blogs = $wpdb->get_col( $wpdb->prepare( "
@@ -121,7 +127,7 @@ class Payment_Requests_Dashboard {
 				'posts_per_page' => 20,
 			) ) ) {
 				foreach ( $requests as $request ) {
-					$wpdb->insert( self::get_table_name(), self::prepare_for_index( $request ) );
+					unset( $stale_ids[ self::update_index( $request ) ] );
 				}
 			}
 
@@ -130,6 +136,46 @@ class Payment_Requests_Dashboard {
 
 			restore_current_blog();
 		}
+
+		foreach ( array_chunk( array_keys( $stale_ids ), 500 ) as $ids ) {
+			$id_list = implode( ',', array_map( 'absint', $ids ) );
+
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- No user input.
+			$wpdb->query( "DELETE FROM {$table_name} WHERE id IN ( {$id_list} )" );
+		}
+	}
+
+	/**
+	 * Insert or update the index entry for a request on the current site.
+	 *
+	 * @param WP_Post $request The payment request.
+	 *
+	 * @return int The ID of the index entry.
+	 */
+	protected static function update_index( $request ) {
+		global $wpdb;
+
+		$table_name = self::get_table_name();
+		$entry_id   = $wpdb->get_var( $wpdb->prepare( "
+			SELECT id
+			FROM {$table_name}
+			WHERE
+				`blog_id` = %d AND
+				`post_id` = %d
+			LIMIT 1;",
+			get_current_blog_id(),
+			$request->ID
+		) );
+
+		// Insert or update this record.
+		if ( empty( $entry_id ) ) {
+			$wpdb->insert( $table_name, self::prepare_for_index( $request ) );
+			$entry_id = $wpdb->insert_id;
+		} else {
+			$wpdb->update( $table_name, self::prepare_for_index( $request ), array( 'id' => $entry_id ) );
+		}
+
+		return (int) $entry_id;
 	}
 
 	/**
@@ -215,8 +261,6 @@ class Payment_Requests_Dashboard {
 	 * Runs during save_post, make sure our index is up to date.
 	 */
 	public static function save_post( $post_id ) {
-		global $wpdb;
-
 		$request = get_post( $post_id );
 		if ( 'wcp_payment_request' != $request->post_type ) {
 			return;
@@ -225,24 +269,7 @@ class Payment_Requests_Dashboard {
 		// Update the timestamp and logs.
 		update_post_meta( $post_id, '_wcb_updated_timestamp', time() );
 
-		$table_name = self::get_table_name();
-		$entry_id   = $wpdb->get_var( $wpdb->prepare( "
-			SELECT id
-			FROM {$table_name}
-			WHERE
-				`blog_id` = %d AND
-				`post_id` = %d
-			LIMIT 1;",
-			get_current_blog_id(),
-			$request->ID
-		) );
-
-		// Insert or update this record.
-		if ( empty( $entry_id ) ) {
-			$wpdb->insert( $table_name, self::prepare_for_index( $request ) );
-		} else {
-			$wpdb->update( $table_name, self::prepare_for_index( $request ), array( 'id' => $entry_id ) );
-		}
+		self::update_index( $request );
 	}
 
 	/**

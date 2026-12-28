@@ -293,11 +293,11 @@ class Test_Groups_Event_Topics extends Groups_TestCase {
 	public function test_topic_page() {
 		require_once SUT_WP_CONTENT_DIR . 'themes/groups-site/functions.php';
 		add_filter( 'wporg_block_site_breadcrumbs', 'WordCamp\\Groups\\Site\\filter_site_breadcrumbs' );
-		add_filter( 'render_block_core/term-description', 'WordCamp\\Groups\\Site\\link_topic_description_urls' );
+		add_filter( 'term_description', 'WordCamp\\Groups\\Site\\link_topic_description_urls', 9, 3 );
 
 		$this->create_event_with_topics( array( 'Themes & Blocks' ) );
 		$term = get_term_by( 'slug', 'themes-blocks', self::TAXONOMY );
-		wp_update_term( $term->term_id, self::TAXONOMY, array( 'description' => 'News: https://example.org/news' ) );
+		wp_update_term( $term->term_id, self::TAXONOMY, array( 'description' => 'News: https://example.org/a--b/640x480' ) );
 
 		// `go_to()` clears the screen first, and this suite defines `WP_ADMIN`.
 		add_action( 'parse_request', static fn() => set_current_screen( 'front' ) );
@@ -307,7 +307,7 @@ class Test_Groups_Event_Topics extends Groups_TestCase {
 		$this->assertSame( array( get_bloginfo( 'name' ), 'Events', 'Themes & Blocks' ), wp_list_pluck( $breadcrumbs, 'title' ) );
 		$this->assertSame( get_post_type_archive_link( 'gatherpress_event' ), $breadcrumbs[1]['url'] );
 		$this->assertFalse( $breadcrumbs[2]['url'] );
-		$this->assertStringContainsString( '<a href="https://example.org/news"', do_blocks( '<!-- wp:term-description /-->' ) );
+		$this->assertStringContainsString( '<a href="https://example.org/a--b/640x480"', do_blocks( '<!-- wp:term-description /-->' ) );
 		$this->assertSame( 12, $GLOBALS['wp_query']->get( 'posts_per_page' ) );
 	}
 

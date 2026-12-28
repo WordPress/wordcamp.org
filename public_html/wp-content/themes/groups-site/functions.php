@@ -942,12 +942,16 @@ add_filter( 'wporg_block_site_breadcrumbs', __NAMESPACE__ . '\filter_site_breadc
 /**
  * Link plain URLs in a topic's description, which organizers type into a plain text field.
  *
- * @param string $content The rendered term description block.
+ * Runs before `wptexturize()`, which changes characters inside unlinked URLs.
+ *
+ * @param string $description The topic's description.
+ * @param int    $term_id     Term ID.
+ * @param string $taxonomy    Taxonomy name.
  */
-function link_topic_description_urls( string $content ): string {
-	return is_tax( 'gatherpress_topic' ) ? make_clickable( $content ) : $content;
+function link_topic_description_urls( $description, $term_id, $taxonomy ) {
+	return 'gatherpress_topic' === $taxonomy ? make_clickable( $description ) : $description;
 }
-add_filter( 'render_block_core/term-description', __NAMESPACE__ . '\link_topic_description_urls' );
+add_filter( 'term_description', __NAMESPACE__ . '\link_topic_description_urls', 9, 3 );
 
 /**
  * Inject the theme's custom GatherPress templates into the template hierarchy.

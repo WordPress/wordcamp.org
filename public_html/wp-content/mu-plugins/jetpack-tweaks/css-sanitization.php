@@ -2,7 +2,7 @@
 namespace WordCamp\Jetpack_Tweaks;
 
 use Exception;
-use WordCamp\RemoteCSS;
+use Jetpack_Custom_CSS_Enhancements;
 use WordCamp\Logger;
 
 defined( 'WPINC' ) || die();
@@ -30,7 +30,7 @@ add_filter( 'wp_get_custom_css',          __NAMESPACE__ . '\filter_custom_css' )
  */
 function sanitize_custom_css( $post ) {
 	try {
-		$post['css'] = RemoteCSS\sanitize_unsafe_css( $post['css'] );
+		$post['css'] = sanitize_unsafe_css( $post['css'] );
 	} catch ( Exception $exception ) {
 		/*
 		 * We can't save unsanitized CSS, and also don't want to overwrite the known-good value in the database.
@@ -41,6 +41,57 @@ function sanitize_custom_css( $post ) {
 	}
 
 	return $post;
+}
+
+/**
+ * Sanitize unsafe CSS
+ *
+ * Jetpack/CSSTidy will validate and normalize the CSS, but they do _NOT_ perform comprehensive sanitization from
+ * a security perspective. So, we still need to add our custom sanitization to the process. That's done by the
+ * callbacks in this file, but we need to confirm that they actually ran, to protect against a situation where there
+ * was a change in Jetpack/CSSTidy, or in our sanitization, and this function wasn't updated to reflect them.
+ *
+ * Remote CSS uses this too. It lives here because that plugin isn't active on every network, but Custom CSS is.
+ *
+ * @param string $unsafe_css
+ *
+ * @return string
+ *
+ * @throws Exception
+ */
+function sanitize_unsafe_css( $unsafe_css ) {
+	if ( ! class_exists( 'Jetpack_Custom_CSS_Enhancements' ) ) {
+		return '';
+	}
+
+	$parser_rules_setup          = has_filter( 'csstidy_optimize_postparse', __NAMESPACE__ . '\sanitize_csstidy_parsed_rules' );
+	$subvalue_sanitization_setup = has_filter( 'csstidy_optimize_subvalue',  __NAMESPACE__ . '\sanitize_csstidy_subvalues'    );
+
+	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped where the message is output.
+	if ( ! $parser_rules_setup || ! $subvalue_sanitization_setup ) {
+		throw new Exception( sprintf(
+			// translators: %s is an email address.
+			__( 'Could not update CSS because sanitization was not available. Please notify us at %s.', 'wordcamporg' ),
+			EMAIL_CENTRAL_SUPPORT
+		) );
+	}
+
+	$safe_css = Jetpack_Custom_CSS_Enhancements::sanitize_css( $unsafe_css, array( 'force' => true ) );
+
+	/*
+	 * It's expected for `csstidy_optimize_subvalue` to not run on some inputs, but `csstidy_optimize_postparse`
+	 * should always run.
+	 */
+	if ( did_action( 'csstidy_optimize_postparse' ) < 1 ) {
+		throw new Exception( sprintf(
+			// translators: %s is an email address.
+			__( 'Could not update CSS because sanitization did not run. Please notify us at %s.', 'wordcamporg' ),
+			EMAIL_CENTRAL_SUPPORT
+		) );
+	}
+	// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+	return $safe_css;
 }
 
 /**

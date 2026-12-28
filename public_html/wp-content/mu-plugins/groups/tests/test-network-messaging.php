@@ -555,6 +555,35 @@ class Test_Groups_Network_Messaging extends Groups_TestCase {
 	}
 
 	/**
+	 * Members without a valid email are left out, but they still take up room
+	 * in the page. Paging on the recipients left over instead of the users the
+	 * query returned made the offset fall behind, until a page of nothing but
+	 * invalid emails ended the group early and skipped everyone after it.
+	 */
+	public function test_invalid_emails_do_not_end_a_group_early() {
+		global $wpdb;
+
+		$site_id = $this->group_sites['brisbane'];
+
+		$this->add_member( $site_id, 'subscriber', 'first@example.test' );
+
+		for ( $i = 0; $i < Messaging\BATCH_SIZE; $i++ ) {
+			$user_id = $this->add_member( $site_id, 'subscriber', "invalid$i@example.test" );
+
+			// `wp_insert_user()` would sanitize this to an empty string.
+			$wpdb->update( $wpdb->users, array( 'user_email' => "invalid$i@localhost" ), array( 'ID' => $user_id ) );
+			clean_user_cache( $user_id );
+		}
+
+		$this->add_member( $site_id, 'subscriber', 'last@example.test' );
+
+		Messaging\queue_message( 'Hello', 'Body', Messaging\AUDIENCE_MEMBERS, array( $site_id ) );
+		$this->process_queue();
+
+		$this->assertSame( array( 'first@example.test', 'last@example.test' ), $this->get_sent_addresses() );
+	}
+
+	/**
 	 * A large send is spread over several cron runs rather than blocking one
 	 * request until it finishes.
 	 */

@@ -15,19 +15,28 @@ require_once dirname( __DIR__ ) . '/inc/scripts.php';
  */
 class Test_Scripts extends WP_UnitTestCase {
 	/**
+	 * The scripts registered before the test.
+	 *
+	 * @var \WP_Scripts|null
+	 */
+	protected $original_scripts;
+
+	/**
 	 * Start with fresh scripts.
 	 */
 	public function set_up() {
 		parent::set_up();
 
+		$this->original_scripts = $GLOBALS['wp_scripts'] ?? null;
+
 		unset( $GLOBALS['wp_scripts'] );
 	}
 
 	/**
-	 * Discard the test's scripts.
+	 * Restore the original scripts.
 	 */
 	public function tear_down() {
-		unset( $GLOBALS['wp_scripts'] );
+		$GLOBALS['wp_scripts'] = $this->original_scripts; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		parent::tear_down();
 	}

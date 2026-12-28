@@ -146,15 +146,6 @@ class Test_CampTix_Visa_Letters_File extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The generator's working folders.
-	 *
-	 * @return string[]
-	 */
-	protected function working_folders() {
-		return glob( ( new WordCamp_Docs_PDF_Generator() )->tmp_folder_base . 'wcdocs_*', GLOB_ONLYDIR );
-	}
-
-	/**
 	 * Stored file names, and what's kept of them.
 	 *
 	 * @return array
@@ -252,13 +243,25 @@ class Test_CampTix_Visa_Letters_File extends WP_UnitTestCase {
 	 * Generating a letter leaves no working files behind.
 	 */
 	public function test_generating_leaves_no_working_files() {
-		$letter_id = $this->create_letter( 'publish' );
+		$letter_id     = $this->create_letter( 'publish' );
+		$letter_number = uniqid( 'ctx-vl-' );
+		$working_files = array();
 
+		update_post_meta( $letter_id, 'visa_letter_number', $letter_number );
 		$this->generate_plain_letters();
-		$working_folders = $this->working_folders();
+
+		// Runs mid-generation. Other test processes share `/tmp`, so find this letter's folder by its unique number.
+		add_filter(
+			'wordcamp_docs_font_cache_folder',
+			function ( $font_dir ) use ( $letter_number, &$working_files ) {
+				$working_files = glob( "/tmp/wcdocs_*/$letter_number-*.html" );
+				return $font_dir;
+			}
+		);
 
 		$this->assertTrue( CampTix_Addon_Visa_Letters::create_letter_document( $letter_id ) );
-		$this->assertSame( $working_folders, $this->working_folders() );
+		$this->assertCount( 1, $working_files );
+		$this->assertDirectoryDoesNotExist( dirname( $working_files[0] ) );
 	}
 
 	/**

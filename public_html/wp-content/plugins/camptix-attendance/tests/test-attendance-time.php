@@ -20,8 +20,6 @@ class Test_Attendance_Time extends WP_Ajax_UnitTestCase {
 	 * @param WP_UnitTest_Factory $factory
 	 */
 	public static function wpSetUpBeforeClass( $factory ) {
-		require_once WP_PLUGIN_DIR . '/camptix/addons/track-attendance.php';
-
 		if ( ! get_site( WORDCAMP_ROOT_BLOG_ID ) ) {
 			self::create_wordcamp_root_blog( $factory );
 		}
@@ -205,10 +203,12 @@ class Test_Attendance_Time extends WP_Ajax_UnitTestCase {
 		$id      = $this->make_attendee();
 		$started = time();
 
-		$this->dispatch( 'tix_mark_as_attended', array(
+		$request = array(
 			'attendee_id' => $id,
 			'nonce'       => wp_create_nonce( 'tix_mark_attended_' . $id ),
-		) );
+		);
+
+		$this->dispatch( 'tix_mark_as_attended', $request );
 
 		$this->assertCheckedInSince( $started, $id );
 	}

@@ -135,7 +135,49 @@ class Controller extends \WP_REST_Posts_Controller {
 		// Allow a higher maximum for query results.
 		$query_params['per_page']['maximum'] = 300;
 
+		$query_params['modified_within'] = array(
+			'description' => __( 'Limit response to tasks modified within this many seconds.', 'wordcamporg' ),
+			'type'        => 'integer',
+			'minimum'     => 1,
+			'maximum'     => DAY_IN_SECONDS,
+		);
+
 		return $query_params;
+	}
+
+	/**
+	 * Determines the allowed query_vars for a get_items() response and prepares them for WP_Query.
+	 *
+	 * Unlike Core's `modified_after`, `modified_within` doesn't rely on the client's clock, and it's compared in
+	 * UTC so that changes aren't missed when the site's timezone switches to or from daylight saving time.
+	 *
+	 * @param array            $prepared_args Prepared WP_Query arguments.
+	 * @param \WP_REST_Request $request       Full details about the request.
+	 *
+	 * @return array Items query arguments.
+	 */
+	protected function prepare_items_query( $prepared_args = array(), $request = null ) {
+		$query_args = parent::prepare_items_query( $prepared_args, $request );
+
+		if ( isset( $request['modified_within'] ) ) {
+			$after = getdate( time() - $request['modified_within'] );
+
+			// This is an array because `WP_Date_Query` would treat a string as being in the site's timezone.
+			$query_args['date_query'][] = array(
+				'column'    => 'post_modified_gmt',
+				'inclusive' => true,
+				'after'     => array(
+					'year'   => $after['year'],
+					'month'  => $after['mon'],
+					'day'    => $after['mday'],
+					'hour'   => $after['hours'],
+					'minute' => $after['minutes'],
+					'second' => $after['seconds'],
+				),
+			);
+		}
+
+		return $query_args;
 	}
 
 	/**

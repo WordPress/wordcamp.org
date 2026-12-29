@@ -290,10 +290,30 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	}
 
 	/**
-	 * Testing groups, where anyone can become an organizer, send nothing.
+	 * Groups where anyone can become an organizer send nothing.
 	 */
-	public function test_testing_groups_send_nothing() {
+	public function test_groups_with_self_serve_roles_send_nothing() {
 		remove_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
+
+		$speaker = self::factory()->user->create();
+		$this->create_event( array( $speaker ) );
+		$this->run_cron();
+
+		$this->assertSame( array(), $this->sent() );
+	}
+
+	/**
+	 * The public testing group sends nothing either, without self-serve roles.
+	 */
+	public function test_testing_group_sends_nothing() {
+		add_filter(
+			'get_site',
+			static function ( $site ) {
+				$site       = clone $site;
+				$site->path = '/group/internal-testing-group/';
+				return $site;
+			}
+		);
 
 		$speaker = self::factory()->user->create();
 		$this->create_event( array( $speaker ) );

@@ -136,9 +136,6 @@ function current_user_can_manage_group_settings(): bool {
  * @var array<string, string[]>
  */
 const SELF_SERVE_ROLE_GROUPS = array(
-	// The beta's public testing group (see the "Call for testing" post).
-	'events.wordpress.org'  => array( 'internal-testing-group' ),
-
 	// Local development and the PHPUnit fixture site.
 	'events.wordpress.test' => array( 'sunshine-coast-qld' ),
 );

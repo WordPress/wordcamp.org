@@ -78,6 +78,13 @@ class Ticket_Revenue extends Date_Range {
 	//public static $rest_base = 'ticket-revenue';
 
 	/**
+	 * How many tickets to get meta for in one query.
+	 *
+	 * @var int
+	 */
+	const TICKET_BATCH_SIZE = 1000;
+
+	/**
 	 * WordCamp post ID.
 	 *
 	 * @var int The ID of the WordCamp post for this report.
@@ -338,22 +345,61 @@ class Ticket_Revenue extends Date_Range {
 			$currency = $options['currency'];
 		}
 
-		foreach ( $ticket_ids as $ticket_id ) {
-			$method = get_post_meta( $ticket_id, 'tix_payment_method', true ) ?: 'none';
+		// Query the meta directly, in batches. Large sites have thousands of tickets, and using the post meta cache
+		// would load every meta value of each one into memory.
+		foreach ( array_chunk( $ticket_ids, self::TICKET_BATCH_SIZE ) as $batch ) {
+			$meta = $this->get_ticket_meta( $batch );
 
-			$ticket_details[ $blog_id . '_' . $ticket_id ] = array(
-				'method'           => $method,
-				'currency'         => $currency,
-				'full_price'       => floatval( get_post_meta( $ticket_id, 'tix_ticket_price', true ) ),
-				'discounted_price' => floatval( get_post_meta( $ticket_id, 'tix_ticket_discounted_price', true ) ),
-			);
+			foreach ( $batch as $ticket_id ) {
+				$ticket_meta = $meta[ absint( $ticket_id ) ] ?? array();
 
-			clean_post_cache( $ticket_id );
+				$ticket_details[ $blog_id . '_' . $ticket_id ] = array(
+					'method'           => ( $ticket_meta['tix_payment_method'] ?? '' ) ?: 'none',
+					'currency'         => $currency,
+					'full_price'       => floatval( $ticket_meta['tix_ticket_price'] ?? '' ),
+					'discounted_price' => floatval( $ticket_meta['tix_ticket_discounted_price'] ?? '' ),
+				);
+			}
 		}
 
 		restore_current_blog();
 
 		return $ticket_details;
+	}
+
+	/**
+	 * Get the payment meta for a batch of tickets on the current site.
+	 *
+	 * @param array $ticket_ids The IDs of the tickets.
+	 *
+	 * @return array Meta values, keyed by ticket ID and then by meta key. Tickets and keys without a value are omitted.
+	 */
+	protected function get_ticket_meta( array $ticket_ids ) {
+		/** @var \wpdb $wpdb */
+		global $wpdb;
+
+		$meta            = array();
+		$id_placeholders = implode( ', ', array_fill( 0, count( $ticket_ids ), '%d' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The placeholders are generated above.
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"
+				SELECT post_id, meta_key, meta_value
+				FROM $wpdb->postmeta
+				WHERE post_id IN ( $id_placeholders )
+					AND meta_key IN ( 'tix_payment_method', 'tix_ticket_price', 'tix_ticket_discounted_price' )
+				ORDER BY meta_id DESC
+			",
+			$ticket_ids
+		) );
+		// phpcs:enable
+
+		// If a key has several rows, the oldest one is assigned last and wins, the same as `get_post_meta()`.
+		foreach ( $rows as $row ) {
+			$meta[ $row->post_id ][ $row->meta_key ] = $row->meta_value;
+		}
+
+		return $meta;
 	}
 
 	/**

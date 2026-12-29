@@ -98,6 +98,80 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
+	 * Run a role change through the REST API and return the emails it sent.
+	 *
+	 * @param string $route Route under `wporg-groups/v1`.
+	 * @param string $role  Role to assign.
+	 * @return array[] `wp_mail()` arguments.
+	 */
+	private function change_role_and_capture_mail( string $route, string $role ): array {
+		$mails = array();
+		$trap  = static function ( $short_circuit, $atts ) use ( &$mails ) {
+			$mails[] = $atts;
+
+			return true;
+		};
+
+		$request = $this->request( 'POST', $route );
+		$request->set_body_params( array( 'role' => $role ) );
+
+		add_filter( 'pre_wp_mail', $trap, 10, 2 );
+		$response = rest_do_request( $request );
+		remove_filter( 'pre_wp_mail', $trap, 10 );
+
+		$this->assertSame( 200, $response->get_status() );
+
+		return $mails;
+	}
+
+	/**
+	 * Demoting an organizer is logged, and they're emailed about it (#2699).
+	 */
+	public function test_demoted_organizer_is_emailed_and_change_is_logged() {
+		$actor_id  = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$target_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		update_option( 'blogname', 'Tom & Jo\'s Group' );
+
+		wp_set_current_user( $actor_id );
+		$mails = $this->change_role_and_capture_mail( "/members/{$target_id}/role", 'author' );
+
+		$this->assertCount( 1, $mails );
+		$this->assertSame( array( get_userdata( $target_id )->user_email ), $mails[0]['to'] );
+		$this->assertStringContainsString( 'Tom & Jo\'s Group', $mails[0]['subject'] );
+		$this->assertStringContainsString( 'from Organizer to Event Organizer', $mails[0]['message'] );
+		$this->assertStringContainsString( home_url( '/' ), $mails[0]['message'] );
+		$this->assertStringContainsString( EMAIL_CENTRAL_SUPPORT, $mails[0]['message'] );
+
+		$entry = \WordCamp\Groups\Action_Log\get_entries()['entries'][0];
+		$this->assertSame( 'role_changed', $entry['action'] );
+		$this->assertSame( $actor_id, $entry['user_id'] );
+		$this->assertSame( get_current_blog_id(), $entry['site_id'] );
+		$this->assertStringContainsString( get_userdata( $target_id )->user_login, \WordCamp\Groups\Action_Log\format_details( $entry ) );
+		$this->assertStringContainsString( 'from Organizer to Event Organizer', \WordCamp\Groups\Action_Log\format_details( $entry ) );
+	}
+
+	/**
+	 * Promotions and stepping down are logged without an email, and an unchanged role is neither.
+	 */
+	public function test_other_role_changes_are_logged_without_an_email() {
+		$actor_id  = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$target_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$total     = \WordCamp\Groups\Action_Log\get_entries()['total'];
+
+		wp_set_current_user( $actor_id );
+		$this->assertSame( array(), $this->change_role_and_capture_mail( "/members/{$target_id}/role", 'subscriber' ) );
+		$this->assertSame( $total, \WordCamp\Groups\Action_Log\get_entries()['total'] );
+
+		$this->assertSame( array(), $this->change_role_and_capture_mail( "/members/{$target_id}/role", 'editor' ) );
+		$this->assertSame( array(), $this->change_role_and_capture_mail( '/members/me/role', 'subscriber' ) );
+
+		$entries = \WordCamp\Groups\Action_Log\get_entries();
+		$this->assertSame( $total + 2, $entries['total'] );
+		$this->assertSame( $actor_id, $entries['entries'][0]['context']['member_user_id'] );
+		$this->assertSame( 'subscriber', $entries['entries'][0]['context']['new_role'] );
+	}
+
+	/**
 	 * No one can change their own group role, even an Organizer.
 	 */
 	public function test_cannot_change_own_role() {

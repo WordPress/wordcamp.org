@@ -660,7 +660,7 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
-		$user->set_role( $role );
+		$this->change_role( $user, $role );
 		$user = get_userdata( $user_id );
 
 		return rest_ensure_response( $this->prepare_member( $user ) );
@@ -860,9 +860,35 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
-		$user->set_role( $role );
+		$this->change_role( $user, $role );
 
 		return rest_ensure_response( $this->prepare_member( get_userdata( $user->ID ) ) );
+	}
+
+	/**
+	 * Set a member's role, and announce it if it's a different one.
+	 *
+	 * @param \WP_User $user The member.
+	 * @param string   $role Their new role.
+	 */
+	private function change_role( \WP_User $user, string $role ): void {
+		$old_role = (string) ( array_values( $user->roles )[0] ?? '' );
+
+		$user->set_role( $role );
+
+		if ( $old_role === $role ) {
+			return;
+		}
+
+		/**
+		 * Fires after a member's role in a group changes, by an organizer or themselves.
+		 *
+		 * @param int    $blog_id  Group site ID.
+		 * @param int    $user_id  The member.
+		 * @param string $old_role Their previous role.
+		 * @param string $new_role Their new role.
+		 */
+		do_action( 'wporg_groups_member_role_changed', get_current_blog_id(), $user->ID, $old_role, $role );
 	}
 
 	/**

@@ -80,14 +80,7 @@
 		<div id="home-hero-slideshow" class="wc-hero-image cycle-me">
 			<?php
 				// Get image attachments from page Home.
-				$attachments = get_posts( array(
-					'post_type'      => 'attachment',
-					'posts_per_page' => 10,
-					'post_parent'    => get_the_ID(),
-					'post_mime_type' => 'image',
-					'orderby'        => 'date',
-					'order'          => 'DESC',
-				) );
+				$attachments = WordCamp_Central_Theme::get_slideshow_images( get_the_ID() );
 			?>
 
 			<?php foreach ( $attachments as $image ) : ?>

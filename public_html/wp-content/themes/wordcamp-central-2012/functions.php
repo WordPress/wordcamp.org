@@ -541,6 +541,40 @@ class WordCamp_Central_Theme {
 	}
 
 	/**
+	 * Get the images for the homepage slideshow, newest first.
+	 *
+	 * These are the images attached to the page by people who can edit it.
+	 *
+	 * @param int $page_id The page the images are attached to.
+	 * @param int $count   The maximum number of images.
+	 *
+	 * @return WP_Post[]
+	 */
+	public static function get_slideshow_images( $page_id, $count = 10 ) {
+		if ( ! $page_id ) {
+			return array();
+		}
+
+		$images = get_posts( array(
+			'post_type'      => 'attachment',
+			'posts_per_page' => -1,
+			'post_parent'    => $page_id,
+			'post_mime_type' => 'image',
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		) );
+
+		$images = array_filter(
+			$images,
+			function ( $image ) use ( $page_id ) {
+				return user_can( (int) $image->post_author, 'edit_post', $page_id );
+			}
+		);
+
+		return array_slice( $images, 0, $count );
+	}
+
+	/**
 	 * Retrieve Subscription Status from $_REQUEST.
 	 */
 	public static function get_subscription_status() {

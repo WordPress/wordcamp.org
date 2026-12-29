@@ -1185,6 +1185,11 @@ class WordCamp_Post_Types_Plugin {
 			return $content;
 		}
 
+		// Avoid looking up the sponsors when there's nothing to change. This must match the same tags as the regex below.
+		if ( false === stripos( $content, '<a ' ) ) {
+			return $content;
+		}
+
 		$sponsor_domains = self::get_sponsor_domains();
 
 		// Modified version of `wp_rel_nofollow()`, to only target sponsor links.
@@ -1225,15 +1230,16 @@ class WordCamp_Post_Types_Plugin {
 	public static function get_sponsor_domains() : array {
 		$domains = array();
 
+		// Don't limit this to `ids`, because that skips priming the post and meta caches, which adds queries for each sponsor.
 		$sponsors = get_posts( array(
-			'fields'         => 'ids',
-			'post_type'      => 'wcb_sponsor',
-			'post_status'    => 'publish',
-			'posts_per_page' => -1,
+			'post_type'              => 'wcb_sponsor',
+			'post_status'            => 'publish',
+			'posts_per_page'         => -1,
+			'update_post_term_cache' => false,
 		) );
 
-		foreach ( $sponsors as $sponsor_id ) {
-			$website = get_post_meta( $sponsor_id, '_wcpt_sponsor_website', true );
+		foreach ( $sponsors as $sponsor ) {
+			$website = get_post_meta( $sponsor->ID, '_wcpt_sponsor_website', true );
 			$domain  = wp_parse_url( $website, PHP_URL_HOST );
 
 			if ( $domain ) {

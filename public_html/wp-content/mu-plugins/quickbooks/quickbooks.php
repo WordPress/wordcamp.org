@@ -16,8 +16,14 @@ add_action( 'check_qbo_connection_action', __NAMESPACE__ . '\check_qbo_connectio
 
 /**
  * Setup hourly qbo connection task.
+ *
+ * Every site on every network shares one connection, so only Central checks it.
  */
 function check_qbo_connection_cron() {
+	if ( WORDCAMP_ROOT_BLOG_ID !== get_current_blog_id() ) {
+		return;
+	}
+
 	if ( ! wp_next_scheduled( 'check_qbo_connection_action' ) ) {
 		wp_schedule_event( time(), 'hourly', 'check_qbo_connection_action' );
 	}
@@ -27,6 +33,12 @@ function check_qbo_connection_cron() {
  * Monitors the Quickbooks connection, and sends message to Slack if not connected.
  */
 function check_qbo_connection() {
+	// This used to be scheduled on every site. Each leftover event removes itself the next time it runs.
+	if ( WORDCAMP_ROOT_BLOG_ID !== get_current_blog_id() ) {
+		wp_clear_scheduled_hook( 'check_qbo_connection_action' );
+		return;
+	}
+
 	$client  = get_client();
 
 	if ( ! $client->has_valid_token() && function_exists( 'slack_dm' ) ) {

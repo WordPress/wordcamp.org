@@ -3079,6 +3079,12 @@ class CampTix_Plugin {
 							$edit_link = $this->get_edit_attendee_link( $post->ID, $edit_token );
 						?>
 						<span><a href="<?php echo esc_url( $edit_link ); ?>"><?php _e( 'Edit Attendee Info', 'wordcamporg' ); ?></a></span>
+						<?php if ( current_user_can( $this->caps['manage_attendees'] ) ) : ?>
+							<p>
+								<button type="submit" class="button" name="tix_reset_edit_token" value="1"><?php esc_html_e( 'Reset edit link', 'wordcamporg' ); ?></button>
+							</p>
+							<p class="description"><?php esc_html_e( 'The old edit link stops working. A buyer can still reach the new one from their order link.', 'wordcamporg' ); ?></p>
+						<?php endif; ?>
 					</div>
 
 					<?php if ( 'publish' === $post->post_status ) : ?>
@@ -4168,6 +4174,14 @@ class CampTix_Plugin {
 				update_post_meta( $post_id, 'tix_privacy', 'private' );
 			} else {
 				delete_post_meta( $post_id, 'tix_privacy' );
+			}
+
+			if ( ! empty( $_POST['tix_reset_edit_token'] ) && current_user_can( $this->caps['manage_attendees'] ) ) {
+				// This method runs again from its own wp_update_post(), so only reset once.
+				unset( $_POST['tix_reset_edit_token'] );
+
+				update_post_meta( $post_id, 'tix_edit_token', bin2hex( random_bytes( 16 ) ) );
+				$this->log( 'Reset the edit link.', $post_id );
 			}
 		}
 

@@ -638,6 +638,54 @@ class Test_Groups_Check_In extends Groups_TestCase {
 	}
 
 	/**
+	 * GatherPress's RSVPs screen, as wp-admin renders it for a user.
+	 *
+	 * @param int $user_id The user looking at it.
+	 */
+	private function render_rsvps_screen( int $user_id ): string {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+
+		wp_set_current_user( $user_id );
+		set_current_screen( 'gatherpress_event_page_gatherpress_rsvp' );
+		// Core names the screen's hooks after the menu it builds from this.
+		$GLOBALS['admin_page_hooks']['edit.php?post_type=gatherpress_event'] = 'gatherpress_event'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		do_action( 'admin_menu' );
+
+		$hook = get_plugin_page_hookname( 'gatherpress_rsvp', 'edit.php?post_type=gatherpress_event' );
+
+		ob_start();
+		do_action( "load-{$hook}" );
+		do_action( $hook );
+		$html = ob_get_clean();
+
+		set_current_screen( 'front' );
+
+		return $html;
+	}
+
+	/**
+	 * Organizers see who is coming on the RSVPs screen, but only those who can
+	 * list users see their email addresses.
+	 */
+	public function test_rsvps_screen_keeps_emails_from_organizers() {
+		$event_id           = $this->create_event();
+		list( $member_id, ) = $this->rsvp( $event_id );
+		$walk_in            = self::factory()->user->create_and_get( array( 'display_name' => 'Walk In' ) );
+		remove_user_from_blog( $walk_in->ID, get_current_blog_id() );
+		$this->walk_in( $event_id, $walk_in->user_login );
+
+		$member    = get_userdata( $member_id );
+		$admin     = $this->render_rsvps_screen( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$organizer = $this->render_rsvps_screen( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		foreach ( array( $member, $walk_in ) as $attendee ) {
+			$this->assertStringContainsString( $attendee->user_email, $admin );
+			$this->assertStringContainsString( $attendee->display_name, $organizer );
+			$this->assertStringNotContainsString( $attendee->user_email, $organizer );
+		}
+	}
+
+	/**
 	 * Not by email: the list shows the username, so an email lookup would
 	 * reveal which account is behind an address.
 	 */

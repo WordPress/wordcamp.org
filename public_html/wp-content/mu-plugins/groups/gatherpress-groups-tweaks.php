@@ -1607,3 +1607,40 @@ function exclude_rsvps_from_general_comment_queries( \WP_Comment_Query $query ):
 	}
 }
 add_action( 'pre_get_comments', __NAMESPACE__ . '\exclude_rsvps_from_general_comment_queries', 20 );
+
+/**
+ * Show attendees' email addresses on the RSVPs screen only to people who can list users.
+ *
+ * Added on the screen's `load-` hook, after GatherPress has handled any bulk
+ * action, so only the table it prints is affected.
+ */
+function hide_emails_on_rsvps_screen(): void {
+	if ( ! current_user_can( 'list_users' ) ) {
+		add_filter( 'the_comments', __NAMESPACE__ . '\remove_emails_from_rsvps' );
+	}
+}
+add_action( 'load-gatherpress_event_page_gatherpress_rsvp', __NAMESPACE__ . '\hide_emails_on_rsvps_screen', 20 );
+
+/**
+ * Leave the email address out of RSVPs, keeping the attendee's name.
+ *
+ * GatherPress looks the address up from the user ID, so that goes too.
+ *
+ * @param \WP_Comment[] $comments Comments a query found.
+ * @return \WP_Comment[]
+ */
+function remove_emails_from_rsvps( array $comments ): array {
+	foreach ( $comments as $comment ) {
+		if ( 'gatherpress_rsvp' !== $comment->comment_type ) {
+			continue;
+		}
+
+		$user = get_userdata( (int) $comment->user_id );
+
+		$comment->comment_author       = $user ? $user->display_name : $comment->comment_author;
+		$comment->comment_author_email = '';
+		$comment->user_id              = 0;
+	}
+
+	return $comments;
+}

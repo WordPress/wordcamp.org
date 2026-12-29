@@ -8,9 +8,9 @@
  *
  * Their role stays the same. They get `upload_files` only for requests about a WordCamp post they're the
  * author of and can already edit: its edit screen, and the media modal's upload and library requests, which
- * name the post in `post_id`. The modal can also ask for the details of their own uploads and of the post's
- * current image. While they have it this way, they can only upload images and the media modal only lists
- * their own uploads. They can't attach those to a post they can't edit.
+ * name the post in `post_id`. The modal can also ask for the details of their own uploads. While they
+ * have it this way, they can only upload images and the media modal only lists their own uploads. They can
+ * only attach those to their own WordCamp posts.
  */
 
 namespace WordCamp\WCPT\Organizer_Featured_Image;
@@ -22,7 +22,8 @@ defined( 'WPINC' ) || die();
 add_filter( 'user_has_cap', __NAMESPACE__ . '\allow_uploads_for_own_wordcamp', 10, 4 );
 add_filter( 'ajax_query_attachments_args', __NAMESPACE__ . '\limit_media_library_to_own_uploads' );
 add_filter( 'upload_mimes', __NAMESPACE__ . '\limit_upload_types_to_images', 10, 2 );
-add_filter( 'wp_insert_attachment_data', __NAMESPACE__ . '\keep_uploads_off_other_posts', 10, 4 );
+add_filter( 'wp_insert_attachment_data', __NAMESPACE__ . '\keep_uploads_on_own_wordcamps', 10, 4 );
+add_filter( 'wp_insert_post_parent', __NAMESPACE__ . '\keep_wordcamp_parent', 10, 3 );
 
 /**
  * The WordCamp post the current admin request is about, if it's one this feature covers.
@@ -76,9 +77,7 @@ function get_wordcamp_from_request( $user ) {
 }
 
 /**
- * The user's own WordCamp post that lets them see an attachment's details.
- *
- * That's the post whose current image it is, or any of their posts if they uploaded it themselves.
+ * A WordCamp post of the user's own that lets them see the details of an attachment they uploaded.
  *
  * @param int      $attachment_id The attachment ID.
  * @param \WP_User $user          The user making the request.
@@ -88,12 +87,11 @@ function get_wordcamp_from_request( $user ) {
 function get_wordcamp_for_attachment( $attachment_id, $user ) {
 	$attachment = $attachment_id ? get_post( $attachment_id ) : null;
 
-	if ( ! $attachment || 'attachment' !== $attachment->post_type || ! $user->exists() ) {
+	if ( ! $attachment || 'attachment' !== $attachment->post_type || ! $user->exists() || (int) $attachment->post_author !== $user->ID ) {
 		return null;
 	}
 
-	$is_own_upload = (int) $attachment->post_author === $user->ID;
-	$wordcamps     = get_posts(
+	$wordcamps = get_posts(
 		array(
 			'post_type'   => WCPT_POST_TYPE_ID,
 			'post_status' => array_values( get_post_stati() ),
@@ -103,9 +101,7 @@ function get_wordcamp_for_attachment( $attachment_id, $user ) {
 	);
 
 	foreach ( $wordcamps as $wordcamp ) {
-		$is_current_image = get_post_thumbnail_id( $wordcamp ) === $attachment->ID;
-
-		if ( ( $is_own_upload || $is_current_image ) && user_can( $user, 'edit_post', $wordcamp->ID ) ) {
+		if ( user_can( $user, 'edit_post', $wordcamp->ID ) ) {
 			return $wordcamp;
 		}
 	}
@@ -218,10 +214,23 @@ function limit_upload_types_to_images( $mimes, $user = null ) {
 }
 
 /**
- * Don't let organizers attach their uploads to a post they can't edit.
+ * Whether the current user is someone who can't upload without this feature.
  *
- * Core lets anyone who can edit an attachment change its parent, without checking the new one. This can't use
- * `uploads_only_through_wordcamp()`, because saving an attachment doesn't need `upload_files`.
+ * This is for saving posts, where `uploads_only_through_wordcamp()` doesn't work because `upload_files` isn't
+ * needed. Code that runs without a user, like cron, isn't an organizer.
+ *
+ * @return bool
+ */
+function is_current_user_limited() {
+	$user = wp_get_current_user();
+
+	return $user->exists() && ! can_upload_without_grant( $user );
+}
+
+/**
+ * Only let organizers attach their uploads to their own WordCamp posts.
+ *
+ * Core lets anyone who can edit an attachment change its parent, without checking the new one.
  *
  * @param array $data                Slashed, sanitized attachment data.
  * @param array $postarr             Slashed, sanitized attachment data, before processing.
@@ -230,22 +239,41 @@ function limit_upload_types_to_images( $mimes, $user = null ) {
  *
  * @return array
  */
-function keep_uploads_off_other_posts( $data, $postarr, $unsanitized_postarr, $update ) {
-	$user       = wp_get_current_user();
+function keep_uploads_on_own_wordcamps( $data, $postarr, $unsanitized_postarr, $update ) {
 	$new_parent = (int) $data['post_parent'];
 
-	// Detaching doesn't affect another post, and code that runs without a user isn't an organizer.
-	if ( ! $update || ! $new_parent || ! $user->exists() ) {
+	// Detaching doesn't affect another post.
+	if ( ! $update || ! $new_parent || ! is_current_user_limited() ) {
 		return $data;
 	}
 
 	$current_parent = (int) get_post( $postarr['ID'] )->post_parent;
+	$wordcamp       = get_post( $new_parent );
+	$is_own         = $wordcamp && WCPT_POST_TYPE_ID === $wordcamp->post_type && get_current_user_id() === (int) $wordcamp->post_author;
 
-	if ( $new_parent === $current_parent || can_upload_without_grant( $user ) || user_can( $user, 'edit_post', $new_parent ) ) {
-		return $data;
+	if ( $new_parent !== $current_parent && ! ( $is_own && current_user_can( 'edit_post', $new_parent ) ) ) {
+		$data['post_parent'] = $current_parent;
 	}
 
-	$data['post_parent'] = $current_parent;
-
 	return $data;
+}
+
+/**
+ * Don't let organizers change the parent of a WordCamp post.
+ *
+ * WordCamp posts don't use one, but core moves a deleted post's attachments to its parent. So an organizer
+ * could use it to get their uploads onto any post.
+ *
+ * @param int   $post_parent The new parent.
+ * @param int   $post_id     The post being saved, or 0 for a new one.
+ * @param array $new_postarr The data being saved.
+ *
+ * @return int
+ */
+function keep_wordcamp_parent( $post_parent, $post_id, $new_postarr ) {
+	if ( ! $post_parent || WCPT_POST_TYPE_ID !== $new_postarr['post_type'] || ! is_current_user_limited() ) {
+		return $post_parent;
+	}
+
+	return $post_id ? (int) get_post( $post_id )->post_parent : 0;
 }

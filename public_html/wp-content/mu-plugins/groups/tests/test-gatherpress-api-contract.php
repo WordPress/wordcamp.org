@@ -56,12 +56,20 @@ class Test_GatherPress_Api_Contract extends Groups_TestCase {
 			'methods'   => array( 'has', 'add', 'remove' ),
 			'constants' => array( 'SLUG' ),
 		),
+		// Check-in reads the flags of every RSVP on an event through this.
+		'GatherPress\Core\Rsvp\Flag\Setup' => array(
+			'methods' => array( 'get_flags' ),
+		),
+		// `is_on_list()` decides who can be checked in with what this returns.
+		'GatherPress\Core\Rsvp\Storage'     => array(
+			'methods' => array( 'all' ),
+		),
 		'GatherPress\Core\Rsvp\Query'       => array(
 			'methods' => array( 'get_rsvps' ),
 		),
 		// An enum: `ATTENDING` is a case, which `defined()` also reports.
 		'GatherPress\Core\Rsvp\Response\Status' => array(
-			'constants' => array( 'TAXONOMY', 'ATTENDING' ),
+			'constants' => array( 'TAXONOMY', 'ATTENDING', 'WAITING_LIST' ),
 		),
 		'GatherPress\Core\Event\Event'      => array(
 			'methods'   => array(

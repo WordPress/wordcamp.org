@@ -21,7 +21,6 @@ use WordCamp\Groups\Frontend\Event_Hosts;
 use WordPressdotorg\Profiles;
 
 use function WordCamp\Groups\Frontend\Capabilities\get_current_group_slug;
-use function WordCamp\Groups\Frontend\Capabilities\self_serve_roles_enabled;
 
 defined( 'WPINC' ) || die();
 
@@ -338,7 +337,7 @@ function retract( int $event_id, array $user_ids, int $attempt = 1, string $role
  * Only group members are added. Someone already sent stays after leaving the
  * group, since they still spoke or hosted.
  *
- * Testing groups send nothing: their events aren't real.
+ * The testing group sends nothing: its events aren't real.
  *
  * @param WP_Post|null $post   The event.
  * @param array        $synced See `get_synced()`.
@@ -350,7 +349,7 @@ function get_target_user_ids( ?WP_Post $post, array $synced, string $role = 'spe
 		return array();
 	}
 
-	if ( self_serve_roles_enabled() || 'internal-testing-group' === get_current_group_slug() ) {
+	if ( 'internal-testing-group' === get_current_group_slug() ) {
 		return array();
 	}
 

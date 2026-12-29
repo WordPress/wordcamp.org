@@ -23,6 +23,7 @@ use WordCamp\Groups\Frontend\Upload_Space;
 use WP_Admin_Bar;
 
 use function WordCamp\Groups\Frontend\Capabilities\current_user_can_manage_events;
+use function WordCamp\Groups\Frontend\Organizer_Tools\hold_back;
 
 /**
  * The URL fragment that opens the create-event modal on the group's home
@@ -75,7 +76,11 @@ function enqueue_supplementary_assets(): void {
 		return;
 	}
 
+	// Its scripts wait until a modal is opened, like the modals' own (`organizer-tools.php`).
+	$queue = wp_scripts()->queue;
 	wp_enqueue_media();
+	hold_back( array_diff( wp_scripts()->queue, $queue ) );
+
 	wp_enqueue_style( 'wp-components' );
 	wp_enqueue_style( 'wp-block-editor' );
 	wp_enqueue_style( 'wp-format-library' );

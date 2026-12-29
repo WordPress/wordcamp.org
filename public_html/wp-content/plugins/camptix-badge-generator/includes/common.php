@@ -6,6 +6,26 @@ use CampTix\Badge_Generator\HTML;
 
 defined( 'WPINC' ) || die();
 
+/**
+ * The keys that add_dynamic_post_meta() generates a value for. Each one needs a matching `case` there.
+ */
+const DYNAMIC_META_KEYS = array(
+	'avatar_url',
+	'coupon',
+	'css_classes',
+	'formatted_name',
+	'gravatar_profile_url',
+	'wporg_username',
+	'hometown',
+	'company',
+	'website',
+	'website_label',
+	'wporg_profile_url',
+	'qr_code_target_url',
+	'qr_code_svg',
+	'ticket',
+);
+
 if ( is_admin() ) {
 	add_filter( 'camptix_menu_tools_tabs',   __NAMESPACE__ . '\add_badges_tab'     );
 	add_action( 'camptix_menu_tools_badges', __NAMESPACE__ . '\render_badges_page' );
@@ -143,6 +163,14 @@ function get_attendees( $ticket_ids = 'all', $registered_after = '', $admin_flag
 function add_dynamic_post_meta( $value, $post_id, $meta_key ) {
 	/** @global CampTix_Plugin $camptix */
 	global $camptix;
+
+	/*
+	 * This runs for every post meta read on the site, so check the key before loading the post. Otherwise, code that
+	 * only loads IDs and preloads their meta (see `CampTix_Plugin::prepare_metadata_for()`) gets a query per post.
+	 */
+	if ( ! in_array( $meta_key, DYNAMIC_META_KEYS, true ) ) {
+		return $value;
+	}
 
 	$attendee = get_post( $post_id );
 

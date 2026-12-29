@@ -1,10 +1,28 @@
 <?php
 defined( 'WPINC' ) || die();
 
+require_once dirname( __DIR__ ) . '/trait-wordcamp-root-blog.php';
+
 /**
  * @covers CampTix_Addon_Shortcodes
  */
 class Test_Camptix_Shortcodes_Addon extends \WP_UnitTestCase {
+	use CampTix_Root_Blog_Fixture;
+
+	/**
+	 * @param WP_UnitTest_Factory $factory
+	 */
+	public static function wpSetUpBeforeClass( $factory ) {
+		self::create_wordcamp_root_blog( $factory );
+	}
+
+	/**
+	 * Tears down the shared fixtures created in wpSetUpBeforeClass().
+	 */
+	public static function wpTearDownAfterClass() {
+		self::delete_wordcamp_root_blog();
+	}
+
 	/**
 	 * Locate the running CampTix_Addon_Shortcodes instance from $camptix->addons_loaded.
 	 */
@@ -93,6 +111,87 @@ class Test_Camptix_Shortcodes_Addon extends \WP_UnitTestCase {
 		remove_filter( 'posts_orderby', $capture_filter, 99 );
 
 		$this->assertStringNotContainsString( 'COLLATE utf8mb4_unicode_520_ci', $captured );
+	}
+
+	/**
+	 * Create attendees whose names sort in the order they were created.
+	 *
+	 * @param int $count How many to create.
+	 *
+	 * @return string[] The first names, in list order.
+	 */
+	protected function create_attendees( $count ) {
+		$names = array();
+
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$name        = sprintf( 'Attendee%03d', $i );
+			$attendee_id = self::factory()->post->create( array(
+				'post_type'  => 'tix_attendee',
+				'post_title' => $name,
+			) );
+
+			update_post_meta( $attendee_id, 'tix_first_name', $name );
+			update_post_meta( $attendee_id, 'tix_email', "$name@example.org" );
+			$names[ $attendee_id ] = $name;
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Render [camptix_attendees], bypassing the cache, and get the names in it.
+	 *
+	 * @param array $attr Shortcode attributes.
+	 *
+	 * @return string[]
+	 */
+	protected function get_listed_names( $attr = array() ) {
+		$addon   = $this->get_shortcodes_addon();
+		$content = $addon->get_attendees_shortcode_content( $addon->sanitize_attendees_atts( $attr ), true );
+
+		preg_match_all( '#<span class="tix-first">(.*?)</span>#', $content, $matches );
+
+		return $matches[1];
+	}
+
+	/**
+	 * The list is loaded in batches of 200. Everyone is listed once, in order, and the sorted query
+	 * runs once rather than for each batch.
+	 *
+	 * @covers CampTix_Addon_Shortcodes::render_attendees_list
+	 */
+	public function test_attendees_shortcode_lists_everyone_across_batches_with_one_sorted_query() {
+		$names   = $this->create_attendees( 205 );
+		$sorted  = 0;
+		$counter = function ( $orderby ) use ( &$sorted ) {
+			$sorted += (int) str_contains( $orderby, 'utf8mb4_unicode_520_ci' );
+			return $orderby;
+		};
+
+		add_filter( 'posts_orderby', $counter, 99 );
+		$listed = $this->get_listed_names();
+		remove_filter( 'posts_orderby', $counter, 99 );
+
+		$this->assertSame( array_values( $names ), $listed );
+		$this->assertSame( 1, $sorted );
+	}
+
+	/**
+	 * The `posts_per_page` attribute limits the whole list, and private attendees count towards it.
+	 *
+	 * @covers CampTix_Addon_Shortcodes::render_attendees_list
+	 */
+	public function test_attendees_shortcode_limits_the_list_and_hides_private_attendees() {
+		$names      = $this->create_attendees( 205 );
+		$private_id = array_search( 'Attendee002', $names, true );
+		update_post_meta( $private_id, 'tix_privacy', 'private' );
+		unset( $names[ $private_id ] );
+		$names = array_values( $names );
+
+		$this->assertSame( $names, $this->get_listed_names() );
+		$this->assertSame( array_slice( $names, 0, 201 ), $this->get_listed_names( array( 'posts_per_page' => 202 ) ) );
+		$this->assertSame( array( 'Attendee001' ), $this->get_listed_names( array( 'posts_per_page' => 2 ) ) );
+		$this->assertSame( array(), $this->get_listed_names( array( 'posts_per_page' => 0 ) ) );
 	}
 
 	/**

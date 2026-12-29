@@ -438,6 +438,9 @@ class CampTix_Addon_Shortcodes extends CampTix_Addon {
 	public function shortcode_stats( $atts ) {
 		global $camptix;
 
+		// Show this request's own attendee saves.
+		$camptix->recount_queued_stats();
+
 		return isset( $atts['stat'] ) ? $camptix->get_stats( $atts['stat'] ) : '';
 	}
 

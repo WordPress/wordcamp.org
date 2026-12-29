@@ -2,12 +2,32 @@
 
 defined( 'WPINC' ) || die();
 
+require_once __DIR__ . '/trait-wordcamp-root-blog.php';
+
 /**
  * Resetting an attendee's edit link.
  *
  * @group camptix
  */
 class Test_CampTix_Reset_Edit_Token extends WP_UnitTestCase {
+	use CampTix_Root_Blog_Fixture;
+
+	/**
+	 * Saving an attendee looks up the central site, so provision it.
+	 *
+	 * @param WP_UnitTest_Factory $factory
+	 */
+	public static function wpSetUpBeforeClass( $factory ) {
+		self::create_wordcamp_root_blog( $factory );
+	}
+
+	/**
+	 * Remove the central site.
+	 */
+	public static function wpTearDownAfterClass() {
+		self::delete_wordcamp_root_blog();
+	}
+
 	/**
 	 * Remove the request data the tests set.
 	 */

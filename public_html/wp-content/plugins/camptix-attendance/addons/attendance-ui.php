@@ -20,6 +20,12 @@ $camptix_options = $camptix->get_options();
 	</title>
 
 	<?php $wp_scripts->do_items( array( 'camptix-attendance-ui' ) ); ?>
+	<?php
+	// Only enqueued when QR scanning is on.
+	if ( wp_script_is( 'camptix-attendance-ui-sounds', 'enqueued' ) ) {
+		$wp_scripts->do_items( array( 'camptix-attendance-ui-sounds' ) );
+	}
+	?>
 	<?php $wp_styles->do_items( array( 'camptix-attendance-ui' ) ); ?>
 	<script>
 		_camptixAttendanceSecret = '<?php echo esc_js( $_GET['camptix-attendance'] ); ?>';

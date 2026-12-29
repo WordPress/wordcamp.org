@@ -1001,7 +1001,7 @@ jQuery(document).ready(function($){
 					controller: that
 				} );
 
-				window._camptixAttendanceSounds.beep();
+				that.playSound( 'beep' );
 				$( document.body ).append( toggleView.render().el );
 
 				// Scan the next person once the volunteer has dealt with this one.
@@ -1010,7 +1010,7 @@ jQuery(document).ready(function($){
 					that.scanner.resume();
 				} );
 			} ).fail( function( message ) {
-				window._camptixAttendanceSounds.blm();
+				that.playSound( 'blm' );
 				that.showScanMessage( 'string' === typeof message ? message : 'Something went wrong. Please try again.', true );
 
 				// Allow the same code again after a moment, e.g. once it has been fixed.
@@ -1019,6 +1019,19 @@ jQuery(document).ready(function($){
 					that.scanner.resume();
 				}, 3000 );
 			} );
+		},
+
+		/**
+		 * Play a sound, if the sounds have loaded.
+		 *
+		 * They load after everything else, so on a slow or dropped connection a scan has to work without them.
+		 *
+		 * @param {string} name
+		 */
+		playSound: function( name ) {
+			if ( window._camptixAttendanceSounds ) {
+				window._camptixAttendanceSounds[ name ]();
+			}
 		},
 
 		/**

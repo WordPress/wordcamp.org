@@ -92,14 +92,23 @@ class CampTix_Attendance extends CampTix_Addon {
 	public function setup_attendance_ui( $template ) {
 		global $camptix;
 
-		// html5-qrcode 2.3.8 (Apache-2.0), unmodified from https://www.npmjs.com/package/html5-qrcode.
-		wp_register_script( 'html5-qr-scanner', plugins_url( '/assets/html5-qrcode.min.js', __FILE__ ), array(), '2.3.8' );
-		// Version by modification time, so devices used at past events don't keep running a cached copy.
-		wp_register_script( 'camptix-attendance-ui-sounds', plugins_url( '/assets/attendance-ui-sounds.js', __FILE__ ), array(), filemtime( __DIR__ . '/assets/attendance-ui-sounds.js' ) );
+		$dependencies = array( 'backbone', 'jquery', 'wp-util', 'jquery-fastbutton' );
+
+		// The scanner library and the sounds are most of the page's JavaScript, and only QR scanning uses them.
+		if ( $this->qr_enabled ) {
+			$dependencies[] = 'html5-qr-scanner';
+
+			// html5-qrcode 2.3.8 (Apache-2.0), unmodified from https://www.npmjs.com/package/html5-qrcode.
+			wp_register_script( 'html5-qr-scanner', plugins_url( '/assets/html5-qrcode.min.js', __FILE__ ), array(), '2.3.8' );
+
+			// Async and not a dependency, so the list and the scanner don't wait for the sounds.
+			// Version by modification time, so devices used at past events don't keep running a cached copy.
+			wp_enqueue_script( 'camptix-attendance-ui-sounds', plugins_url( '/assets/attendance-ui-sounds.js', __FILE__ ), array(), filemtime( __DIR__ . '/assets/attendance-ui-sounds.js' ), array( 'strategy' => 'async' ) );
+		}
 
 		wp_enqueue_script( 'jquery-fastbutton', plugins_url( '/assets/jquery.fastbutton.js', __FILE__ ), array( 'jquery' ) );
 		wp_enqueue_style( 'camptix-attendance-ui', plugins_url( '/assets/attendance-ui.css', __FILE__ ), array( 'dashicons' ), filemtime( __DIR__ . '/assets/attendance-ui.css' ) );
-		wp_enqueue_script( 'camptix-attendance-ui', plugins_url( '/assets/attendance-ui.js', __FILE__ ), array( 'backbone', 'jquery', 'wp-util', 'jquery-fastbutton', 'camptix-attendance-ui-sounds', 'html5-qr-scanner' ), filemtime( __DIR__ . '/assets/attendance-ui.js' ) );
+		wp_enqueue_script( 'camptix-attendance-ui', plugins_url( '/assets/attendance-ui.js', __FILE__ ), $dependencies, filemtime( __DIR__ . '/assets/attendance-ui.js' ) );
 
 		$camptix->tmp( 'attendance_tickets', $this->get_tickets() );
 		return dirname( __FILE__ ) . '/attendance-ui.php';

@@ -190,6 +190,7 @@ class WordCamp_Status extends Base_Status {
 
 		$wordcamp_posts = $this->get_wordcamp_posts();
 		$statuses       = WordCamp_Loader::get_post_statuses();
+		$shared_sites   = $this->get_shared_site_ids();
 		$data           = array();
 
 		foreach ( $wordcamp_posts as $wordcamp ) {
@@ -239,7 +240,17 @@ class WordCamp_Status extends Base_Status {
 			}
 
 			if ( $site_id = get_wordcamp_site_id( $wordcamp ) ) {
-				$name = get_wordcamp_name( $site_id );
+				$name = '';
+
+				// `get_wordcamp_name()` would query for the camp that's already loaded, unless the site has several.
+				if ( $wordcamp->_site_id && ! in_array( $site_id, $shared_sites, true ) ) {
+					$wordcamp->meta = get_post_custom( $wordcamp->ID );
+					$name           = format_wordcamp_name( $wordcamp );
+				}
+
+				if ( ! $name ) {
+					$name = get_wordcamp_name( $site_id );
+				}
 			} else {
 				$name = get_the_title( $wordcamp );
 			}
@@ -329,6 +340,23 @@ class WordCamp_Status extends Base_Status {
 		);
 
 		return get_posts( $post_args );
+	}
+
+	/**
+	 * Get the IDs of the sites that more than one post is connected to.
+	 *
+	 * @return string[]
+	 */
+	protected function get_shared_site_ids() {
+		global $wpdb;
+
+		return $wpdb->get_col( "
+			SELECT meta_value
+			FROM $wpdb->postmeta
+			WHERE meta_key = '_site_id'
+			GROUP BY meta_value
+			HAVING COUNT(*) > 1
+		" );
 	}
 
 	/**

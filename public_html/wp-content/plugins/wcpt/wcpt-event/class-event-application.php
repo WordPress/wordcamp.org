@@ -131,6 +131,10 @@ abstract class Event_Application {
 		} elseif ( is_wp_error( $application_data ) ) {
 			$message        = $application_data->get_error_message();
 			$notice_classes = 'notice-error';
+		} elseif ( $this->is_duplicate_submission( $application_data ) ) {
+			// The first one was received, so report success without creating or announcing it again.
+			$message        = __( "Thank you for your application! We've received it, and we'll contact you once we've had a chance to review it.", 'wordcamporg' );
+			$notice_classes = 'notice-success';
 		} else {
 			$application_post = $this->create_post( $application_data );
 			if ( is_wp_error( $application_post ) ) {
@@ -209,6 +213,49 @@ abstract class Event_Application {
 		);
 
 		return count( $previous_entries ) >= $limit;
+	}
+
+	/**
+	 * Check if this exact application was just submitted, such as by a double click or a reload.
+	 *
+	 * @param array $application_data Validated application data, still slashed.
+	 *
+	 * @return bool
+	 */
+	public function is_duplicate_submission( $application_data ) {
+		$recent = get_posts(
+			array(
+				'post_type'      => $this->get_event_type(),
+				'post_status'    => get_post_stati(),
+				'posts_per_page' => 10,
+				'fields'         => 'ids',
+
+				'date_query'     => array(
+					array(
+						'column' => 'post_date',
+						'after'  => '5 minutes ago',
+					),
+				),
+
+				'meta_query'     => array(
+					array(
+						'key'   => '_application_submitter_ip_address',
+						'value' => $_SERVER['REMOTE_ADDR'],
+					),
+				),
+			)
+		);
+
+		// Meta is unslashed when saved, so compare like with like.
+		$submitted = wp_unslash( $application_data );
+
+		foreach ( $recent as $post_id ) {
+			if ( get_post_meta( $post_id, '_application_data', true ) === $submitted ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

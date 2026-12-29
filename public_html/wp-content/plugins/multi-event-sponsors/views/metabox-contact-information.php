@@ -66,7 +66,7 @@
 		</tr>
 
 		<tr>
-			<th scope="row"><label for="mes_twitter_handle"><?php esc_html_e( 'Twitter Handle', 'wordcamporg' ); ?> <span class="description"><?php esc_html_e( '(optional)', 'wordcamporg' ); ?></span></label></th>
+			<th scope="row"><label for="mes_twitter_handle"><?php esc_html_e( 'X Handle', 'wordcamporg' ); ?> <span class="description"><?php esc_html_e( '(optional)', 'wordcamporg' ); ?></span></label></th>
 
 			<td>
 				<input id="mes_twitter_handle" name="mes_twitter_handle" type="text" value="<?php echo esc_attr( $twitter_handle ); ?>" class="regular-text" />

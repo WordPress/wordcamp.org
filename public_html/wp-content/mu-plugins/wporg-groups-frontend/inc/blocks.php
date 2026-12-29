@@ -13,6 +13,7 @@ use GatherPress\Core\Rsvp\Rsvp;
 use WP_HTML_Tag_Processor;
 
 use function WordCamp\Groups\Frontend\Check_In\get_attended_records;
+use function WordCamp\Groups\Frontend\RSVP_Count\count_responses;
 use function WordCamp\Groups\Frontend\RSVP_Labels\get_count_label;
 
 defined( 'WPINC' ) || die();
@@ -156,13 +157,18 @@ function hide_empty_rsvp_count( ?string $block_content, ?array $block ): ?string
 		return $block_content;
 	}
 
+	// Nothing to hide: the event takes no RSVPs, or the viewer may not see them.
+	if ( '' === trim( $block_content ) ) {
+		return '';
+	}
+
 	$post_id = Blocks_Setup::get_instance()->get_post_id( $block );
 	if ( ! $post_id ) {
 		return $block_content;
 	}
 
 	$status    = $block['attrs']['status'] ?? 'attending';
-	$responses = ( new Rsvp( $post_id ) )->responses();
+	$responses = count_responses( $post_id ) ?? ( new Rsvp( $post_id ) )->responses();
 	$count     = (int) ( $responses[ $status ]['count'] ?? 0 );
 
 	if ( 'attending' === $status && class_exists( Event::class ) && ( new Event( $post_id ) )->has_event_past() ) {

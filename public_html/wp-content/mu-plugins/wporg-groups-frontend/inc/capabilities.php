@@ -118,32 +118,6 @@ function current_user_can_manage_group_settings(): bool {
 }
 
 /**
- * Group sites where members may change their own role tier, keyed by the
- * host the group lives on.
- *
- * Self-serve role switching is a beta-testing affordance, not a product
- * feature: promoting yourself to `editor` grants the full "Organizer" tier
- * (everyone's events, member roles, group info and design, ownership
- * transfer), so on a real community group it would be a privilege
- * escalation for any logged-in WordPress.org account that joined. The
- * allow-list keeps it to the groups that exist to be poked at.
- *
- * Keyed by host rather than by slug alone so a real community group that
- * happens to share a slug with a local fixture can't inherit it. Sites are
- * added here by code change on purpose — there's no admin toggle, because
- * nobody should be able to switch this on for a live group from the UI.
- *
- * @var array<string, string[]>
- */
-const SELF_SERVE_ROLE_GROUPS = array(
-	// The beta's public testing group (see the "Call for testing" post).
-	'events.wordpress.org'  => array( 'internal-testing-group' ),
-
-	// Local development and the PHPUnit fixture site.
-	'events.wordpress.test' => array( 'sunshine-coast-qld' ),
-);
-
-/**
  * The `/group/{slug}/` segment identifying the current group site.
  *
  * Returns an empty string off the groups network (or on its `/group/`
@@ -163,58 +137,11 @@ function get_current_group_slug(): string {
 }
 
 /**
- * Whether this group site offers self-serve role switching.
- *
- * See `SELF_SERVE_ROLE_GROUPS` for why this is an allow-list.
- */
-function self_serve_roles_enabled(): bool {
-	$site    = get_site();
-	$allowed = $site ? ( SELF_SERVE_ROLE_GROUPS[ $site->domain ] ?? array() ) : array();
-	$slug    = get_current_group_slug();
-	$enabled = '' !== $slug && in_array( $slug, $allowed, true );
-
-	/**
-	 * Filters whether members of this group can change their own role tier.
-	 *
-	 * Sandboxes and one-off testing sites can opt in through this filter
-	 * rather than by editing `SELF_SERVE_ROLE_GROUPS`.
-	 *
-	 * @param bool $enabled Whether self-serve role switching is available.
-	 */
-	return (bool) apply_filters( 'wporg_groups_frontend_self_serve_roles_enabled', $enabled );
-}
-
-/**
- * Whether the current user may change their own role tier on this group.
- *
- * The authoritative check behind both the members-page UI and the
- * `POST /members/me/role` endpoint, so the button and the request that
- * button makes can't disagree about who's allowed.
- *
- * The lead and administrators are excluded for the same reason
- * `update_member_role()` refuses to touch them: the lead changes only
- * through an ownership transfer, and administrators are ops accounts.
- */
-function current_user_can_switch_own_role(): bool {
-	if ( ! is_user_logged_in() || ! self_serve_roles_enabled() ) {
-		return false;
-	}
-
-	if ( ! is_user_member_of_blog() ) {
-		return false;
-	}
-
-	return ! Lead_Organizer\is_protected( wp_get_current_user() );
-}
-
-/**
  * Whether the current user may step down from Organizer to Member.
  *
- * Unlike `current_user_can_switch_own_role()` this isn't limited to the
- * beta groups: going down to Member can't grant anything, so the only
- * thing worth guarding is the group's last organizer, which
- * `is_only_organizer()` covers. Only editors step down: the lead hands the
- * group over first, and administrators are ops accounts.
+ * Only editors step down: the lead hands the group over first, and
+ * administrators are ops accounts. `is_only_organizer()` guards the group's
+ * last organizer.
  */
 function current_user_can_step_down(): bool {
 	if ( ! is_user_logged_in() || ! is_user_member_of_blog() ) {
@@ -230,8 +157,7 @@ function current_user_can_step_down(): bool {
  * Whether a user is the only organizer this group has.
  *
  * A group must keep at least one organizer, so this is the floor behind
- * every demotion: by another organizer, by self-serve switching, or by
- * stepping down.
+ * every demotion: by another organizer or by stepping down.
  *
  * @param int $user_id User ID.
  */

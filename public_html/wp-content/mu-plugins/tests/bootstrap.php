@@ -44,6 +44,7 @@ function manually_load_plugins() {
 	require_once dirname( __DIR__ ) . '/security.php';
 	require_once dirname( __DIR__ ) . '/attachment-parents.php';
 	require_once dirname( __DIR__ ) . '/list-screens.php';
+	require_once dirname( __DIR__ ) . '/page-cache.php';
 }
 
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugins' );

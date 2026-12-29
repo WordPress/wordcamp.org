@@ -150,6 +150,42 @@ class Test_Checkin_QR extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Data provider for test_already_attended_message_shows_when().
+	 *
+	 * @return array
+	 */
+	public function data_already_attended_message_shows_when() {
+		return array(
+			'today'   => array( 0, 'Jane Doe was checked in at %2$s.' ),
+			'earlier' => array( 3 * DAY_IN_SECONDS, 'Jane Doe was checked in on %1$s at %2$s.' ),
+		);
+	}
+
+	/**
+	 * @covers CampTix_Attendance::get_attendee_for_checkin
+	 * @dataProvider data_already_attended_message_shows_when
+	 *
+	 * @param int    $age     Seconds since the check-in.
+	 * @param string $message Expected message, with placeholders for the date and time.
+	 */
+	public function test_already_attended_message_shows_when( $age, $message ) {
+		update_option( 'timezone_string', 'Asia/Kolkata' );
+
+		$attendee    = $this->make_attendee();
+		$attended_at = time() - $age;
+
+		update_post_meta( $attendee->ID, 'tix_attended', true );
+		update_post_meta( $attendee->ID, 'tix_attended_at', $attended_at );
+
+		$result = $this->addon->get_attendee_for_checkin( CampTix_Attendance::get_checkin_code( $attendee->ID ) );
+
+		$this->assertSame(
+			sprintf( $message, wp_date( get_option( 'date_format' ), $attended_at ), wp_date( get_option( 'time_format' ), $attended_at ) ),
+			$result->get_error_message()
+		);
+	}
+
+	/**
 	 * Data provider for test_rejects_other_codes().
 	 *
 	 * @return array

@@ -392,9 +392,9 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Import touches only `tix_attended` and nothing else.
+	 * Import touches only the two attendance keys and nothing else.
 	 */
-	public function test_import_touches_only_tix_attended_and_nothing_else() {
+	public function test_import_touches_only_the_attendance_keys() {
 		$addon = new CampTix_Attendance();
 
 		$id = $this->make_attendee( 'only@example.org' );
@@ -411,7 +411,7 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 		// The post row itself is byte-identical — not even post_modified moves.
 		$this->assertSame( $before['post'], $after['post'] );
 
-		// The meta diff is exactly one key: tix_attended.
+		// The meta diff is exactly the two attendance keys.
 		$added   = array_diff_key( $after['meta'], $before['meta'] );
 		$removed = array_diff_key( $before['meta'], $after['meta'] );
 		$changed = array();
@@ -421,7 +421,7 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 			}
 		}
 
-		$this->assertSame( array( 'tix_attended' ), array_keys( $added ) );
+		$this->assertSame( array( 'tix_attended', 'tix_attended_at' ), array_keys( $added ) );
 		$this->assertSame( array(), array_keys( $removed ) );
 		$this->assertSame( array(), $changed );
 	}

@@ -2564,6 +2564,25 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Mark whether an attendee showed up at the event, and when they were checked in.
+	 *
+	 * Checking in someone who already is keeps the original time, or none if they
+	 * were checked in before times were saved.
+	 *
+	 * @param int  $attendee_id
+	 * @param bool $attended
+	 */
+	public static function set_attendance( $attendee_id, $attended ) {
+		if ( ! $attended ) {
+			delete_post_meta( $attendee_id, 'tix_attended' );
+			delete_post_meta( $attendee_id, 'tix_attended_at' );
+		} elseif ( ! get_post_meta( $attendee_id, 'tix_attended', true ) ) {
+			update_post_meta( $attendee_id, 'tix_attended', true );
+			update_post_meta( $attendee_id, 'tix_attended_at', time() ); // UTC.
+		}
+	}
+
+	/**
 	 * Escape a string to be used in a CSV context
 	 *
 	 * Malicious input can inject formulas into CSV files, opening up the possibility for phishing attacks,

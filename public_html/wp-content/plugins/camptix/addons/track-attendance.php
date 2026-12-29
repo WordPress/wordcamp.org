@@ -23,6 +23,7 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 		add_action( 'camptix_summarize_by_attendance',               array( $this, 'summarize_by_attendance' ), 10, 2 );
 		add_filter( 'camptix_attendee_report_extra_columns',         array( $this, 'add_extra_report_columns' ) );
 		add_filter( 'camptix_attendee_report_column_value_attended', array( $this, 'add_report_value_attended' ), 10, 2 );
+		add_filter( 'camptix_attendee_report_column_value_attended_at', array( $this, 'add_report_value_attended_at' ), 10, 2 );
 	}
 
 	/**
@@ -56,9 +57,9 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 
 		if ( ! empty( $_POST['_wpnonce'] ) && wp_verify_nonce( $_POST['_wpnonce'], $nonce_action ) ) {
 			if ( isset( $_POST['tix_attended'] ) && 'on' == $_POST['tix_attended'] ) {
-				update_post_meta( $attendee_id, 'tix_attended', true );
+				CampTix_Plugin::set_attendance( $attendee_id, true );
 			} else {
-				delete_post_meta( $attendee_id, 'tix_attended' );
+				CampTix_Plugin::set_attendance( $attendee_id, false );
 			}
 		}
 	}
@@ -97,7 +98,8 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 	 * @return array
 	 */
 	public function add_extra_report_columns( $extra_columns ) {
-		$extra_columns['attended'] = __( 'Attended the event', 'wordcamporg' );
+		$extra_columns['attended']    = __( 'Attended the event', 'wordcamporg' );
+		$extra_columns['attended_at'] = __( 'Attended at', 'wordcamporg' );
 
 		return $extra_columns;
 	}
@@ -111,6 +113,19 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 	 */
 	public function add_report_value_attended( $value, $attendee ) {
 		return get_post_meta( $attendee->ID, 'tix_attended', true ) ? 'Yes' : 'No';
+	}
+
+	/**
+	 * Set the value for the 'Attended at' column, in the site's timezone.
+	 *
+	 * @param string  $value
+	 * @param WP_Post $attendee
+	 * @return string Empty if the attendee hasn't attended, or checked in before times were saved.
+	 */
+	public function add_report_value_attended_at( $value, $attendee ) {
+		$attended_at = (int) get_post_meta( $attendee->ID, 'tix_attended_at', true );
+
+		return $attended_at ? wp_date( 'Y-m-d g:ia', $attended_at ) : '';
 	}
 
 	/**
@@ -212,7 +227,7 @@ class CampTix_Track_Attendance extends CampTix_Addon {
 			wp_send_json_error( array( 'error' => 'Invalid attendee.' ) );
 		}
 
-		update_post_meta( $attendee_id, 'tix_attended', true );
+		CampTix_Plugin::set_attendance( $attendee_id, true );
 		wp_send_json_success();
 	}
 }

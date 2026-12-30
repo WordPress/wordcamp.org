@@ -26,12 +26,13 @@ function manually_load_plugin() {
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugin' );
 
 /**
- * Enable the Require Login addon, like `camptix-tweaks` does on every WordCamp site.
+ * Enable the Require Login and Track Attendance addons, like `camptix-tweaks` does on every WordCamp site.
  *
  * Addons must be registered before `camptix_init`, so this can't be done from inside a test.
  */
 function load_addons( $addons ) {
-	$addons['require-login'] = dirname( __DIR__ ) . '/addons/require-login.php';
+	$addons['require-login']    = dirname( __DIR__ ) . '/addons/require-login.php';
+	$addons['track-attendance'] = dirname( __DIR__ ) . '/addons/track-attendance.php';
 
 	return $addons;
 }

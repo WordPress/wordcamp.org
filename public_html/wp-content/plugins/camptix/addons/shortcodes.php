@@ -245,9 +245,17 @@ class CampTix_Addon_Shortcodes extends CampTix_Addon {
 		$attr['posts_per_page'] = absint( $attr['posts_per_page'] );
 		$attr['size'] = absint( $attr['size'] );
 
-		$keywords = array( '404', 'mp', 'mm', 'mystery', 'identicon', 'monsterid', 'wavatar', 'retro', 'robohash', 'blank', 'gravatar_default' );
-		if ( ! in_array( $attr['default_avatar'], $keywords, true ) ) {
-			$attr['default_avatar'] = esc_url_raw( $attr['default_avatar'], array( 'http', 'https' ) );
+		// Gravatar's `404` keyword is left out, because it shows a broken image.
+		$keywords       = array( 'mp', 'mm', 'mystery', 'identicon', 'monsterid', 'wavatar', 'retro', 'robohash', 'blank', 'initials', 'color', 'gravatar_default' );
+		$default_avatar = trim( $attr['default_avatar'] );
+
+		if ( in_array( strtolower( $default_avatar ), $keywords, true ) ) {
+			$attr['default_avatar'] = strtolower( $default_avatar );
+		} elseif ( preg_match( '#^https?://#i', $default_avatar ) ) {
+			$attr['default_avatar'] = esc_url_raw( $default_avatar, array( 'http', 'https' ) );
+		} else {
+			// `esc_url_raw()` would turn a plain word into a URL, e.g. `http://wapuu`.
+			$attr['default_avatar'] = '';
 		}
 
 		return $attr;

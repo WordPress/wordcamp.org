@@ -10,50 +10,16 @@
 
 <!-- wp:group {"metadata":{"name":"hero"},"style":{"spacing":{"padding":{"right":"15rem","left":"15rem","top":"5rem","bottom":"5rem"},"blockGap":"var:preset|spacing|70"}},"layout":{"type":"constrained","contentSize":"700px"}} -->
 <div class="wp-block-group" style="padding-top:5rem;padding-right:15rem;padding-bottom:5rem;padding-left:15rem"><!-- wp:group {"style":{"spacing":{"blockGap":"16px"},"dimensions":{"minHeight":"0px"},"layout":{"selfStretch":"fit","flexSize":""}},"layout":{"type":"constrained","contentSize":""}} -->
-<div class="wp-block-group" style="min-height:0px"><!-- wp:heading {"textAlign":"left","level":1} -->
-<h1 class="wp-block-heading has-text-align-left">Blog title heading will go here</h1>
-<!-- /wp:heading -->
+<div class="wp-block-group" style="min-height:0px"><!-- wp:post-title {"textAlign":"left","level":1} /-->
 
 <!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}},"className":"wp-block-post-date__modified-date","fontSize":"custom-2"} /--></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->
 
 <!-- wp:group {"metadata":{"name":"content"},"style":{"spacing":{"padding":{"right":"15rem","left":"15rem","top":"0rem","bottom":"5rem"},"blockGap":"var:preset|spacing|60"}},"layout":{"type":"constrained","contentSize":"700px"}} -->
-<div class="wp-block-group" style="padding-top:0rem;padding-right:15rem;padding-bottom:5rem;padding-left:15rem"><!-- wp:cover {"url":"<?php echo esc_url( get_template_directory_uri() ); ?>/assets/images/placeholder-image-1024x683.jpg","dimRatio":0,"isUserOverlayColor":true,"minHeight":316,"minHeightUnit":"px","isDark":false,"sizeSlug":"large","style":{"color":[],"border":{"radius":{"topLeft":"8px","topRight":"8px","bottomLeft":"8px","bottomRight":"8px"}}}} -->
-<div class="wp-block-cover is-light" style="border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;min-height:316px"><img class="wp-block-cover__image-background  size-large" alt="" src="<?php echo esc_url( get_template_directory_uri() ); ?>/assets/images/placeholder-image-1024x683.jpg" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim-0 has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph {"align":"center","placeholder":"Write title…"} -->
-<p class="has-text-align-center"></p>
-<!-- /wp:paragraph --></div></div>
-<!-- /wp:cover -->
+<div class="wp-block-group" style="padding-top:0rem;padding-right:15rem;padding-bottom:5rem;padding-left:15rem"><!-- wp:post-featured-image {"style":{"border":{"radius":{"topLeft":"8px","topRight":"8px","bottomLeft":"8px","bottomRight":"8px"}}}} /-->
 
-<!-- wp:group {"style":{"spacing":{"blockGap":"16px"},"dimensions":{"minHeight":"0px"},"layout":{"selfStretch":"fit","flexSize":""}},"layout":{"type":"constrained","contentSize":""}} -->
-<div class="wp-block-group" style="min-height:0px"><!-- wp:heading {"textAlign":"left","level":3,"style":{"elements":{"link":{"color":{"text":"var:preset|color|black"}}}},"textColor":"black"} -->
-<h3 class="wp-block-heading has-text-align-left has-black-color has-text-color has-link-color">Introduction</h3>
-<!-- /wp:heading -->
-
-<!-- wp:paragraph {"style":{"typography":{"fontSize":"1rem","lineHeight":"1.7"}}} -->
-<p style="font-size:1rem;line-height:1.7">Mi tincidunt elit, id quisque ligula ac diam, amet. Vel etiam suspendisse morbi eleifend faucibus eget vestibulum felis. Dictum quis montes, sit sit. Tellus aliquam enim urna, etiam. Mauris posuere vulputate arcu amet, vitae nisi, tellus tincidunt. At feugiat sapien varius id. <br><br>Eget quis mi enim, leo lacinia pharetra, semper. Eget in volutpat mollis at volutpat lectus velit, sed auctor. Porttitor fames arcu quis fusce augue enim. Quis at habitant diam at. Suscipit tristique risus, at donec. In turpis vel et quam imperdiet. Ipsum molestie aliquet sodales id est ac volutpat.</p>
-<!-- /wp:paragraph --></div>
-<!-- /wp:group -->
-
-<!-- wp:group {"style":{"spacing":{"blockGap":"16px"},"dimensions":{"minHeight":"0px"},"layout":{"selfStretch":"fit","flexSize":""}},"layout":{"type":"constrained","contentSize":""}} -->
-<div class="wp-block-group" style="min-height:0px"><!-- wp:heading {"textAlign":"left","level":3,"style":{"elements":{"link":{"color":{"text":"var:preset|color|black"}}}},"textColor":"black"} -->
-<h3 class="wp-block-heading has-text-align-left has-black-color has-text-color has-link-color">Content</h3>
-<!-- /wp:heading -->
-
-<!-- wp:paragraph {"style":{"typography":{"fontSize":"1rem","lineHeight":"1.7"}}} -->
-<p style="font-size:1rem;line-height:1.7">Mi tincidunt elit, id quisque ligula ac diam, amet. Vel etiam suspendisse morbi eleifend faucibus eget vestibulum felis. Dictum quis montes, sit sit. Tellus aliquam enim urna, etiam. Mauris posuere vulputate arcu amet, vitae nisi, tellus tincidunt. At feugiat sapien varius id. <br><br>Eget quis mi enim, leo lacinia pharetra, semper. Eget in volutpat mollis at volutpat lectus velit, sed auctor. Porttitor fames arcu quis fusce augue enim. Quis at habitant diam at. Suscipit tristique risus, at donec. In turpis vel et quam imperdiet. Ipsum molestie aliquet sodales id est ac volutpat.</p>
-<!-- /wp:paragraph --></div>
-<!-- /wp:group -->
-
-<!-- wp:group {"style":{"spacing":{"blockGap":"16px"},"dimensions":{"minHeight":"0px"},"layout":{"selfStretch":"fit","flexSize":""}},"layout":{"type":"constrained","contentSize":""}} -->
-<div class="wp-block-group" style="min-height:0px"><!-- wp:heading {"textAlign":"left","level":3,"style":{"elements":{"link":{"color":{"text":"var:preset|color|black"}}}},"textColor":"black"} -->
-<h3 class="wp-block-heading has-text-align-left has-black-color has-text-color has-link-color">Conclusion</h3>
-<!-- /wp:heading -->
-
-<!-- wp:paragraph {"style":{"typography":{"fontSize":"1rem","lineHeight":"1.7"}}} -->
-<p style="font-size:1rem;line-height:1.7">Eget quis mi enim, leo lacinia pharetra, semper. Eget in volutpat mollis at volutpat lectus velit, sed auctor. Porttitor fames arcu quis fusce augue enim. Quis at habitant diam at. Suscipit tristique risus, at donec. In turpis vel et quam imperdiet. Ipsum molestie aliquet sodales id est ac volutpat.</p>
-<!-- /wp:paragraph --></div>
-<!-- /wp:group -->
+<!-- wp:post-content {"style":{"spacing":{"blockGap":"var:preset|spacing|40"}}} /-->
 
 <!-- wp:group {"align":"wide","style":{"layout":{"selfStretch":"fill","flexSize":null},"elements":{"link":{"color":{"text":"var:preset|color|custom-charcoal-2"}}}},"textColor":"custom-charcoal-2","layout":{"type":"flex","justifyContent":"center","flexWrap":"wrap"}} -->
 <div class="wp-block-group alignwide has-custom-charcoal-2-color has-text-color has-link-color"><!-- wp:group {"style":{"layout":{"selfStretch":"fill","flexSize":null},"spacing":{"blockGap":"var:preset|spacing|40"}},"layout":{"type":"flex","flexWrap":"nowrap","justifyContent":"left"}} -->

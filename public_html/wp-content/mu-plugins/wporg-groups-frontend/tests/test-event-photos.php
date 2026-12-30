@@ -261,16 +261,21 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 	}
 
 	/**
-	 * Both ways of stripping remove the data and turn the photo.
+	 * The GD fallback removes the data and turns the photo.
 	 */
-	public function test_both_strippers() {
+	public function test_gd_stripper() {
 		$gd = $this->jpeg_with_gps();
 		$this->assertTrue( strip_with_gd( $gd, 'image/jpeg' ) );
 		$this->assertStringNotContainsString( "Exif\0\0", file_get_contents( $gd ) );
 		$this->assertSame( array( 20, 40 ), array_slice( getimagesize( $gd ), 0, 2 ) );
+	}
 
+	/**
+	 * Imagick removes the data and turns the photo.
+	 */
+	public function test_imagick_stripper() {
 		if ( ! class_exists( 'Imagick' ) ) {
-			return;
+			$this->markTestSkipped( 'Imagick is not installed.' );
 		}
 
 		$imagick = $this->jpeg_with_gps();

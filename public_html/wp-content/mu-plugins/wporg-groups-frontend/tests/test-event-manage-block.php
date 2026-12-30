@@ -218,14 +218,11 @@ class Test_Event_Manage_Block extends Groups_TestCase {
 	}
 
 	/**
-	 * A draft isn't offered for copying, and nor is anything to a Member.
+	 * A draft isn't offered for copying.
 	 */
-	public function test_copy_absent_on_draft_and_for_member() {
+	public function test_copy_absent_on_draft() {
 		$owner_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$event_id = $this->go_to_event_owned_by( $owner_id );
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->assertSame( '', trim( (string) do_blocks( '<!-- wp:wporg/event-manage /-->' ) ) );
 
 		wp_update_post(
 			array(

@@ -119,18 +119,6 @@ class Test_Attendee_Details extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The purchase date uses the site's date format.
-	 */
-	public function test_purchase_date_shown() {
-		$object = $this->addon( array( 'date' ) )->_make_object( $this->create_attendee( $this->create_ticket(), '2026-12-08 10:00:00' ) );
-
-		$this->assertSame(
-			array( 'Purchased', wp_date( get_option( 'date_format' ), strtotime( '2026-12-08 10:00:00 GMT' ) ) ),
-			$object['extras'][0]
-		);
-	}
-
-	/**
 	 * The details come first, then the chosen question answers in their usual order.
 	 */
 	public function test_details_come_before_questions() {

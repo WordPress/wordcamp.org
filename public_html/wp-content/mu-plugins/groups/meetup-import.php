@@ -2252,16 +2252,17 @@ function parse_group_urlname( string $input ): string {
 		$path     = preg_replace( '#[?\#].*$#', '', $path );
 		$segments = array_values( array_filter( explode( '/', trim( $path, '/' ) ) ) );
 
-		if ( ! empty( $segments ) ) {
-			if ( preg_match( '/^[a-z]{2,3}-[a-z]{2,4}$/i', $segments[0] ) ) {
-				array_shift( $segments );
-			} elseif (
-				preg_match( '/^[a-z]{2}$/i', $segments[0] ) &&
-				isset( $segments[1] ) &&
-				! in_array( strtolower( $segments[1] ), $page_names, true )
-			) {
-				array_shift( $segments );
-			}
+		$first  = $segments[0] ?? '';
+		$second = strtolower( $segments[1] ?? '' );
+
+		// "pl-PL" is always a locale. "wp-rio" and "wp" only look like one, so
+		// drop those only when a group follows.
+		$is_locale         = preg_match( '/^[a-z]{2,3}-[A-Z]{2}$/', $first );
+		$looks_like_locale = preg_match( '/^(?:[a-z]{2}|[a-z]{2,3}-[a-z]{2,4})$/i', $first );
+		$group_follows     = $second && ! in_array( $second, $page_names, true );
+
+		if ( $is_locale || ( $looks_like_locale && $group_follows ) ) {
+			array_shift( $segments );
 		}
 
 		if ( empty( $segments ) || in_array( strtolower( $segments[0] ), $page_names, true ) ) {
@@ -3613,9 +3614,10 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 		update_post_meta( $post_id, PEOPLE_MATCHED_META, PEOPLE_NEVER_MATCHED );
 	}
 
+	// A marked draft left by an interrupted run is published now, so it counts as created.
 	return array(
 		'event'   => $event,
-		'status'   => $existing ? 'updated' : 'created',
+		'status'   => $existing && ! $publish ? 'updated' : 'created',
 		'post_id'  => $post_id,
 		'venue_id' => $venue_id,
 		'message'  => implode( '; ', array_filter( array( empty( $event['recurrence'] ) ? '' : describe_recurrence( $event ), $photo_error ) ) ),

@@ -63,14 +63,15 @@ function get_event_venue_post_id( int $event_id ): int {
 
 /**
  * Enable the "Show Timezone" GatherPress setting, disable anonymous RSVP
- * and Open RSVP, and pin the event permalink base, at the global setting level.
+ * and Open RSVP, and pin the event and topic permalink bases, at the global setting level.
  *
  * GatherPress derives the event permalink base from the site language, so a
  * group switched to Japanese serves its events under `/イベント/`. The
  * occurrence rules in `gatherpress-recurring-events` only match `event/`,
  * which left every recurring event link on such a group a 404, and changing
  * the language would also break every link shared before the switch. Pinning
- * `events_url` keeps event URLs the same whatever language the group runs in.
+ * `events_url` keeps event URLs the same whatever language the group runs in,
+ * and pinning `topics_url` does the same for topic pages.
  *
  * Timezone display used to be forced off here, because an event whose zone is
  * a bare UTC offset renders as "GMT+0000" and a group site is not required to
@@ -102,6 +103,7 @@ $force_gatherpress_settings = static function ( $value ) {
 	$value['enable_anonymous_rsvp'] = 0;
 	$value['enable_open_rsvp']      = 0;
 	$value['events_url']            = 'event';
+	$value['topics_url']            = 'topic';
 	$value['capacity']              = 0;
 
 	return $value;
@@ -1124,6 +1126,18 @@ function apply_event_archive_main_query( \WP_Query $query ): void {
 	}
 }
 add_action( 'pre_get_posts', __NAMESPACE__ . '\apply_event_archive_main_query', 5 );
+
+/**
+ * Show as many events per topic page as the events archive does, to fill its three-column grid.
+ *
+ * @param \WP_Query $query The query about to run.
+ */
+function set_topic_page_size( \WP_Query $query ): void {
+	if ( ! is_admin() && $query->is_main_query() && ! $query->is_feed() && $query->is_tax( 'gatherpress_topic' ) ) {
+		$query->set( 'posts_per_page', 12 );
+	}
+}
+add_action( 'pre_get_posts', __NAMESPACE__ . '\set_topic_page_size' );
 
 /**
  * Where an old Query Loop page link on the events archive now lives.

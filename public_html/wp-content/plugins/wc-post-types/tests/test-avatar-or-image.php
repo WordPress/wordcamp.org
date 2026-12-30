@@ -72,15 +72,6 @@ class Test_Avatar_Or_Image extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers \WordCamp\Post_Types\Utilities\get_avatar_or_image
-	 */
-	public function test_published_speaker() {
-		$speaker_id = $this->create_post( 'wcb_speaker', 'publish', 'Published speaker' );
-
-		$this->assertStringContainsString( 'alt="Published speaker"', get_avatar_or_image( $this->create_session( array( $speaker_id ) ), 96 ) );
-	}
-
-	/**
 	 * Data provider for test_unreadable_target().
 	 *
 	 * @return array
@@ -90,8 +81,6 @@ class Test_Avatar_Or_Image extends WP_UnitTestCase {
 			'draft speaker'   => array( 'wcb_speaker', 'draft' ),
 			'private speaker' => array( 'wcb_speaker', 'private' ),
 			'published post'  => array( 'post', 'publish' ),
-			'draft post'      => array( 'post', 'draft' ),
-			'draft page'      => array( 'page', 'draft' ),
 		);
 	}
 

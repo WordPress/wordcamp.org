@@ -184,16 +184,15 @@ function get_suggestions(): array {
 }
 
 /**
- * The events archive, narrowed to one topic.
+ * The page listing a topic's events, past and upcoming.
  *
- * Links into the archive's own filter rather than GatherPress's topic
- * archive, so the visitor keeps the upcoming/past toggle and the other
- * filters.
+ * Not the events archive's own topic filter: that opens on upcoming events, so
+ * a topic with only past events would look empty.
  *
  * @param WP_Term $term Topic term.
  */
 function get_topic_archive_url( WP_Term $term ): string {
-	$archive = get_post_type_archive_link( 'gatherpress_event' ) ?: home_url( '/event/' );
+	$url = get_term_link( $term );
 
-	return add_query_arg( 'event_topic', $term->slug, $archive );
+	return is_wp_error( $url ) ? home_url( '/event/' ) : $url;
 }

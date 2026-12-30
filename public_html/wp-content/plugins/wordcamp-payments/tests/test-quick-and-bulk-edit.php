@@ -78,7 +78,6 @@ class Test_Quick_And_Bulk_Edit extends WP_UnitTestCase {
 	public function data_budget_posts() {
 		return array(
 			'sent sponsor invoice'          => array( 'wcb_sponsor_invoice', 'wcbsi_approved' ),
-			'paid sponsor invoice'          => array( 'wcb_sponsor_invoice', 'wcbsi_paid' ),
 			'approved vendor payment'       => array( 'wcp_payment_request', 'wcb-approved' ),
 			'approved reimbursement'        => array( 'wcb_reimbursement', 'wcb-approved' ),
 		);

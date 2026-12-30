@@ -477,10 +477,20 @@ class Test_CampTix_Invoice_PDF extends WP_UnitTestCase {
 	 * @covers CampTix_Addon_Invoices::create_invoice_document
 	 */
 	public function test_a_failed_invoice_leaves_no_working_files() {
-		$invoice_id     = $this->create_invoice( '1-1' );
-		$working_folder = glob( ( new WordCamp_Docs_PDF_Generator() )->tmp_folder_base . 'wcdocs_*', GLOB_ONLYDIR );
+		$invoice_number = uniqid( 'ctx-inv-' );
+		$invoice_id     = $this->create_invoice( $invoice_number );
+		$working_files  = array();
 		$warnings       = array();
 		$logged         = array();
+
+		// Runs mid-generation. Other test processes share `/tmp`, so find this invoice's folder by its unique number.
+		add_filter(
+			'wordcamp_docs_font_cache_folder',
+			function ( $font_dir ) use ( $invoice_number, &$working_files ) {
+				$working_files = glob( "/tmp/wcdocs_*/$invoice_number-*.html" );
+				return $font_dir;
+			}
+		);
 
 		add_action(
 			'camptix_log_raw',
@@ -515,6 +525,7 @@ class Test_CampTix_Invoice_PDF extends WP_UnitTestCase {
 
 		$this->assertFalse( $result );
 		$this->assertSame( array( 'Invoice PDF generation failed: could not move the PDF into the uploads directory.' ), $logged );
-		$this->assertSame( $working_folder, glob( ( new WordCamp_Docs_PDF_Generator() )->tmp_folder_base . 'wcdocs_*', GLOB_ONLYDIR ) );
+		$this->assertCount( 1, $working_files );
+		$this->assertDirectoryDoesNotExist( dirname( $working_files[0] ) );
 	}
 }

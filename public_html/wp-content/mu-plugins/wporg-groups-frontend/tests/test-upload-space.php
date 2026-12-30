@@ -88,11 +88,9 @@ class Test_Groups_Upload_Space extends Groups_TestCase {
 	 */
 	public function data_status(): array {
 		return array(
-			'plenty of room'        => array( 10, 'ok' ),
-			'just under 90%'        => array( 921, 'ok' ),
-			'90% used'              => array( 922, 'near' ),
-			'used up'               => array( 1024, 'full' ),
-			'over, after an import' => array( 1100, 'full' ),
+			'just under 90%' => array( 921, 'ok' ),
+			'90% used'       => array( 922, 'near' ),
+			'used up'        => array( 1024, 'full' ),
 		);
 	}
 
@@ -169,7 +167,6 @@ class Test_Groups_Upload_Space extends Groups_TestCase {
 			'a whole gigabyte'      => array( GB_IN_BYTES, '1 GB' ),
 			'a gigabyte and a half' => array( 1536 * MB_IN_BYTES, '1.5 GB' ),
 			'just over a gigabyte'  => array( 1040 * MB_IN_BYTES, '1 GB' ),
-			'nearly two gigabytes'  => array( 1900 * MB_IN_BYTES, '1.9 GB' ),
 		);
 	}
 

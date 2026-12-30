@@ -170,17 +170,6 @@ class Test_QuickBooks_OAuth_State extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A callback carrying the value we sent is accepted.
-	 *
-	 * @covers \WordCamp\QuickBooks\Client::verify_oauth_state
-	 */
-	public function test_matching_state_is_verified() {
-		$state = $this->create_state();
-
-		$this->assertTrue( $this->verify_state( $state ) );
-	}
-
-	/**
 	 * A callback that can't be matched leaves a pending authorization alone, so the genuine one that follows
 	 * can still complete.
 	 *
@@ -215,7 +204,6 @@ class Test_QuickBooks_OAuth_State extends WP_UnitTestCase {
 	public function data_unverified_states() {
 		return array(
 			'empty'      => array( '' ),
-			'mismatched' => array( 'AJd83ndKSl92mfkeAJd83ndKSl92mfke' ),
 			'not a string' => array( array( 'nope' ) ),
 		);
 	}

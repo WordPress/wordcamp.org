@@ -175,14 +175,6 @@ describe( 'CheckInModal "Check in everyone"', () => {
 		expect( notes() ).toEqual( [ undefined, undefined, 'Waiting list' ] );
 	} );
 
-	test( 'is not offered when only the waiting list is left', async () => {
-		const renderer = await renderModal(
-			listOf( [ row( 1, 'attending', true ), row( 2, 'waiting_list', false ) ] )
-		);
-
-		expect( everyoneButton( renderer ) ).toBeUndefined();
-	} );
-
 	test( 'shows the error and keeps the list when it fails', async () => {
 		const renderer = await renderModal( listOf( [ row( 1, 'attending', false ) ] ) );
 

@@ -164,13 +164,9 @@ class Test_Groups_Site_Comment_Form extends Groups_TestCase {
 	 * `comment-reply.js` does in the browser: the form is aimed at a parent
 	 * comment, and the way back out has to be visible and outside the hidden
 	 * heading.
-	 *
-	 * @dataProvider data_compact_composer_post_types
-	 *
-	 * @param string $post_type The post type under test.
 	 */
-	public function test_replying_leaves_a_visible_cancel_reply_link( string $post_type ) {
-		$post_id = $this->create_commentable_post( $post_type );
+	public function test_replying_leaves_a_visible_cancel_reply_link() {
+		$post_id = $this->create_commentable_post( 'post' );
 
 		$comment_id = self::factory()->comment->create(
 			array(
@@ -181,7 +177,7 @@ class Test_Groups_Site_Comment_Form extends Groups_TestCase {
 
 		$this->go_to_singular( $post_id, array( 'replytocom' => $comment_id ) );
 
-		$output = $this->render_comment_form( $post_id, $post_type );
+		$output = $this->render_comment_form( $post_id, 'post' );
 
 		$this->assertStringContainsString( 'id="cancel-comment-reply-link"', $output );
 

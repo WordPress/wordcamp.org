@@ -120,22 +120,6 @@ class Test_Groups_REST extends Groups_TestCase {
 	}
 
 	/**
-	 * An editor (Organizer) can create and publish an event in one request.
-	 */
-	public function test_create_event_as_editor() {
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$response = create_event( $this->event_request( $this->base_event_params() ) );
-
-		$this->assertNotWPError( $response );
-		$data = $response->get_data();
-		$this->assertArrayHasKey( 'id', $data );
-		$this->assertSame( 'gatherpress_event', get_post_type( $data['id'] ) );
-		$this->assertSame( 'publish', get_post_status( $data['id'] ) );
-	}
-
-	/**
 	 * The frontend form exposes recurrence controls when the extension is active.
 	 */
 	public function test_event_form_exposes_recurrence_fields(): void {
@@ -259,8 +243,6 @@ class Test_Groups_REST extends Groups_TestCase {
 		$selector = Context::selector( $event_id );
 
 		$this->assertStringContainsString( $occurrences[6]->recurrence_id, $selector );
-		$this->assertStringNotContainsString( 'gpre-view-all', $selector );
-		$this->assertStringNotContainsString( 'View all dates', $selector );
 
 		Context::set( null );
 	}

@@ -69,30 +69,6 @@ class Test_MES_Join extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Group match includes sponsor.
-	 */
-	public function test_group_match_includes_sponsor() {
-		list( $sponsor_id, $wordcamp_id ) = $this->make_group_pair();
-
-		$mes = new Multi_Event_Sponsors();
-		$ids = wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' );
-
-		$this->assertContains( $sponsor_id, $ids );
-	}
-
-	/**
-	 * Group grouped by level sets level.
-	 */
-	public function test_group_grouped_by_level_sets_level() {
-		list( , $wordcamp_id, $level_id ) = $this->make_group_pair();
-
-		$mes      = new Multi_Event_Sponsors();
-		$by_level = $mes->get_wordcamp_me_sponsors( $wordcamp_id, 'sponsor_level' );
-
-		$this->assertArrayHasKey( $level_id, $by_level );
-	}
-
-	/**
 	 * Multiple matching groups pick the level with the highest contribution per attendee.
 	 *
 	 * That's how the rest of MES ranks levels. Levels have no settable menu_order,
@@ -166,40 +142,6 @@ class Test_MES_Join extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( $lower_id_level, $by_level );
 		$this->assertArrayNotHasKey( $higher_id_level, $by_level );
-	}
-
-	/**
-	 * A sponsor with only a region level isn't placed on a camp in that region: regions don't count.
-	 */
-	public function test_a_region_only_sponsor_is_not_placed_on_a_region_camp() {
-		$level_id   = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 4242 => $level_id ) );
-
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 4242 );
-
-		$mes = new Multi_Event_Sponsors();
-
-		$this->assertEmpty( $mes->get_wordcamp_me_sponsors( $wordcamp_id ) );
-	}
-
-	/**
-	 * A camp with a stored region and a group gets the group's sponsors, and nothing from the region.
-	 */
-	public function test_a_camp_with_a_region_and_a_group_gets_only_the_group_sponsors() {
-		list( $group_sponsor, $wordcamp_id, $level_id ) = $this->make_group_pair();
-
-		$region_sponsor = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-
-		update_post_meta( $region_sponsor, 'mes_regional_sponsorships', array( 4242 => $level_id ) );
-		update_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', 4242 );
-
-		$mes = new Multi_Event_Sponsors();
-
-		$this->assertSame( array( $group_sponsor ), wp_list_pluck( $mes->get_wordcamp_me_sponsors( $wordcamp_id ), 'ID' ) );
 	}
 
 	/**

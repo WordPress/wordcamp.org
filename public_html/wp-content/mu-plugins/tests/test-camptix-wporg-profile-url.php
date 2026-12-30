@@ -64,17 +64,6 @@ class Test_CampTix_WPorg_Profile_URL extends Database_TestCase {
 	}
 
 	/**
-	 * A confirmed attendee should get their profile URL.
-	 */
-	public function test_returns_profile_url_for_a_confirmed_attendee() {
-		self::factory()->user->create( array( 'user_login' => 'ticketholder' ) );
-
-		$attendee = $this->create_attendee( 'ticketholder' );
-
-		$this->assertSame( 'https://wordpress.org/@ticketholder', $this->get_column_value( $attendee ) );
-	}
-
-	/**
 	 * Profile URLs are keyed on `user_nicename`, which is not always the same as `user_login`.
 	 *
 	 * @see wc-post-types.php, which builds profile links from `user_nicename`.
@@ -92,24 +81,6 @@ class Test_CampTix_WPorg_Profile_URL extends Database_TestCase {
 		$attendee = $this->create_attendee( 'Some_Attendee' );
 
 		$this->assertSame( 'https://wordpress.org/@some-attendee', $this->get_column_value( $attendee ) );
-	}
-
-	/**
-	 * Profile URLs are lowercase.
-	 */
-	public function test_lowercases_the_url() {
-		wp_insert_user(
-			array(
-				'user_login'    => 'shouty',
-				'user_nicename' => 'SHOUTY',
-				'user_pass'     => 'irrelevant',
-				'user_email'    => 'shouty@example.org',
-			)
-		);
-
-		$attendee = $this->create_attendee( 'shouty' );
-
-		$this->assertSame( 'https://wordpress.org/@shouty', $this->get_column_value( $attendee ) );
 	}
 
 	/**

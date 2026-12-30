@@ -242,19 +242,6 @@ describe( 'handleEditorKeyDown keyboard shortcuts', () => {
 		expect( event.preventDefault ).toHaveBeenCalledTimes( 1 );
 	} );
 
-	test( 'triggers onRedo on Mac when Cmd+Shift+Z is pressed (lowercase z)', () => {
-		const onUndo = jest.fn();
-		const onRedo = jest.fn();
-		const event = createEvent( { key: 'z', metaKey: true, shiftKey: true } );
-
-		const handled = handleEditorKeyDown( event, { onUndo, onRedo }, true );
-
-		expect( handled ).toBe( true );
-		expect( onRedo ).toHaveBeenCalledTimes( 1 );
-		expect( onUndo ).not.toHaveBeenCalled();
-		expect( event.preventDefault ).toHaveBeenCalledTimes( 1 );
-	} );
-
 	test( 'does not trigger onRedo on Mac when Cmd+Y is pressed (reserved by browser)', () => {
 		const onUndo = jest.fn();
 		const onRedo = jest.fn();

@@ -653,11 +653,14 @@ function get_canonical_year_url( $domain, $path ) {
 }
 
 /**
- * Get the latest site for a given city.
+ * Get the latest site for a given city, or the latest cancelled one if every camp there was cancelled.
  */
 function get_latest_site( string $domain ) {
 	global $wpdb;
 
+	$cancelled_ids = implode( ',', get_cancelled_site_ids() ?: array( 0 ) );
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The IDs are integers.
 	$latest = $wpdb->get_row( $wpdb->prepare( "
 		SELECT `blog_id`, `domain`, `path`
 		FROM $wpdb->blogs
@@ -668,11 +671,12 @@ function get_latest_site( string $domain ) {
    				( domain =    %s AND path != '/' ) OR -- Match city/year format.
 				( domain LIKE %s AND path  = '/' )    -- Match year.city format.
 			)
-		ORDER BY path DESC, domain DESC
+		ORDER BY blog_id IN ( $cancelled_ids ), path DESC, domain DESC
 		LIMIT 1;",
 		$domain,
 		"%.{$domain}"
 	) );
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 	return $latest;
 }

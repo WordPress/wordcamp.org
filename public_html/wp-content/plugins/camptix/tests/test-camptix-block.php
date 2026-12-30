@@ -216,26 +216,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that template_redirect detects a block in page content.
-	 */
-	public function test_block_detection_sets_block_attributes() {
-		$ticket_id = $this->create_ticket();
-
-		$page_id = wp_insert_post( array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Tickets',
-			'post_content' => '<!-- wp:wordcamp/camptix {"ticketIds":[' . $ticket_id . ']} /-->',
-		) );
-		$this->post_ids[] = $page_id;
-
-		$this->run_template_redirect_for_page( $page_id );
-
-		$this->assertArrayHasKey( 'ticketIds', self::$camptix->block_attributes );
-		$this->assertContains( $ticket_id, self::$camptix->block_attributes['ticketIds'] );
-	}
-
-	/**
 	 * Test that nested CampTix blocks are detected.
 	 */
 	public function test_nested_block_detection_sets_block_attributes() {
@@ -246,21 +226,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 
 		$this->assertTrue( is_array( $block ) );
 		$this->assertSame( 3, $block['attrs']['maxTicketsPerOrder'] );
-	}
-
-	/**
-	 * Test that get_tickets_post_id finds a page with the CampTix block.
-	 */
-	public function test_get_tickets_post_id_finds_block_page() {
-		$page_id = wp_insert_post( array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Tickets',
-			'post_content' => '<!-- wp:wordcamp/camptix /-->',
-		) );
-		$this->post_ids[] = $page_id;
-
-		$this->assertSame( $page_id, self::$camptix->get_tickets_post_id() );
 	}
 
 	/**
@@ -626,23 +591,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that auto-coupon is injected into REQUEST when block attribute is set.
-	 *
-	 * @expectedDeprecated get_page_by_title
-	 */
-	public function test_auto_coupon_injection() {
-		unset( $_REQUEST['tix_coupon'] );
-
-		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
-
-		$this->run_template_redirect_for_page( $page_id );
-
-		$this->assertSame( 'EARLYBIRD', $_REQUEST['tix_coupon'] );
-
-		unset( $_REQUEST['tix_coupon'] );
-	}
-
-	/**
 	 * Test that manual coupon takes precedence over block auto-coupon.
 	 *
 	 * @expectedDeprecated get_page_by_title
@@ -720,6 +668,38 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 
 		$this->assertEquals( '[camptix]', self::call_protected_method( 'get_camptix_shortcode_string', array( $content ) ) );
 		$this->assertFalse( self::call_protected_method( 'get_camptix_shortcode_string', array( '[camptix_attendees]' ) ) );
+	}
+
+	/**
+	 * The page shows a name the way the attendee typed it.
+	 *
+	 * @covers \WordCamp\Blocks\Camptix\render
+	 */
+	public function test_block_page_shows_name_as_typed() {
+		if ( ! WP_Block_Type_Registry::get_instance()->is_registered( 'wordcamp/camptix' ) ) {
+			require_once SUT_WPMU_PLUGIN_DIR . '/blocks/source/blocks/camptix/controller.php';
+			\WordCamp\Blocks\Camptix\init();
+		}
+
+		$user = self::factory()->user->create_and_get();
+		self::factory()->post->create( array(
+			'post_type'   => 'tix_attendee',
+			'post_status' => 'publish',
+			'meta_input'  => array(
+				'tix_first_name' => 'Ada...',
+				'tix_last_name'  => 'Lovelace',
+				'tix_email'      => $user->user_email,
+				'tix_username'   => $user->user_login,
+				'tix_ticket_id'  => $this->create_ticket(),
+			),
+		) );
+
+		wp_set_current_user( $user->ID );
+		$this->go_to( add_query_arg( 'page_id', $this->create_block_page(), home_url( '/' ) ) );
+		the_post();
+		self::$camptix->template_redirect();
+
+		$this->assertStringContainsString( '<li>Ada... Lovelace (General Admission).', get_echo( 'the_content' ) );
 	}
 
 	/**

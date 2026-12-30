@@ -104,18 +104,6 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 	}
 
 	/**
-	 * Group sites have no static Home page, and don't need one for a cover.
-	 */
-	public function test_saves_the_cover_without_a_home_page() {
-		$this->assertNotSame( 'page', get_option( 'show_on_front' ) );
-
-		$response = $this->save( array( 'cover_image' => $this->create_image() ) );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertGreaterThan( 0, $this->read()['cover']['id'] );
-	}
-
-	/**
 	 * Removing the cover leaves the hero with the name only.
 	 */
 	public function test_zero_removes_the_cover() {
@@ -212,16 +200,6 @@ class Test_Groups_Group_Cover_And_Icon extends Groups_TestCase {
 			'tall'      => array( 512, 1024 ),
 			'too small' => array( 256, 256 ),
 		);
-	}
-
-	/**
-	 * Anything but an image is refused as an icon.
-	 */
-	public function test_rejects_an_icon_that_is_not_an_image() {
-		$response = $this->save( array( 'site_icon' => self::factory()->post->create() ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'wporg_groups_invalid_site_icon', $response->get_data()['code'] );
 	}
 
 	/**

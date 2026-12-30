@@ -1,7 +1,7 @@
 <?php
 
 namespace WordCamp\Latest_Site_Hints;
-use function WordCamp\Sunrise\{ get_flagship_canonical_url, get_url_port };
+use function WordCamp\Sunrise\{ get_cancelled_site_ids, get_flagship_canonical_url, get_url_port };
 use const WordCamp\Sunrise\{ PATTERN_YEAR_DOT_CITY_DOMAIN_PATH, PATTERN_CITY_SLASH_YEAR_DOMAIN_PATH, PATTERN_CITY_YEAR_TYPE_PATH };
 
 defined( 'WPINC' ) || die();
@@ -280,49 +280,45 @@ function get_latest_home_url( $current_domain, $current_path ) {
 			strpos( $current_domain, '.' ) + 1
 		);
 
-		$query = $wpdb->prepare( "
-			SELECT `domain`, `path`
-			FROM `$wpdb->blogs`
-			WHERE
-				`domain` LIKE %s AND
-				SUBSTR( domain, 1, 4 ) REGEXP '^-?[0-9]+$' -- exclude secondary language domains like 2013-fr.ottawa.wordcamp.org
-			ORDER BY `domain` DESC
-			LIMIT 1",
+		$order_by = 'domain';
+		$where    = $wpdb->prepare(
+			"`domain` LIKE %s AND
+			SUBSTR( domain, 1, 4 ) REGEXP '^-?[0-9]+$' -- exclude secondary language domains like 2013-fr.ottawa.wordcamp.org",
 			'%.' . $city_domain
 		);
 
 	} elseif ( preg_match( PATTERN_CITY_SLASH_YEAR_DOMAIN_PATH, $current_domain . $current_path ) ) {
-		$query = $wpdb->prepare( "
-			SELECT `domain`, `path`
-			FROM `$wpdb->blogs`
-			WHERE `domain` = %s
-			ORDER BY `domain`, `path` DESC
-			LIMIT 1",
-			$current_domain
-		);
+		$order_by = 'path';
+		$where    = $wpdb->prepare( '`domain` = %s', $current_domain );
 
 	} elseif ( preg_match( PATTERN_CITY_YEAR_TYPE_PATH, $current_path, $matches ) ) {
 		$city        = $matches[1] ?? '';
 		$type        = $matches[3] ?? '';
-		$latest_path = "/$city/%%/$type/";
+		$latest_path = "/$city/%/$type/";
 
-		$query = $wpdb->prepare( "
-			SELECT `domain`, `path`
-			FROM `$wpdb->blogs`
-			WHERE
-				`domain` = %s AND
-				`path` LIKE %s
-			ORDER BY `path` DESC
-			LIMIT 1",
-			$current_domain,
-			$latest_path
-		);
+		$order_by = 'path';
+		$where    = $wpdb->prepare( '`domain` = %s AND `path` LIKE %s', $current_domain, $latest_path );
 
 	} else {
 		return false;
 	}
 
-  $latest_site = $wpdb->get_results( $query ); // phpcs:ignore -- Prepared above.
+	// Skip hidden sites and sort cancelled camps last. The current site is exempt from both, so that it doesn't link to an
+	// older camp as the next edition.
+	$current_id    = get_current_blog_id();
+	$cancelled_ids = implode( ',', array_diff( get_cancelled_site_ids(), array( $current_id ) ) ?: array( 0 ) );
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- `$where` is prepared above, and the IDs are integers.
+	$latest_site = $wpdb->get_results( "
+		SELECT `domain`, `path`
+		FROM `$wpdb->blogs`
+		WHERE
+			$where
+			AND ( `blog_id` = $current_id OR ( `public` AND NOT `deleted` ) )
+		ORDER BY `blog_id` IN ( $cancelled_ids ), `$order_by` DESC
+		LIMIT 1"
+	);
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 	if ( ! $latest_site ) {
 		return false;

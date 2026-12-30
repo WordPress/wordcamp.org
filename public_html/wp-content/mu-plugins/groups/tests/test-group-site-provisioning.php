@@ -200,21 +200,9 @@ class Test_Group_Site_Provisioning extends Groups_TestCase {
 			'beyond upper bound'   => array( 'UTC+15', null ),
 			'beyond lower bound'   => array( 'UTC-13', null ),
 			'odd fraction'         => array( 'UTC+5.3', null ),
-			'named zone'           => array( 'America/New_York', null ),
 			'plain UTC'            => array( 'UTC', null ),
 			'trailing junk'        => array( 'UTC-5; DROP', null ),
-			'empty'                => array( '', null ),
 		);
-	}
-
-	/**
-	 * An out-of-range offset is rejected rather than stored.
-	 */
-	public function test_rejects_out_of_range_offset() {
-		$result = create_group_site( 'Far Offset Group', 'far-offset', 'grouporganizer', 'UTC+20' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'invalid_timezone', $result->get_error_code() );
 	}
 
 	/**

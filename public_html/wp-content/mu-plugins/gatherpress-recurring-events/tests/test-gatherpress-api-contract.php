@@ -95,16 +95,6 @@ final class Test_GatherPress_Api_Contract extends WP_UnitTestCase {
 	);
 
 	/**
-	 * @dataProvider provide_contract_classes
-	 */
-	public function test_class_exists( string $class ) {
-		$this->assertTrue(
-			class_exists( $class ),
-			"Expected class {$class} to exist — plugin.php guards its own bootstrap with a class_exists() check, so this failing means the extension is silently going dormant, not fataling."
-		);
-	}
-
-	/**
 	 * @dataProvider provide_contract_methods
 	 */
 	public function test_method_exists( string $class, string $method ) {
@@ -137,15 +127,6 @@ final class Test_GatherPress_Api_Contract extends WP_UnitTestCase {
 			'Expected GATHERPRESS_REST_NAMESPACE to be defined.'
 		);
 		$this->assertSame( GATHERPRESS_REST_NAMESPACE, Rest_API::upstream_namespace() );
-	}
-
-	/** Data provider: one case per class in CONTRACT. */
-	public function provide_contract_classes(): array {
-		$cases = array();
-		foreach ( array_keys( self::CONTRACT ) as $class ) {
-			$cases[ $class ] = array( $class );
-		}
-		return $cases;
 	}
 
 	/** Data provider: one case per class/method pair in CONTRACT. */

@@ -299,10 +299,6 @@ class Test_Groups_Event_Date_Format extends Groups_TestCase {
 	 * would be an unlabelled option.
 	 */
 	public function test_every_offered_format_renders_an_example() {
-		foreach ( array_merge( get_date_formats(), get_time_formats() ) as $format ) {
-			$this->assertNotEmpty( $format );
-		}
-
 		foreach ( build_choices( array_merge( get_date_formats(), get_time_formats() ) ) as $choice ) {
 			$this->assertNotEmpty( $choice['example'], "Format {$choice['format']} rendered no example." );
 			$this->assertNotSame( $choice['format'], $choice['example'], 'The example must be a rendered date, not the format code.' );

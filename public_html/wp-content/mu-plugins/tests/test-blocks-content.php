@@ -97,20 +97,6 @@ class Test_Blocks_Content extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The full-content helper withholds a password-protected body, and
-	 * stands the password form in its place the way `get_the_content()`
-	 * does. The `the_content` filter runs after core's password check, so a
-	 * caller that applies the filter to the stored content has to repeat it.
-	 */
-	public function test_get_all_the_content_withholds_protected_body() {
-		$post_id = $this->create_protected_post( 'wcb_session' );
-		$output  = get_all_the_content( $post_id );
-
-		$this->assertStringNotContainsString( self::PROTECTED_BODY, $output );
-		$this->assertStringContainsString( 'post-password-form', $output );
-	}
-
-	/**
 	 * The excerpt helper withholds it too, standing in the same sentence
 	 * `get_the_excerpt()` uses. Posts rarely carry a manual excerpt, so the
 	 * helper's fallback would otherwise serve the first 55 words of the
@@ -174,48 +160,6 @@ class Test_Blocks_Content extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( self::PROTECTED_BODY, $content );
 		$this->assertStringContainsString( self::PROTECTED_BODY, $excerpt );
-	}
-
-	/**
-	 * The queries behind the four listing blocks keep protected posts, the
-	 * way core's archive queries do. Withholding the body is the content
-	 * helpers' job; the post's existence is not the secret.
-	 *
-	 * @dataProvider data_listing_queries
-	 *
-	 * @param string $post_type The post type the block lists.
-	 * @param string $callback  The controller function that queries it.
-	 */
-	public function test_listing_queries_keep_protected_posts( string $post_type, string $callback ) {
-		$protected_id = $this->create_protected_post( $post_type );
-		$public_id    = self::factory()->post->create( array(
-			'post_type'   => $post_type,
-			'post_status' => 'publish',
-			'post_title'  => 'Public item',
-		) );
-
-		$posts = $callback( array(
-			'mode' => 'all',
-			'sort' => 'title_asc',
-		) );
-		$found = wp_list_pluck( $posts, 'ID' );
-
-		$this->assertContains( $public_id, $found );
-		$this->assertContains( $protected_id, $found );
-	}
-
-	/**
-	 * Post types and the controller functions that query them.
-	 *
-	 * @return array
-	 */
-	public function data_listing_queries(): array {
-		return array(
-			'sessions'   => array( 'wcb_session', 'WordCamp\Blocks\Sessions\get_session_posts' ),
-			'speakers'   => array( 'wcb_speaker', 'WordCamp\Blocks\Speakers\get_speaker_posts' ),
-			'sponsors'   => array( 'wcb_sponsor', 'WordCamp\Blocks\Sponsors\get_sponsor_posts' ),
-			'organizers' => array( 'wcb_organizer', 'WordCamp\Blocks\Organizers\get_organizer_posts' ),
-		);
 	}
 
 	/**

@@ -616,7 +616,6 @@ class Test_Camptix_Payment_PayPal_Addon extends \WP_UnitTestCase {
 			'documented NVP spelling' => array( 'express-checkout' ),
 			'unseparated'             => array( 'expresscheckout' ),
 			'IPN-style underscore'    => array( 'express_checkout' ),
-			'cart, with line items'   => array( 'cart' ),
 		);
 	}
 

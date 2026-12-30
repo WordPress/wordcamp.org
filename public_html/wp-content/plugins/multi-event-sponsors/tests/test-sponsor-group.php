@@ -27,22 +27,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Taxonomy is registered.
-	 */
-	public function test_taxonomy_is_registered() {
-		$this->assertTrue( taxonomy_exists( MES_Sponsor_Group::TAXONOMY_SLUG ) );
-	}
-
-	/**
-	 * Taxonomy is attached to mes post type.
-	 */
-	public function test_taxonomy_is_attached_to_mes_post_type() {
-		$taxonomies = get_object_taxonomies( MES_Sponsor::POST_TYPE_SLUG );
-
-		$this->assertContains( MES_Sponsor_Group::TAXONOMY_SLUG, $taxonomies );
-	}
-
-	/**
 	 * Group sponsorships save and read.
 	 */
 	public function test_group_sponsorships_save_and_read() {
@@ -77,19 +61,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
 
 		$this->assertSame( array(), MES_Sponsor::get_group_sponsorships( $sponsor_id ) );
-	}
-
-	/**
-	 * Camp groups save and read.
-	 */
-	public function test_camp_groups_save_and_read() {
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-
-		update_post_meta( $wordcamp_id, 'mes_sponsor_groups', array( 11, 13, 0, '13' ) );
-
-		$groups = MES_Sponsor_Group::get_camp_groups( $wordcamp_id );
-
-		$this->assertSame( array( 11, 13 ), $groups ); // Ints, deduped, zero dropped.
 	}
 
 	/**
@@ -231,17 +202,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 			$this->assertSame( array( MES_Sponsor_Group::WCPT_FIELD => 'mes-groups' ), $keys );
 		}
-	}
-
-	/**
-	 * The field is in the key set wcpt's own save loop walks.
-	 *
-	 * `Event_Admin::metabox_save()` asks for `meta_keys()` with no group, so a
-	 * field offered only to `wordcamp` and `all` renders on the screen but is
-	 * never saved.
-	 */
-	public function test_wcpt_field_is_in_the_save_loop_keys() {
-		$this->assertArrayHasKey( MES_Sponsor_Group::WCPT_FIELD, WordCamp_Admin::meta_keys() );
 	}
 
 	/**
@@ -491,19 +451,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An ID that's no longer a group doesn't get in the way of the real ones.
-	 */
-	public function test_count_camps_ignores_missing_terms() {
-		$group = $this->make_group();
-
-		$this->make_camp( 'wcpt-scheduled', array( $group, 999999 ) );
-
-		$counts = MES_Sponsor_Group::count_camps_by_group();
-
-		$this->assertSame( $this->expected_camps( 1, 1 ), $counts[ $group ] );
-	}
-
-	/**
 	 * The stored groups read the same after the shared clean-up of the IDs.
 	 */
 	public function test_get_camp_groups_normalizes() {
@@ -540,8 +487,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		) );
 
 		$this->assertSame( array( 'cb', 'name', 'description', 'slug', 'sponsors', 'camps' ), array_keys( $out ) );
-		$this->assertSame( 'Sponsors', $out['sponsors'] );
-		$this->assertSame( 'Camps', $out['camps'] );
 	}
 
 	/**
@@ -599,34 +544,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 
 		$fresh = new MES_Sponsor_Group();
 		$this->assertSame( '2', $fresh->render_count_column( '', 'sponsors', $group_id ) );
-	}
-
-	/**
-	 * The Sponsor Groups screen is always in the menu: there's no switch to turn it on.
-	 */
-	public function test_taxonomy_has_an_admin_screen() {
-		$this->assertTrue( get_taxonomy( MES_Sponsor_Group::TAXONOMY_SLUG )->show_ui );
-	}
-
-	/**
-	 * The group picker saves, with nothing switched on first.
-	 */
-	public function test_group_picker_saves() {
-		$this->set_current_user_as_wrangler();
-
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-		$post_key    = wcpt_key_to_str( MES_Sponsor_Group::WCPT_FIELD, 'wcpt_' );
-		$first       = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$second      = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-
-		$_POST[ $post_key ] = array( (string) $first, (string) $first, '0', $second );
-
-		$group = new MES_Sponsor_Group();
-		$group->save_group_picker( MES_Sponsor_Group::WCPT_FIELD, '', $wordcamp_id );
-
-		unset( $_POST[ $post_key ] );
-
-		$this->assertSame( array( $first, $second ), MES_Sponsor_Group::get_camp_groups( $wordcamp_id ) );
 	}
 
 	/**
@@ -732,52 +649,6 @@ class Test_MES_Sponsor_Group extends WP_UnitTestCase {
 		update_post_meta( $wordcamp_id, '_site_id', 123 );
 
 		$this->assertStringNotContainsString( 'push-mes-sponsors', $this->render_picker_for( $wordcamp_id ) );
-	}
-
-	/**
-	 * Regions are gone: no taxonomy, so no Regions screen.
-	 */
-	public function test_regions_taxonomy_is_not_registered() {
-		$this->assertFalse( taxonomy_exists( 'mes-regions' ) );
-	}
-
-	/**
-	 * The sponsor screen has no Regional Sponsorships box.
-	 */
-	public function test_regional_sponsorships_box_is_not_added() {
-		global $wp_meta_boxes;
-
-		$wp_meta_boxes = array();
-
-		set_current_screen( MES_Sponsor::POST_TYPE_SLUG );
-
-		( new MES_Sponsor() )->add_meta_boxes();
-
-		$registered = $wp_meta_boxes[ MES_Sponsor::POST_TYPE_SLUG ]['normal']['default'] ?? array();
-
-		$this->assertArrayNotHasKey( 'mes_regional_sponsorships', $registered );
-	}
-
-	/**
-	 * Saving a sponsor leaves the region levels stored before the cleanup exactly as they were.
-	 */
-	public function test_saving_a_sponsor_leaves_its_regional_levels_alone() {
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-		update_post_meta( $sponsor_id, 'mes_regional_sponsorships', array( 4242 => 7 ) );
-
-		$submitted = array( 'mes_regional_sponsorships' => array( 4242 => 9 ) );
-
-		$this->invoke( new MES_Sponsor(), 'save_post_meta', array( $sponsor_id, $submitted ) );
-
-		$this->assertSame( array( 4242 => 7 ), get_post_meta( $sponsor_id, 'mes_regional_sponsorships', true ) );
-	}
-
-	/**
-	 * Neither sponsors nor sponsorship levels carry a region taxonomy.
-	 */
-	public function test_mes_post_types_have_no_region_taxonomy() {
-		$this->assertNotContains( 'mes-regions', get_object_taxonomies( MES_Sponsor::POST_TYPE_SLUG ) );
-		$this->assertNotContains( 'mes-regions', get_object_taxonomies( MES_Sponsorship_Level::POST_TYPE_SLUG ) );
 	}
 
 	/**

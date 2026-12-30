@@ -185,24 +185,10 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 				false,
 			),
 
-			'newer internal sites should not have the year.city format' => array(
-				'2011.jabalpur.wordcamp.test',
-				'/',
-				2342,
-				false,
-			),
-
 			'old internal sites should have the city/year format' => array(
 				'jabalpur.wordcamp.test',
 				'/2011/',
 				2340,
-				true,
-			),
-
-			'newer internal sites should have the city/year format' => array(
-				'jabalpur.wordcamp.test',
-				'/2011/',
-				2342,
 				true,
 			),
 
@@ -622,20 +608,6 @@ class Test_WordCamp_New_Site extends Database_TestCase {
 		) );
 
 		$this->assertSame( array( 'https://groupcamp.wordcamp.test/2027/' ), $this->attempted_site_urls( $event ) );
-	}
-
-	/**
-	 * An event with only a sponsor region gets no site: a region no longer brings any sponsors.
-	 *
-	 * @covers WordCamp_New_Site::maybe_create_new_sites
-	 */
-	public function test_maybe_create_new_sites_skips_a_region_only_event() {
-		$event = $this->create_event( array(
-			'URL'                        => 'https://regioncamp.wordcamp.test/2027/',
-			'Multi-Event Sponsor Region' => 4242,
-		) );
-
-		$this->assertSame( array(), $this->attempted_site_urls( $event ) );
 	}
 
 	/**

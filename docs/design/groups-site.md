@@ -54,7 +54,7 @@ Avoid arbitrary gap and margin values when one of these tokens fits the composit
 | Organizer tools | Organizer-only actions on a page: a small uppercase label above a wrapping row of 20px icon + Inter 14px `charcoal-3` text buttons, `blueberry-1` with underline on hover. Not full buttons, so they don't compete with visitor actions such as Attend |
 | Group home hero | Split layout on the plain page background: group details on the left; on the right, the group's 16:9 cover image (set in Settings → Design) in a white card with a share row, set on an 8px-radius color mat. The mat is a block background color (`pomegranate-3` by default), so a network admin can retint it in the Site Editor without CSS. Organizers have no Site Editor |
 | Event hero | The same split on a `light-grey-2` band with a `light-grey-1` bottom border: title, host row, and “Part of {group}” on the left; the bare 16:9 image on the right |
-| Inner-page header | News posts, the events archive, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
+| Inner-page header | News posts, the events archive, topic pages, Events I attended, static pages, venues, and search open with the compact `.groups-site-page-header` on the plain page background, with no tinted band. Members is the exception: its block renders the page's `h1` with the section-heading treatment |
 | Breadcrumb | Lives in the sticky local-navigation bar, as on other WordPress.org sites. Do not add per-template back links |
 | Calendar subscription | A “Subscribe to calendar” sidebar heading over three short links: Google Calendar, the calendar app, and “Copy feed address”. Always visible, with no instructions. A column at the end of the group home sidebar, below the Contact card; a row at the end of the events archive, below the pagination |
 | Contact card | In the group home sidebar, above the calendar subscription: a “Contact” sidebar heading, the group's chat links, and “Contact the organizers →”. Hidden until the group has a link or a published Contact page |
@@ -142,7 +142,8 @@ The group home shows a teaser of the group's About page between “My upcoming e
 ### Where a new feature goes
 
 - Something visitors use gets a page of its own, like Members and Contact.
-- The group home links to that page. It doesn't repeat it. A page linked from the home sidebar, like Contact, doesn't also need a local navigation item.
+- The group home links to that page. It doesn't repeat it.
+- The local navigation is for a group's main pages: All Events, Members, and Contact, plus the log in or log out link. Don't use it to link to a section of the group home.
 - Settings holds setup only. Lists that organizers work through, like contact messages, live in wp-admin, along with the setup for that list.
 - An action on one thing lives where that thing is shown, like the organizer tools on an event.
 

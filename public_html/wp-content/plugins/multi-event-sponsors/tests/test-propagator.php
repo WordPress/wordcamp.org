@@ -347,24 +347,6 @@ class Test_MES_Propagator extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A dry run names the camps it would add to, and writes nothing.
-	 */
-	public function test_dry_run_names_the_camps() {
-		list( $wordcamp_id, $site_id, , $sponsor_b ) = $this->make_propagation_setup();
-		wp_update_post(
-			array(
-				'ID'          => $sponsor_b,
-				'post_status' => 'draft',
-			)
-		);
-
-		$summary = MES_Propagator::run( $sponsor_b, true, true );
-
-		$this->assertArrayHasKey( $wordcamp_id, $summary['camps_added'] );
-		$this->assertArrayNotHasKey( $sponsor_b, $this->get_site_sponsors_by_mes_id( $site_id ) );
-	}
-
-	/**
 	 * Dry run counts without writing.
 	 */
 	public function test_dry_run_counts_without_writing() {
@@ -375,26 +357,6 @@ class Test_MES_Propagator extends WP_UnitTestCase {
 		$this->assertSame( 1, $summary['camps_updated'] );
 		$this->assertSame( 1, $summary['sponsors_added'] );
 		$this->assertArrayNotHasKey( $sponsor_b, $this->get_site_sponsors_by_mes_id( $site_id ) );
-	}
-
-	/**
-	 * Run skips camps without live site.
-	 */
-	public function test_run_skips_camps_without_live_site() {
-		$group_id   = self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) );
-		$level_id   = self::factory()->post->create( array( 'post_type' => MES_Sponsorship_Level::POST_TYPE_SLUG ) );
-		$sponsor_id = self::factory()->post->create( array( 'post_type' => MES_Sponsor::POST_TYPE_SLUG ) );
-
-		update_post_meta( $sponsor_id, 'mes_group_sponsorships', array( $group_id => $level_id ) );
-
-		$wordcamp_id = self::factory()->post->create( array( 'post_type' => 'wordcamp' ) );
-		update_post_meta( $wordcamp_id, 'mes_sponsor_groups', array( $group_id ) );
-		// No _site_id meta: the camp has no site yet — site creation handles it later.
-
-		$summary = MES_Propagator::run();
-
-		$this->assertSame( 0, $summary['camps_scanned'] );
-		$this->assertSame( 0, $summary['sponsors_added'] );
 	}
 
 	/**

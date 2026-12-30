@@ -244,7 +244,7 @@ add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\filter_ev
  * @param int $post_id The post whose featured image is being rendered.
  */
 function start_archive_event_card_image( $post_id ): void {
-	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
+	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_tax( 'gatherpress_topic' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
 		add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\archive_event_card_image_sizes' );
 	}
 }
@@ -766,10 +766,10 @@ add_filter( 'get_pages', __NAMESPACE__ . '\filter_nav_page_list' );
  * resolves through this filter — hardcoded items, no per-site nav menu to
  * provision.
  *
- * Built at render time, so the member-facing items can react to the visitor:
+ * Built at render time, so the account item can react to the visitor:
  * logged-out visitors — the ones served from the page cache — all get the
- * same "Log in" link and no "My events", while logged-in views bypass the
- * cache, so the per-user nonce in the logout URL is safe.
+ * same "Log in" link, while logged-in views bypass the cache, so the per-user
+ * nonce in the logout URL is safe.
  *
  * @param array $menus Menus keyed by slug, each an array of label/url items.
  * @return array
@@ -820,17 +820,12 @@ function add_local_navigation_menus( $menus ) {
 		);
 	}
 
-	/*
-	 * A direct route to the member's own events (#2060), which otherwise have
-	 * to be found by scrolling the group's front page. The destination is the
-	 * `wporg/my-events` section on that page rather than a page of its own,
-	 * and the item is offered on the same terms the block renders on: members
-	 * of this group, since that's who the block has anything to show.
-	 */
-	if ( is_user_member_of_blog() ) {
+	// Like "Members": only when the page is published, with a relative URL so it can be marked current.
+	$contact_page = get_page_by_path( 'contact' );
+	if ( $contact_page && 'publish' === $contact_page->post_status ) {
 		$items[] = array(
-			'label' => __( 'My events', 'wordcamporg' ),
-			'url'   => home_url( '/#my-events' ),
+			'label' => __( 'Contact', 'wordcamporg' ),
+			'url'   => '/contact/',
 		);
 	}
 
@@ -902,6 +897,23 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 		);
 	}
 
+	if ( is_tax( 'gatherpress_topic' ) ) {
+		return array(
+			array(
+				'url'   => home_url( '/' ),
+				'title' => get_bloginfo( 'name', 'display' ),
+			),
+			array(
+				'url'   => get_post_type_archive_link( 'gatherpress_event' ) ?: home_url( '/event/' ),
+				'title' => __( 'Events', 'wordcamporg' ),
+			),
+			array(
+				'url'   => false,
+				'title' => html_entity_decode( single_term_title( '', false ) ),
+			),
+		);
+	}
+
 	$title = '';
 
 	if ( is_post_type_archive( 'gatherpress_event' ) ) {
@@ -921,6 +933,20 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 	return $breadcrumbs;
 }
 add_filter( 'wporg_block_site_breadcrumbs', __NAMESPACE__ . '\filter_site_breadcrumbs' );
+
+/**
+ * Link plain URLs in a topic's description, which organizers type into a plain text field.
+ *
+ * Runs before `wptexturize()`, which changes characters inside unlinked URLs.
+ *
+ * @param string $description The topic's description.
+ * @param int    $term_id     Term ID.
+ * @param string $taxonomy    Taxonomy name.
+ */
+function link_topic_description_urls( $description, $term_id, $taxonomy ) {
+	return 'gatherpress_topic' === $taxonomy ? make_clickable( $description ) : $description;
+}
+add_filter( 'term_description', __NAMESPACE__ . '\link_topic_description_urls', 9, 3 );
 
 /**
  * Inject the theme's custom GatherPress templates into the template hierarchy.

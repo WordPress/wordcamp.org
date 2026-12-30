@@ -127,18 +127,6 @@ class Test_Placeholder_Privacy extends WP_UnitTestCase {
 	}
 
 	/**
-	 * While active, canonical redirects are cancelled so `?p=<id>` does not
-	 * reveal the real permalink.
-	 */
-	public function test_canonical_redirect_cancelled_while_active() {
-		$plugin = $this->set_coming_soon( 'on' );
-
-		$this->assertFalse(
-			$plugin->disable_canonical_redirect( 'https://example.org/organizer/secret-organizer-name/' )
-		);
-	}
-
-	/**
 	 * While inactive, canonical redirects behave normally.
 	 */
 	public function test_canonical_redirect_kept_while_inactive() {

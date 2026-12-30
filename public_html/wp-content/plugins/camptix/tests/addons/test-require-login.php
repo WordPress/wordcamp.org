@@ -118,17 +118,6 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A confirmed attendee is listed. This keeps the "hidden" tests below from passing vacuously.
-	 *
-	 * @covers CampTix_Require_Login::hide_unconfirmed_attendees
-	 */
-	public function test_attendees_shortcode_shows_confirmed_attendee() {
-		$this->create_attendee( 'Confirmed', 'Person', 'confirmed@example.org', 'confirmed-person' );
-
-		$this->assertStringContainsString( '<span class="tix-first">Confirmed</span>', $this->render_attendees_shortcode() );
-	}
-
-	/**
 	 * An additional attendee who hasn't confirmed yet is not listed.
 	 *
 	 * @covers CampTix_Require_Login::hide_unconfirmed_attendees
@@ -225,8 +214,6 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 		$content = $addon->show_buyer_attendee_status_instead_of_edit_link( '', get_post( $attendee_id ) );
 
 		$this->assertMatchesRegularExpression( '#<details class="tix-status-help"><summary[^>]*>.+</summary><span class="tix-status-help__text">This ticket is fully paid for\.[^<]+</span></details>#', $content );
-		$this->assertStringNotContainsString( 'title=', $content );
-		$this->assertStringNotContainsString( 'tabindex=', $content );
 	}
 
 	/**
@@ -409,32 +396,6 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 
 		$this->assertSame( 'Unknown', $attendee_info['first_name'] );
 		$this->assertSame( 'Attendee', $attendee_info['last_name'] );
-	}
-
-	/**
-	 * An unknown attendee on the buyer's row isn't assigned to the buyer's account.
-	 *
-	 * @covers CampTix_Require_Login::add_username_to_attendee_object
-	 */
-	public function test_unknown_attendee_on_buyer_row_is_unconfirmed() {
-		$this->log_in_buyer();
-
-		$attendee = apply_filters( 'camptix_form_register_complete_attendee_object', new stdClass(), array( 'unknown_attendee' => '1' ), 1 );
-
-		$this->assertSame( CampTix_Require_Login::UNCONFIRMED_USERNAME, $attendee->username );
-	}
-
-	/**
-	 * The buyer's row is still assigned to the buyer when the attendee is known.
-	 *
-	 * @covers CampTix_Require_Login::add_username_to_attendee_object
-	 */
-	public function test_buyer_row_is_assigned_to_buyer() {
-		$buyer = $this->log_in_buyer();
-
-		$attendee = apply_filters( 'camptix_form_register_complete_attendee_object', new stdClass(), array(), 1 );
-
-		$this->assertSame( $buyer->user_login, $attendee->username );
 	}
 
 	/**

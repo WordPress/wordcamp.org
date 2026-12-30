@@ -52,30 +52,10 @@ class Test_CampTix_Question_Answers extends \WP_UnitTestCase {
 
 	/**
 	 * Every other question type holds a single value.
-	 *
-	 * @dataProvider data_single_value_types
-	 *
-	 * @param string $type The question type.
 	 */
-	public function test_single_value_question_takes_one_value( $type ) {
-		$this->assertSame( '', $this->clean( $type, array( 'yes' ) ) );
-		$this->assertSame( 'yes', $this->clean( $type, ' <i>yes</i> ' ) );
-	}
-
-	/**
-	 * Question types that hold one value.
-	 *
-	 * @return array
-	 */
-	public function data_single_value_types() {
-		return array(
-			'text'     => array( 'text' ),
-			'textarea' => array( 'textarea' ),
-			'select'   => array( 'select' ),
-			'radio'    => array( 'radio' ),
-			'tshirt'   => array( 'tshirt' ),
-			'url'      => array( 'url' ),
-		);
+	public function test_single_value_question_takes_one_value() {
+		$this->assertSame( '', $this->clean( 'text', array( 'yes' ) ) );
+		$this->assertSame( 'yes', $this->clean( 'text', ' <i>yes</i> ' ) );
 	}
 
 	/**

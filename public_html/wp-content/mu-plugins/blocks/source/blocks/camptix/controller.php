@@ -27,15 +27,14 @@ add_action( 'init', __NAMESPACE__ . '\init' );
  * @param array    $attributes Block attributes.
  * @param string   $content    Block default content.
  * @param WP_Block $block      Block instance.
- * @return string Returns the ticket form output.
+ * @return string The shortcode that outputs the ticket form.
  */
 function render( $attributes, $content, $block ) {
 	wp_enqueue_style( 'camptix' );
 	wp_enqueue_script( 'camptix' );
 
-	// `shortcode_callback()` returns the already-rendered $shortcode_contents that
-	// `template_redirect()` produced, so this does not re-run the purchase flow.
-	return do_shortcode( '[camptix]' );
+	// `the_content` renders the shortcode after the blocks, so the finished form isn't formatted as post content.
+	return '[camptix]';
 }
 
 /**

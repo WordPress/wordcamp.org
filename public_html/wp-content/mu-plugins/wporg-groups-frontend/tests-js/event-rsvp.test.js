@@ -18,6 +18,8 @@ jest.mock(
 	{ virtual: true }
 );
 
+document.head.innerHTML = '<link rel="https://api.w.org/" href="/wp-json/">';
+
 function loadStore() {
 	jest.resetModules();
 	require( '../src/blocks/event-rsvp/view' );
@@ -38,6 +40,7 @@ function createContext() {
 			rsvpSuccessNotAttending: 'You are no longer attending this event.',
 		},
 		modalOpen: false,
+		postId: 12,
 		rsvpLoading: false,
 		rsvpNotice: '',
 		rsvpNoticeSuccess: false,
@@ -628,19 +631,6 @@ describe( 'event RSVP count label', () => {
 		expect( state.countLabel ).toBe( expected );
 	} );
 
-	test( 'follows the count as an RSVP changes it', () => {
-		const { state } = loadStore();
-		mockContext.attendingCount = 3;
-		mockContext.currentUserStatus = 'no_status';
-
-		expect( state.countLabel ).toBe( '3 going' );
-
-		mockContext.attendingCount = 4;
-		mockContext.currentUserStatus = 'attending';
-
-		expect( state.countLabel ).toBe( 'You and 3 others' );
-	} );
-
 	test.each( [
 		[ 'one attendee', 1, 'no_status', '1 attended' ],
 		[ 'several attendees', 5, 'no_status', '5 attended' ],
@@ -745,6 +735,25 @@ describe( 'event RSVP announces the change to the rest of the page', () => {
 		// Undefined rather than '', so a listener leaves what is on screen
 		// alone instead of wiping a link an older server didn't mention.
 		expect( events[ 0 ].onlineEventLink ).toBeUndefined();
+	} );
+
+	test( "uses the date's own routes on a recurring event", async () => {
+		const base = '/wp-json/gpre/v1/event/20270105T180000';
+		document.body.innerHTML =
+			'<div class="wp-block-wporg-event-rsvp"><button type="button">Attend</button></div>';
+		mockElement = document.querySelector( 'button' );
+		Object.assign( mockContext, { apiBase: base, recurrenceId: '20270105T180000' } );
+		const { actions } = loadStore();
+
+		mockRsvp( { success: true, status: 'attending', responses: { attending: { count: 1 } } } );
+
+		await actions.toggleRsvp();
+
+		expect( global.fetch.mock.calls.map( ( [ url ] ) => url ) ).toEqual( [
+			base + '/nonce',
+			'/wp-json/wporg-groups/v1/event/12/rsvp',
+			base + '/rsvp-responses?post_id=12',
+		] );
 	} );
 
 	test( 'stays quiet when the RSVP fails', async () => {

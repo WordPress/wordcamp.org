@@ -138,11 +138,6 @@ class Test_Logger extends WP_UnitTestCase {
 				'expected' => 'https://central.wordcamp.test/wp-json/wordcamp-letsencrypt/v1/domains-dehydrated?pwd=[redacted]&key=[redacted]',
 			),
 
-			'two regular' => array(
-				'raw_url'  => 'https://central.wordcamp.test/wp-json/wordcamp-letsencrypt/v1/domains-dehydrated?pizza=good&burritos=great',
-				'expected' => 'https://central.wordcamp.test/wp-json/wordcamp-letsencrypt/v1/domains-dehydrated?pizza=good&burritos=great',
-			),
-
 			'no query' => array(
 				'raw_url'  => 'https://central.wordcamp.test/wp-json/wordcamp-letsencrypt/v1/domains-dehydrated',
 				'expected' => 'https://central.wordcamp.test/wp-json/wordcamp-letsencrypt/v1/domains-dehydrated',

@@ -176,11 +176,12 @@ function filter_city_landing_document_title( array $title_parts ): array {
 }
 
 /**
- * Schedule cron jobs.
+ * Schedule cron jobs, replacing any that are stored with a different interval.
  */
 function schedule_cron_jobs(): void {
-	if ( ! wp_next_scheduled( 'events_landing_prime_query_cache' ) ) {
-		wp_schedule_event( time(), 'hourly', 'events_landing_prime_query_cache' );
+	if ( 'twicedaily' !== wp_get_schedule( 'events_landing_prime_query_cache' ) ) {
+		wp_clear_scheduled_hook( 'events_landing_prime_query_cache' );
+		wp_schedule_event( time(), 'twicedaily', 'events_landing_prime_query_cache' );
 	}
 }
 
@@ -193,9 +194,11 @@ function schedule_cron_jobs(): void {
  *
  * These pages can't use the cache-priming cron provided by the Event Filters plugin, because it doesn't know how
  * to handle them.
+ *
+ * @param int $site_id Only prime the pages that list this site. `WordCamp_Loader` schedules that when a camp is saved.
  */
-function prime_query_cache(): void {
-	$city_landing_uris = get_known_city_landing_request_uris();
+function prime_query_cache( int $site_id = 0 ): void {
+	$city_landing_uris = get_known_city_landing_request_uris( $site_id );
 
 	// It won't know the "current" page in a cron context, so we'll pass it directly to `get_cache_key()` in the loop below.
 	remove_action( 'google_map_event_filters_cache_key_parts', __NAMESPACE__ .'\add_landing_page_to_cache_key' );
@@ -219,15 +222,16 @@ function prime_query_cache(): void {
 }
 
 /**
- * Get a list of all known city landing page request URIs.
+ * Get a list of all known city landing page request URIs, or only those that list the given site.
  *
  * For example, `/rome/`, `/rome/training/`, `/rome/2023/`.
  */
-function get_known_city_landing_request_uris(): array {
+function get_known_city_landing_request_uris( int $site_id = 0 ): array {
 	$city_landing_pages = array();
 
 	$city_sites = get_sites( array(
 		'network_id'   => EVENTS_NETWORK_ID,
+		'site__in'     => $site_id ? array( $site_id ) : '',
 		'path__not_in' => array( '/' ),
 		'number'       => false,
 		'public'       => 1,
@@ -299,7 +303,7 @@ function get_city_landing_page_events( string $request_uri ): array {
 
 		$events[] = (object) array(
 			'id'        => $wordcamp->_site_id,
-			'title'     => get_wordcamp_name( $wordcamp->_site_id ),
+			'title'     => format_wordcamp_name( $wordcamp ) ?: get_wordcamp_name( $wordcamp->_site_id ),
 			'url'       => $wordcamp->{'URL'},
 			'type'      => 'wordcamp',
 			'meetup'    => '',

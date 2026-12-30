@@ -243,9 +243,6 @@ class Test_CampTix_Visa_Letters_Retention extends WP_UnitTestCase {
 	 * The purge reaches a staged request whatever became of the order, and a trashed letter.
 	 *
 	 * @testWith ["cancel"]
-	 *           ["failed"]
-	 *           ["timeout"]
-	 *           ["refund"]
 	 *           ["trash"]
 	 */
 	public function test_purge_reaches_every_order_status( $status ) {

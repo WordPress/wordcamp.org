@@ -5,7 +5,7 @@
  */
 
 import { store, getContext } from '@wordpress/interactivity';
-import { fetchGatherPressNonce, goToLoginUrl, sameOriginFetch } from '../../components/same-origin';
+import { fetchGatherPressNonce, goToLoginUrl, restFetch } from '../../components/same-origin';
 import { celebrateAfterReload, celebrateIfJustJoined } from './confetti';
 
 celebrateIfJustJoined();
@@ -50,7 +50,7 @@ store( 'wporg/group-membership', {
 			ctx.errorMessage = '';
 
 			try {
-				const resp = await sameOriginFetch( ctx.joinApi, {
+				const resp = await restFetch( ctx.joinApi, '/wporg-groups/v1/members/join', {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: { 'X-WP-Nonce': await getNonce( ctx ) },
@@ -93,7 +93,7 @@ store( 'wporg/group-membership', {
 			ctx.loading = true;
 
 			try {
-				const resp = await sameOriginFetch( ctx.leaveApi, {
+				const resp = await restFetch( ctx.leaveApi, '/wporg-groups/v1/members/leave', {
 					method: 'DELETE',
 					credentials: 'same-origin',
 					headers: { 'X-WP-Nonce': await getNonce( ctx ) },
@@ -133,7 +133,7 @@ store( 'wporg/group-membership', {
 			ctx.errorMessage = '';
 
 			try {
-				const resp = await sameOriginFetch( ctx.stepDownApi, {
+				const resp = await restFetch( ctx.stepDownApi, '/wporg-groups/v1/members/me/role', {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: {
@@ -179,15 +179,19 @@ store( 'wporg/group-membership', {
 			ctx.preferenceNoticeError = false;
 
 			try {
-				const resp = await sameOriginFetch( ctx.preferenceApi, {
-					method: 'POST',
-					credentials: 'same-origin',
-					headers: {
-						'Content-Type': 'application/json',
-						'X-WP-Nonce': await getNonce( ctx ),
-					},
-					body: JSON.stringify( { opt_in: optIn } ),
-				} );
+				const resp = await restFetch(
+					ctx.preferenceApi,
+					'/wporg-groups/v1/members/notification-preference',
+					{
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: {
+							'Content-Type': 'application/json',
+							'X-WP-Nonce': await getNonce( ctx ),
+						},
+						body: JSON.stringify( { opt_in: optIn } ),
+					}
+				);
 
 				const data = await resp.json();
 

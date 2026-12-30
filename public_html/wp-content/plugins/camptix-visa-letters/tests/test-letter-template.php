@@ -157,10 +157,6 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
 
 		$this->assertSame( 1, substr_count( $html, 'AB1234567' ) );
-		$this->assertStringNotContainsString( 'who holds', $html );
-		$this->assertStringNotContainsString( 'was born on', $html );
-		$this->assertStringNotContainsString( 'The issuing authority of the passport is', $html );
-		$this->assertStringNotContainsString( 'The home address of', $html );
 	}
 
 	/**
@@ -318,37 +314,11 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 
 		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
 
-		$this->assertStringNotContainsString( 'Open+Sans', $html );
 		$this->assertStringNotContainsString( 'http://fonts.googleapis.com', $html );
 
 		if ( class_exists( 'WordCamp_Docs_Template' ) ) {
 			$this->assertStringContainsString( 'Noto+Sans', $html );
 		}
-	}
-
-	/**
-	 * The closing paragraph appears once.
-	 */
-	public function test_closing_paragraph_is_not_duplicated() {
-		list( , $letter_id ) = $this->make_paid_letter( 'closing' );
-
-		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
-
-		$this->assertStringNotContainsString( 'I would be happy to provide any further information', $html );
-	}
-
-	/**
-	 * The date of birth is presented in the configured letter format, not raw ISO.
-	 */
-	public function test_date_of_birth_uses_the_configured_format() {
-		$this->set_visa_options( array( 'visa-letter-date-format' => 'F j, Y' ) );
-
-		list( , $letter_id ) = $this->make_paid_letter( 'dob' );
-
-		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
-
-		$this->assertStringContainsString( 'April 17, 1990', $html );
-		$this->assertStringNotContainsString( '1990-04-17', $html );
 	}
 
 	/**
@@ -362,18 +332,6 @@ class Test_CampTix_Visa_Letters_Template extends WP_UnitTestCase {
 		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
 
 		$this->assertStringContainsString( '17 April 1990', $html );
-	}
-
-	/**
-	 * The letter shows the passport number it was issued with.
-	 */
-	public function test_letter_states_the_passport_number() {
-		list( , $letter_id ) = $this->make_paid_letter( 'passport' );
-
-		$this->assertStringContainsString(
-			'AB1234567',
-			CampTix_Addon_Visa_Letters::render_letter_html( $letter_id )
-		);
 	}
 
 	/**

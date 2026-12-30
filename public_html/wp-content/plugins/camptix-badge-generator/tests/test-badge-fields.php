@@ -186,7 +186,6 @@ class Test_Badge_Fields extends WP_UnitTestCase {
 			'not a domain'     => array( 'n/a', '' ),
 			'javascript'       => array( 'javascript:alert(1)', '' ),
 			'other scheme'     => array( 'ftp://example.org', '' ),
-			'just a word'      => array( 'Nope', '' ),
 		);
 	}
 

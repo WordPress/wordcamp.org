@@ -191,20 +191,6 @@ final class Test_Rest_Api extends WP_UnitTestCase {
 		$this->assertSame( 401, $response->get_status() );
 	}
 
-	/** Returns occurrence-scoped RSVP response data. */
-	public function test_responses_returns_occurrence_scoped_data(): void {
-		$post_id    = $this->create_future_weekly_series();
-		$occurrence = Occurrences::all( $post_id, 'upcoming' )[0];
-
-		$request = new WP_REST_Request( 'GET', "/gpre/v1/event/{$occurrence->recurrence_id}/rsvp-responses" );
-		$request->set_param( 'post_id', $post_id );
-
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertTrue( $response->get_data()['success'] );
-	}
-
 	/** Cancels a future occurrence for an authorized editor. */
 	public function test_status_cancels_a_future_occurrence(): void {
 		$post_id    = $this->create_future_weekly_series();

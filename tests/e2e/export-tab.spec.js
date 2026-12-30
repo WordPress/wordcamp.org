@@ -39,9 +39,8 @@ test.describe( 'export tab', () => {
 		};
 	}
 
-	test( 'an organiser can download the full CSV and JSON', async ( { page }, testInfo ) => {
+	test( 'an organiser can download the full CSV and JSON', async ( { page } ) => {
 		const dialog = await openExportTab( page );
-		await page.screenshot( { path: testInfo.outputPath( 'export-tab.png' ) } );
 
 		const csv = await downloadFrom( page, dialog, 'Download CSV' );
 		expect( csv.filename ).toMatch( /-events-\d{4}-\d{2}-\d{2}\.csv$/ );
@@ -59,7 +58,7 @@ test.describe( 'export tab', () => {
 		expect( data.group.name ).toBeTruthy();
 	} );
 
-	test( 'column and date-range selections narrow the CSV', async ( { page }, testInfo ) => {
+	test( 'column and date-range selections narrow the CSV', async ( { page } ) => {
 		const dialog = await openExportTab( page );
 
 		const columnsField = dialog.getByLabel( 'Which columns should be exported?' );
@@ -71,7 +70,6 @@ test.describe( 'export tab', () => {
 		await dialog
 			.getByLabel( 'Which dates should be exported?' )
 			.selectOption( 'past' );
-		await page.screenshot( { path: testInfo.outputPath( 'export-tab-filters.png' ) } );
 
 		const csv = await downloadFrom( page, dialog, 'Download CSV' );
 		const [ header ] = csv.content.replace( /^﻿/, '' ).split( '\n' );

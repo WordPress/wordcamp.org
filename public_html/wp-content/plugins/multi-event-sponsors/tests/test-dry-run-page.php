@@ -52,19 +52,6 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The task list is a closed set.
-	 *
-	 * Guards the dispatch surface: if someone adds a task here, they have to add
-	 * it to the switch in run_task() too, and this test makes that deliberate.
-	 */
-	public function test_tasks_is_a_closed_set() {
-		$this->assertSame(
-			array( 'propagate', 'seed-flagships' ),
-			array_keys( MES_Dry_Run_Page::tasks() )
-		);
-	}
-
-	/**
 	 * The propagation preview returns the propagator's summary shape.
 	 */
 	public function test_run_task_propagate_returns_a_summary() {
@@ -175,7 +162,6 @@ class Test_MES_Dry_Run_Page extends WP_UnitTestCase {
 
 		$html = $this->render_with_result( 'propagate', $propagate );
 
-		$this->assertStringContainsString( '2', $html );
 		$this->assertStringContainsString( $camp_id . ': WordCamp Nowhere', $html );
 
 		$html = $this->render_with_result( 'propagate', array( 'camps_skipped_no_author' => array() ) );

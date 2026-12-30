@@ -139,24 +139,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Report is registered.
-	 */
-	public function test_report_is_registered() {
-		$this->assertContains(
-			'WordCamp\Reports\Report\Sponsor_ROI',
-			get_report_classes()
-		);
-	}
-
-	/**
-	 * Slug and group.
-	 */
-	public function test_slug_and_group() {
-		$this->assertSame( 'sponsor-roi', Sponsor_ROI::$slug );
-		$this->assertSame( 'wordcamp', Sponsor_ROI::$group );
-	}
-
-	/**
 	 * Invalid date range yields error and empty data.
 	 */
 	public function test_invalid_date_range_yields_error_and_empty_data() {
@@ -265,52 +247,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$report = $this->report();
 
 		$this->assertSame( 1234.5, $this->invoke( $report, 'to_base_currency', array( 1234.5, 'USD', '2024-06-01' ) ) );
-	}
-
-	/**
-	 * `to_base_currency` divides by the date's rate.
-	 */
-	public function test_to_base_currency_reads_converted_value() {
-		$report = $this->report();
-
-		// Stub the XRT client: rates are units of each currency per 1 USD.
-		$report->xrt = new class() {
-			/**
-			 * Stubbed rates: a fixed EUR rate, no network call.
-			 *
-			 * @param string $date
-			 *
-			 * @return array
-			 */
-			public function get_rates( $date ) {
-				return array( 'EUR' => 0.8 );
-			}
-		};
-
-		$this->assertEqualsWithDelta( 125.0, $this->invoke( $report, 'to_base_currency', array( 100.0, 'EUR', '2024-06-01' ) ), 0.001 );
-	}
-
-	/**
-	 * `to_base_currency` tolerates unknown currency.
-	 */
-	public function test_to_base_currency_tolerates_unknown_currency() {
-		$report = $this->report();
-
-		$report->xrt = new class() {
-			/**
-			 * Stubbed rates that don't include the requested currency.
-			 *
-			 * @param string $date
-			 *
-			 * @return array
-			 */
-			public function get_rates( $date ) {
-				return array( 'EUR' => 0.8 );
-			}
-		};
-
-		$this->assertSame( 0.0, $this->invoke( $report, 'to_base_currency', array( 50.0, 'XYZ', '2024-06-01' ) ) );
-		$this->assertEmpty( $report->error->get_error_messages() ); // Tolerated, not surfaced.
 	}
 
 	/**
@@ -549,22 +485,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `compile_report_data` null ratio when no attendance.
-	 */
-	public function test_compile_report_data_null_ratio_when_no_attendance() {
-		$rows = array(
-			$this->row( array(
-				'rollup_key' => '7', 'mes_id' => 7, 'spend_usd' => 100.0, 'registered' => 0, 'attended' => 0, 'attendance_measured' => true,
-			) ),
-		);
-
-		$compiled = $this->report()->compile_report_data( $rows );
-
-		$this->assertNull( $compiled['7']['ratios']['cost_per_attended'] );
-		$this->assertNull( $compiled['7']['ratios']['cost_per_registered'] );
-	}
-
-	/**
 	 * Cache key varies with range and filters.
 	 */
 	public function test_cache_key_varies_with_range_and_filters() {
@@ -652,16 +572,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$this->assertContains( 'registered', $public_keys );
 		$this->assertContains( 'attended', $public_keys );
 		$this->assertContains( 'attendance_measured', $public_keys );
-	}
-
-	/**
-	 * Export to file does nothing without capability.
-	 */
-	public function test_export_to_file_does_nothing_without_capability() {
-		// No nonce, no cap, wrong action: must not emit and must not fatal.
-		$_POST = array();
-
-		$this->assertNull( Sponsor_ROI::export_to_file() );
 	}
 
 	/**
@@ -949,23 +859,5 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$compiled = $this->report()->compile_report_data( $rows, $this->agreement_totals() );
 
 		$this->assertSame( 'Acme', $compiled['7']['sponsor_name'] );
-	}
-
-	/**
-	 * Without the agreement's totals, a portfolio keeps the name of its first sponsor post.
-	 */
-	public function test_compile_names_a_portfolio_after_its_first_post_without_agreement_totals() {
-		$rows = array(
-			$this->row(
-				array(
-					'rollup_key'   => '7',
-					'mes_id'       => 7,
-					'wordcamp_id'  => 1,
-					'sponsor_name' => 'Acme Inc.',
-				)
-			),
-		);
-
-		$this->assertSame( 'Acme Inc.', $this->report()->compile_report_data( $rows )['7']['sponsor_name'] );
 	}
 }

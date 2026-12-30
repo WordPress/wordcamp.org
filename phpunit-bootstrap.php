@@ -107,6 +107,30 @@ require_once( $core_tests_directory . '/includes/functions.php' );
 // isn't installed, which is a deprecation on PHP 8.5. No test uses Jetpack's abilities.
 tests_add_filter( 'jetpack_wp_abilities_enabled', '__return_false' );
 
+// Fail any HTTP request a test doesn't mock, instead of sending it. Late, so a test's own mock answers first.
+tests_add_filter(
+	'pre_http_request',
+	static function ( $response, $args, $url ) {
+		return false === $response ? new WP_Error( 'http_request_not_mocked', "Tests can't send HTTP requests: $url" ) : $response;
+	},
+	PHP_INT_MAX,
+	3
+);
+
+// Core warns when this request fails, so stop it before it's sent.
+tests_add_filter(
+	'translations_api',
+	static function ( $result ) {
+		return false === $result ? new WP_Error( 'http_request_not_mocked', "Tests can't send HTTP requests" ) : $result;
+	},
+	PHP_INT_MAX
+);
+
+// The same for code that calls cURL itself, through a proxy that refuses connections. DomPDF would otherwise
+// download 80MB of web fonts for an invoice.
+putenv( 'http_proxy=http://127.0.0.1:9' );
+putenv( 'https_proxy=http://127.0.0.1:9' );
+
 /*
  * Load individual plugin bootstrappers
  *

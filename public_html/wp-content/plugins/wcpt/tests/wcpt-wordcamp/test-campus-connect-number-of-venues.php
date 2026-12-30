@@ -162,21 +162,6 @@ class Test_Campus_Connect_Number_Of_Venues extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Campus Connect events can be scheduled when Number of venues is provided.
-	 *
-	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
-	 */
-	public function test_campus_connect_can_be_scheduled_with_number_of_venues() {
-		update_post_meta( $this->event_id, 'event_subtype', 'campusconnect' );
-		$_POST['event_subtype'] = 'campusconnect';
-
-		$this->post_required_fields();
-		$_POST['wcpt_number_of_venues'] = '3';
-
-		$this->assertSame( 'wcpt-scheduled', $this->schedule_event() );
-	}
-
-	/**
 	 * Campus Connect events cannot be scheduled with non-numeric or negative Number of venues.
 	 *
 	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp

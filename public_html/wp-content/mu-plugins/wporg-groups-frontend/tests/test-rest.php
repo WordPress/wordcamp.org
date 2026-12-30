@@ -1128,6 +1128,67 @@ class Test_Groups_REST extends Groups_TestCase {
 	}
 
 	/**
+	 * WordPress unslashes what it saves, which would eat the backslashes in a namespace or a path.
+	 *
+	 * @dataProvider data_event_save_routes
+	 */
+	public function test_saving_an_event_keeps_backslashes( string $route ): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$response = $this->dispatch_json_request(
+			'POST',
+			$route,
+			array(
+				'title'             => 'Intro to \WP_Query',
+				'description'       => '<!-- wp:code --><pre class="wp-block-code"><code>use WordCamp\Groups\Frontend;</code></pre><!-- /wp:code -->',
+				'new_venue_name'    => 'Room 4\B',
+				'new_venue_address' => '12\3 Example St',
+			) + $this->base_event_params()
+		);
+
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+
+		$event_id = (int) $response->get_data()['id'];
+		$venue_id = get_event_venue_post_id( $event_id );
+
+		$this->assertSame( 'Intro to \WP_Query', get_post_field( 'post_title', $event_id, 'raw' ) );
+		$this->assertStringContainsString( 'use WordCamp\Groups\Frontend;', get_post_field( 'post_content', $event_id, 'raw' ) );
+		$this->assertSame( 'Room 4\B', get_post_field( 'post_title', $venue_id, 'raw' ) );
+		$this->assertSame( '12\3 Example St', get_post_meta( $venue_id, 'gatherpress_address', true ) );
+	}
+
+	/**
+	 * The routes that save an event's title and description.
+	 */
+	public function data_event_save_routes(): array {
+		return array(
+			'event' => array( '/wporg-groups/v1/event' ),
+			'draft' => array( '/wporg-groups/v1/draft' ),
+		);
+	}
+
+	/**
+	 * Blocks added in wp-admin are kept when the event is edited on the front end, and their attributes
+	 * escape `--` as `\u002d\u002d`.
+	 */
+	public function test_editing_an_event_keeps_escaped_block_attributes(): void {
+		$event_id = $this->create_test_event( array() );
+		$block    = '<!-- wp:social-link {"url":"https://example.org/a\u002d\u002db","service":"chain"} /-->';
+
+		wp_update_post(
+			array(
+				'ID'           => $event_id,
+				'post_content' => wp_slash( $block ),
+			)
+		);
+		$this->assertSame( $block, get_post_field( 'post_content', $event_id, 'raw' ), 'Fixture precondition: the attribute is escaped.' );
+
+		$this->update_test_event( $event_id, array( 'title' => 'New title' ) );
+
+		$this->assertStringContainsString( $block, get_post_field( 'post_content', $event_id, 'raw' ) );
+	}
+
+	/**
 	 * Autosaved drafts write a title too, so they get the same treatment.
 	 */
 	public function test_draft_title_is_stored_as_text(): void {

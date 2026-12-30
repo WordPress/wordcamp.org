@@ -1,0 +1,14 @@
+{
+	"apiVersion": 2,
+	"name": "wordcamp/speakers",
+	"title": "Speakers",
+	"category": "wordcamp",
+	"description": "Add a list of speakers.",
+	"textdomain": "wordcamporg",
+	"supports": {
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "wordcamp-blocks",
+	"editorStyle": "wordcamp-blocks",
+	"style": "wordcamp-blocks"
+}

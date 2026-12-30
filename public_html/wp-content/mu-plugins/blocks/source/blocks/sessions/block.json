@@ -1,0 +1,14 @@
+{
+	"apiVersion": 2,
+	"name": "wordcamp/sessions",
+	"title": "Sessions",
+	"category": "wordcamp",
+	"description": "Add a list of sessions.",
+	"textdomain": "wordcamporg",
+	"supports": {
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "wordcamp-blocks",
+	"editorStyle": "wordcamp-blocks",
+	"style": "wordcamp-blocks"
+}

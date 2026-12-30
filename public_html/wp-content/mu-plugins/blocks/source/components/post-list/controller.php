@@ -6,7 +6,7 @@ use function WordCamp\Blocks\Utilities\{ render_class_string };
 defined( 'WPINC' ) || die();
 
 /**
- * Render the containing HTML structures of a post list.
+ * Render the containing HTML structures of a post list, as the wrapper of the block being rendered.
  *
  * @param array  $rendered_items    Array of rendered post list items.
  * @param string $layout            Whether the layout is `grid` or `list`.
@@ -37,9 +37,9 @@ function render_post_list( array $rendered_items, $layout = 'list', $columns = 1
 		$container_classes[] = 'has-grid-columns-' . absint( $columns );
 	}
 
-	$container_classes = render_class_string( $container_classes );
+	$wrapper_attributes = get_block_wrapper_attributes( array( 'class' => render_class_string( $container_classes ) ) );
 
-	$output = '<ul class="' . esc_attr( $container_classes ) . '">';
+	$output = "<ul $wrapper_attributes>";
 	foreach ( $rendered_items as $item ) {
 		$output .= '<li class="wordcamp-post-list__post wordcamp-clearfix">' . $item . '</li>';
 	}

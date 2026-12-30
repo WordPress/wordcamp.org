@@ -1550,6 +1550,119 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A new checkout asks the gateway about the buyer's earlier orders, and leaves out of the counts
+	 * only those that are over.
+	 *
+	 * @dataProvider data_earlier_order_lookups
+	 *
+	 * @covers CampTix_Plugin::reconcile_abandoned_drafts
+	 *
+	 * @param string $status    The gateway's answer.
+	 * @param bool   $available Whether the coupon can be used again.
+	 */
+	public function test_checkout_asks_the_gateway_about_the_buyers_earlier_orders( $status, $available ) {
+		$this->setExpectedDeprecated( 'get_page_by_title' );
+
+		$me        = $this->log_in_a_buyer();
+		$ticket_id = $this->create_ticket( array( 'quantity' => 5 ) );
+		$coupon_id = $this->create_coupon(
+			array(
+				'quantity'     => 1,
+				'discount_pct' => 100,
+			)
+		);
+		add_post_meta( $coupon_id, 'tix_applies_to', $ticket_id );
+
+		$draft = $this->create_own_draft( $ticket_id, $me, 'tok_mine', 40 * MINUTE_IN_SECONDS, -10 * MINUTE_IN_SECONDS, array( 'coupon_id' => $coupon_id ) );
+		$other = $this->create_due_draft( $ticket_id, 'tok_theirs', 'fake' );
+		update_post_meta( $draft, 'tix_payment_method', 'fake' );
+		$gateway = $this->register_lookup_gateway( 'fake', array( 'tok_mine' => array( 'status' => $status ) ) );
+
+		$ticket                       = get_post( $ticket_id );
+		$ticket->tix_discounted_price = 0.00;
+
+		$state = array(
+			'error_flags'      => array(),
+			'shortcode_str'    => '[camptix]',
+			'tickets'          => array( $ticket_id => $ticket ),
+			'tickets_selected' => array( $ticket_id => 1 ),
+			'order'            => array(
+				'items'  => array(
+					array(
+						'id'          => $ticket_id,
+						'name'        => 'General Admission',
+						'description' => '',
+						'quantity'    => 1,
+						'price'       => 0.00,
+					),
+				),
+				'total'  => 0.00,
+				'coupon' => 'TESTCOUPON',
+			),
+		);
+		$saved = array();
+		foreach ( $state as $name => $value ) {
+			$property       = new ReflectionProperty( 'CampTix_Plugin', $name );
+			$saved[ $name ] = $property->getValue( self::$camptix );
+			$property->setValue( self::$camptix, $value );
+		}
+
+		$GLOBALS['post']    = get_post( self::factory()->post->create( array( 'post_type' => 'page' ) ) );
+		$_GET['tix_action'] = 'checkout';
+		$_POST              = array(
+			'tix_attendee_info' => array(
+				1 => array(
+					'ticket_id'  => $ticket_id,
+					'first_name' => 'Ada',
+					'last_name'  => 'Lovelace',
+					'email'      => 'ada@example.test',
+				),
+			),
+			'tix_receipt_email' => 1,
+		);
+
+		// Fires once the order has been counted again. Stop there, before anything is written.
+		$accepted = false;
+		$stop     = function () use ( &$accepted ) {
+			$accepted = true;
+			self::$camptix->error_flag( 'checkout_busy' );
+		};
+		add_action( 'camptix_checkout_locked', $stop );
+
+		// Fill the memoised set, as the form does before the checkout.
+		$this->assertSame( array( $draft ), self::$camptix->get_abandoned_draft_attendee_ids() );
+
+		try {
+			self::$camptix->form_checkout();
+		} finally {
+			remove_action( 'camptix_checkout_locked', $stop );
+			$_GET  = array();
+			$_POST = array();
+			foreach ( $saved as $name => $value ) {
+				( new ReflectionProperty( 'CampTix_Plugin', $name ) )->setValue( self::$camptix, $value );
+			}
+		}
+
+		$this->assertSame( $available, $accepted );
+		$this->assertSame( array( 'tok_mine' ), $gateway->asked );
+		$this->assertSame( 'draft', get_post_status( $other ) );
+	}
+
+	/**
+	 * Gateway answers about an earlier order.
+	 *
+	 * @return array[]
+	 */
+	public function data_earlier_order_lookups() {
+		return array(
+			'expired'     => array( CampTix_Payment_Method::LOOKUP_EXPIRED, true ),
+			'still open'  => array( CampTix_Payment_Method::LOOKUP_OPEN, false ),
+			'unknown'     => array( CampTix_Payment_Method::LOOKUP_UNKNOWN, false ),
+			'unreachable' => array( CampTix_Payment_Method::LOOKUP_UNREACHABLE, false ),
+		);
+	}
+
+	/**
 	 * A checkout in progress against a single-use coupon uses it up, and a coupon
 	 * with redemptions to spare stays valid.
 	 */

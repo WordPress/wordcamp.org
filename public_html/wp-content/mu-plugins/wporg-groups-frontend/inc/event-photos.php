@@ -64,7 +64,7 @@ function bootstrap(): void {
 	add_action( 'rest_api_init', __NAMESPACE__ . '\register_routes' );
 }
 
-/** Register the upload route. */
+/** Register the upload and removal routes. */
 function register_routes(): void {
 	register_rest_route(
 		NAMESPACE_V1,
@@ -72,7 +72,7 @@ function register_routes(): void {
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
 			'callback'            => __NAMESPACE__ . '\upload_photo',
-			'permission_callback' => __NAMESPACE__ . '\upload_permissions_check',
+			'permission_callback' => __NAMESPACE__ . '\photo_permissions_check',
 			'args'                => array(
 				// Which date of a series the photo is from.
 				'recurrence_id' => array(
@@ -83,19 +83,37 @@ function register_routes(): void {
 			),
 		)
 	);
+
+	register_rest_route(
+		NAMESPACE_V1,
+		'/event/(?P<id>\d+)/photos/(?P<photo_id>\d+)',
+		array(
+			'methods'             => WP_REST_Server::DELETABLE,
+			'callback'            => __NAMESPACE__ . '\remove_photo',
+			'permission_callback' => __NAMESPACE__ . '\photo_permissions_check',
+		)
+	);
 }
 
 /**
- * Who may add photos without approval: whoever can edit the event, and its hosts.
+ * The permission check of both routes.
+ *
+ * @param WP_REST_Request $request The request.
+ */
+function photo_permissions_check( WP_REST_Request $request ): bool {
+	return current_user_can_manage_photos( (int) $request->get_param( 'id' ) );
+}
+
+/**
+ * Who may add photos without approval, and remove any of them: whoever can edit
+ * the event, and its hosts.
  *
  * Hosting grants no capability (see `event-hosts.php`), so hosts are checked
  * here. They have to still be members of the group.
  *
- * @param WP_REST_Request $request The upload request.
+ * @param int $event_id Event post ID.
  */
-function upload_permissions_check( WP_REST_Request $request ): bool {
-	$event_id = (int) $request->get_param( 'id' );
-
+function current_user_can_manage_photos( int $event_id ): bool {
 	if ( ! is_user_logged_in() || Event::POST_TYPE !== get_post_type( $event_id ) ) {
 		return false;
 	}
@@ -167,6 +185,33 @@ function upload_photo( WP_REST_Request $request ) {
 		),
 		201
 	);
+}
+
+/**
+ * DELETE /event/{id}/photos/{photo_id}
+ *
+ * Deletes the photo and its files, which frees the group's upload space. Only
+ * the event's own photos: not its featured image, or anything else attached.
+ *
+ * @param WP_REST_Request $request The removal request.
+ * @return WP_REST_Response|WP_Error
+ */
+function remove_photo( WP_REST_Request $request ) {
+	$event_id = (int) $request->get_param( 'id' );
+	$photo_id = (int) $request->get_param( 'photo_id' );
+
+	if ( 'attachment' !== get_post_type( $photo_id )
+		|| wp_get_post_parent_id( $photo_id ) !== $event_id
+		|| ! metadata_exists( 'post', $photo_id, DATE_META_KEY )
+	) {
+		return new WP_Error( 'wporg_groups_photo_not_found', __( 'That photo isn’t on this event.', 'wordcamporg' ), array( 'status' => 404 ) );
+	}
+
+	if ( ! wp_delete_attachment( $photo_id, true ) ) {
+		return new WP_Error( 'wporg_groups_photo_not_removed', __( 'The photo could not be removed.', 'wordcamporg' ), array( 'status' => 500 ) );
+	}
+
+	return new WP_REST_Response( array( 'id' => $photo_id ) );
 }
 
 /**

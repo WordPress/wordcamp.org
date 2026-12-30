@@ -25,7 +25,7 @@ require_once __DIR__ . '/class-groups-testcase.php';
 /**
  * @group groups
  *
- * Covers uploading photos to a past event (#2469).
+ * Covers uploading, showing and removing the photos of a past event (#2469).
  */
 class Test_Groups_Event_Photos extends Groups_TestCase {
 
@@ -182,6 +182,88 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 	}
 
 	/**
+	 * Remove a photo from an event as a user.
+	 *
+	 * @param int $user_id  User to act as.
+	 * @param int $photo_id Attachment ID.
+	 * @param int $event_id Event, or 0 for the past one.
+	 */
+	private function remove( int $user_id, int $photo_id, int $event_id = 0 ) {
+		wp_set_current_user( $user_id );
+
+		$event_id = $event_id ? $event_id : $this->event_id;
+
+		return rest_do_request( new WP_REST_Request( 'DELETE', "/wporg-groups/v1/event/{$event_id}/photos/{$photo_id}" ) );
+	}
+
+	/**
+	 * An organizer and a host can remove a photo, which deletes its file.
+	 */
+	public function test_organizers_and_hosts_remove_photos() {
+		$host_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		set_event_hosts( $this->event_id, array( $host_id ) );
+
+		foreach ( array( $this->editor_id, $host_id ) as $user_id ) {
+			$photo_id = $this->upload( $this->editor_id )->get_data()['id'];
+			$file     = get_attached_file( $photo_id );
+
+			$this->assertSame( 200, $this->remove( $user_id, $photo_id )->get_status() );
+			$this->assertNull( get_post( $photo_id ) );
+			$this->assertFileDoesNotExist( $file );
+		}
+	}
+
+	/**
+	 * Other members and visitors can't remove photos.
+	 */
+	public function test_others_cannot_remove_photos() {
+		$photo_id  = $this->upload( $this->editor_id )->get_data()['id'];
+		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+
+		$this->assertSame( 403, $this->remove( $member_id, $photo_id )->get_status() );
+		$this->assertSame( 401, $this->remove( 0, $photo_id )->get_status() );
+		$this->assertNotNull( get_post( $photo_id ) );
+	}
+
+	/**
+	 * The route only removes the event's own photos.
+	 */
+	public function test_only_the_events_photos_can_be_removed() {
+		$photo_id = $this->upload( $this->editor_id )->get_data()['id'];
+		$other_id = self::factory()->post->create(
+			array(
+				'post_type'   => Event::POST_TYPE,
+				'post_author' => $this->editor_id,
+			)
+		);
+		// Attached to the event, but not uploaded as its photo.
+		$image_id = self::factory()->post->create(
+			array(
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_parent'    => $this->event_id,
+				'post_status'    => 'inherit',
+			)
+		);
+
+		$this->assertSame( 404, $this->remove( $this->editor_id, $image_id )->get_status() );
+		$this->assertSame( 404, $this->remove( $this->editor_id, $photo_id, $other_id )->get_status() );
+		$this->assertNotNull( get_post( $image_id ) );
+		$this->assertNotNull( get_post( $photo_id ) );
+	}
+
+	/**
+	 * Only those who may remove photos get the button, and a nonce.
+	 */
+	public function test_block_offers_removal_to_those_who_may() {
+		$this->upload( $this->editor_id );
+
+		$this->assertStringNotContainsString( 'wporg-event-photos__remove', $this->render_block() );
+		$this->assertStringNotContainsString( 'restNonce', $this->render_block() );
+		$this->assertStringContainsString( 'aria-label="Remove photo 1 of 1"', $this->render_block( $this->editor_id ) );
+	}
+
+	/**
 	 * Turn the past event into a weekly series that started three weeks ago.
 	 *
 	 * @return array{0: string[], 1: string} Its past dates, and its next one.
@@ -206,10 +288,12 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 	}
 
 	/**
-	 * Render the block on the event's own page, logged out.
+	 * Render the block on the event's own page.
+	 *
+	 * @param int $user_id Viewer, logged out by default.
 	 */
-	private function render_block(): string {
-		wp_set_current_user( 0 );
+	private function render_block( int $user_id = 0 ): string {
+		wp_set_current_user( $user_id );
 		$this->go_to( home_url( "?p={$this->event_id}&post_type=gatherpress_event" ) );
 
 		return do_blocks( '<!-- wp:wporg/event-photos /-->' );

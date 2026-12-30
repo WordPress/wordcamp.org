@@ -1,6 +1,7 @@
 /*
  * Photos on a past event's page (#2469): a heading like "Details" below it,
- * and a grid of square thumbnails.
+ * a grid of square thumbnails, and for those who manage them a text button
+ * under each, like the organizer tools.
  */
 
 .wporg-event-photos__heading {
@@ -41,4 +42,37 @@
 	height: auto;
 	object-fit: cover;
 	width: 100%;
+}
+
+.wporg-event-photos__remove {
+	background: none;
+	border: 0;
+	color: var(--wp--preset--color--blueberry-1);
+	cursor: pointer;
+	font-family: var(--wp--preset--font-family--inter);
+	font-size: var(--wp--preset--font-size--small);
+	padding: var(--wp--preset--spacing--10) 0 0;
+}
+
+.wporg-event-photos__remove:hover {
+	text-decoration: underline;
+}
+
+.wporg-event-photos__remove:focus-visible {
+	outline: 2px solid var(--wp--preset--color--blueberry-1);
+	outline-offset: 2px;
+}
+
+.wporg-event-photos__remove:disabled {
+	color: var(--wp--preset--color--charcoal-4);
+	cursor: default;
+}
+
+.wporg-event-photos__error {
+	font-size: var(--wp--preset--font-size--small);
+	margin: var(--wp--preset--spacing--10) 0 0;
+}
+
+.wporg-event-photos__error:empty {
+	margin: 0;
 }

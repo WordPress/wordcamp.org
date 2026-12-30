@@ -10,9 +10,11 @@
 	"usesContext": [ "postId" ],
 	"supports": {
 		"html": false,
+		"interactivity": true,
 		"spacing": { "margin": true }
 	},
 	"render": "file:./render.php",
+	"viewScriptModule": "file:./view.js",
 	"editorScript": "file:./index.js",
 	"style": "file:./style-index.css"
 }

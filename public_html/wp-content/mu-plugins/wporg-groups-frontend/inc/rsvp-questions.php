@@ -29,8 +29,10 @@ namespace WordCamp\Groups\Frontend\RSVP_Questions;
 
 defined( 'WPINC' ) || die();
 
+use GatherPress\Core\Event\Event;
 use GatherPress\Core\Rsvp\Rsvp;
 
+use function WordCamp\Groups\Frontend\Defaults\get_event_venue_post_id;
 use function WordCamp\Groups\Frontend\RSVP_Window\check_rsvp;
 
 const SCHEMAS_META       = 'gatherpress_rsvp_form_schemas';
@@ -54,6 +56,11 @@ const MAX_QUESTIONS = 5;
  * enough that the attendee list stays readable.
  */
 const MAX_ANSWER_LENGTH = 500;
+
+/**
+ * ID of the built-in question a hybrid event asks.
+ */
+const ATTENDANCE_MODE_ID = 'attendance_mode';
 
 /**
  * Hook the guard on GatherPress's own RSVP route, and keep our schema when
@@ -183,7 +190,7 @@ function check_answers( int $post_id, string $status, int $user_id = 0 ) {
 		return true;
 	}
 
-	$questions = $post_id ? get_questions( $post_id ) : array();
+	$questions = $post_id ? get_rsvp_questions( $post_id ) : array();
 
 	if ( ! $questions ) {
 		return true;
@@ -234,6 +241,72 @@ function get_questions( int $event_id ): array {
 	}
 
 	return sanitize_questions( $questions );
+}
+
+/**
+ * Everything an event asks when someone RSVPs: the built-in question, then the organizer's own.
+ *
+ * Kept apart from `get_questions()`, which also fills the organizer's question editor.
+ *
+ * @param int $event_id Event post ID.
+ * @return array List of questions; one with `options` takes only those answers.
+ */
+function get_rsvp_questions( int $event_id ): array {
+	$questions = get_questions( $event_id );
+
+	if ( is_hybrid_event( $event_id ) ) {
+		array_unshift(
+			$questions,
+			array(
+				'id'           => ATTENDANCE_MODE_ID,
+				'label'        => __( 'How will you attend?', 'wordcamporg' ),
+				'answer_label' => _x( 'Attending', 'label before "In person" or "Online"', 'wordcamporg' ),
+				'required'     => true,
+				'options'      => get_attendance_modes(),
+			)
+		);
+	}
+
+	return $questions;
+}
+
+/**
+ * The ways to attend a hybrid event.
+ *
+ * @return array<string, string> Stored value => label.
+ */
+function get_attendance_modes(): array {
+	return array(
+		'in_person' => __( 'In person', 'wordcamporg' ),
+		'online'    => __( 'Online', 'wordcamporg' ),
+	);
+}
+
+/**
+ * Whether an event has a venue and is also online.
+ *
+ * @param int $event_id Event post ID.
+ */
+function is_hybrid_event( int $event_id ): bool {
+	return ( new Event( $event_id ) )->is_online() && get_event_venue_post_id( $event_id );
+}
+
+/**
+ * How many of the given RSVPs are for each way to attend.
+ *
+ * @param int[] $comment_ids RSVP comment IDs.
+ * @return array<string, int> Stored value => count, with RSVPs that have no answer under `''`.
+ */
+function count_attendance_modes( array $comment_ids ): array {
+	$counts = array_fill_keys( array_keys( get_attendance_modes() ), 0 ) + array( '' => 0 );
+
+	foreach ( $comment_ids as $comment_id ) {
+		$mode = get_answers( (int) $comment_id )[ ATTENDANCE_MODE_ID ] ?? '';
+
+		++$counts[ isset( $counts[ $mode ] ) ? $mode : '' ];
+	}
+
+	return $counts;
 }
 
 /**
@@ -379,6 +452,10 @@ function sanitize_answers( array $questions, $raw ): array {
 
 		$value = trim( sanitize_text_field( (string) $raw[ $question['id'] ] ) );
 
+		if ( isset( $question['options'] ) && ! isset( $question['options'][ $value ] ) ) {
+			$value = '';
+		}
+
 		$answers[ $question['id'] ] = mb_substr( $value, 0, MAX_ANSWER_LENGTH );
 	}
 
@@ -500,9 +577,11 @@ function get_labelled_answers( int $comment_id, array $questions ): array {
 			continue;
 		}
 
+		$answer = (string) $answers[ $question['id'] ];
+
 		$labelled[] = array(
-			'label'  => $question['label'],
-			'answer' => (string) $answers[ $question['id'] ],
+			'label'  => $question['answer_label'] ?? $question['label'],
+			'answer' => $question['options'][ $answer ] ?? $answer,
 		);
 	}
 

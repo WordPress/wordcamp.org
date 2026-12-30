@@ -492,6 +492,7 @@ async function submitRsvp( ctx, actionElement, newStatus, answersOnly = false ) 
 	// The server rejects this too — checking here just saves a round trip and
 	// keeps whatever the attendee already typed on screen.
 	if ( newStatus === 'attending' && missingRequired ) {
+		ctx.rsvpLoading = false;
 		const message = labelFromContext( ctx, 'missingAnswers' );
 		ctx.questionsError = message;
 		ctx.rsvpNotice = message;

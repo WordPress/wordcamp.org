@@ -97,6 +97,7 @@ use function WordCamp\Groups\Frontend\Site_Language\save_site_language;
 use function WordCamp\Groups\Frontend\Site_Language\validate_locale as validate_site_language;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_missing_required;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_questions;
+use function WordCamp\Groups\Frontend\RSVP_Questions\get_rsvp_questions;
 use function WordCamp\Groups\Frontend\RSVP_Questions\get_user_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\merge_answers;
 use function WordCamp\Groups\Frontend\RSVP_Questions\sanitize_answers;
@@ -876,7 +877,7 @@ function save_rsvp( WP_REST_Request $request ) {
 	}
 
 	$user_id   = get_current_user_id();
-	$questions = get_questions( $event_id );
+	$questions = get_rsvp_questions( $event_id );
 
 	// Only the questions this request actually submitted are applied on top of
 	// what's already stored, so a stale form can't blank out answers it never

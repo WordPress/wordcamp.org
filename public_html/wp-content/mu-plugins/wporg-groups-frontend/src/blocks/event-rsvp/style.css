@@ -414,6 +414,12 @@
 	border-radius: 2px;
 }
 
+select.wporg-event-rsvp__question-input {
+	background-color: var(--wp--preset--color--white, #fff);
+	color: inherit;
+	font-family: inherit;
+}
+
 .wporg-event-rsvp__questions-error {
 	margin: 0;
 	font-size: 14px;
@@ -470,6 +476,19 @@
 	font-size: var(--wp--preset--font-size--small, 14px);
 	font-weight: 600;
 	line-height: 1.4;
+}
+
+/* === Hybrid event totals, organizers only === */
+.wporg-event-rsvp__mode-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--10, 10px) var(--wp--preset--spacing--20, 20px);
+	margin: 0;
+	padding: 16px 24px 0;
+	list-style: none;
+	font-size: var(--wp--preset--font-size--small, 14px);
+	font-weight: 600;
+	color: var(--wp--preset--color--charcoal-0, #1a1919);
 }
 
 /* === Attendee list === */

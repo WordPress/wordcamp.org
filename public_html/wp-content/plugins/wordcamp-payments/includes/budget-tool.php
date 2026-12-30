@@ -554,8 +554,72 @@ class WordCamp_Budget_Tool {
 			);
 		}
 
+		if ( self::_is_campus_connect() ) {
+			$default_budget = self::_get_campus_connect_budget( $default_budget );
+		}
+
 		return $default_budget;
 		// phpcs:enable
+	}
+
+	/**
+	 * Whether the current site belongs to a Campus Connect event.
+	 *
+	 * The subtype is stored on the event's tracker post on Central, not on the event site itself.
+	 *
+	 * @return bool
+	 */
+	private static function _is_campus_connect() {
+		$wordcamp = get_wordcamp_post();
+
+		return $wordcamp && isset( $wordcamp->meta['event_subtype'][0] ) && 'campusconnect' === $wordcamp->meta['event_subtype'][0];
+	}
+
+	/**
+	 * Build the default budget for Campus Connect events.
+	 *
+	 * Keeps the meta rows (attendees, days, etc.) from the standard budget, but replaces the income and expense
+	 * rows. There is no ticket income or microsponsor income. Campus Connect events are typically funded by the
+	 * Global Sponsorship, and the host university covers the venue and equipment, so those rows start at 0.
+	 *
+	 * @param array $standard_budget The default budget after any network-specific changes.
+	 *
+	 * @return array
+	 */
+	private static function _get_campus_connect_budget( $standard_budget ) {
+		// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$meta_rows = array_filter(
+			$standard_budget,
+			function ( $item ) {
+				return 'meta' === $item['type'];
+			}
+		);
+
+		$income = array(
+			array( 'type' => 'income', 'category' => 'other', 'note' => 'Community Sponsorships', 'amount' => 0 ),
+			array( 'type' => 'income', 'category' => 'other', 'note' => 'Local Sponsorships', 'amount' => 0 ),
+		);
+
+		$expenses = array(
+			// Typically covered by the Global Sponsorship.
+			array( 'type' => 'expense', 'category' => 'food-beverages', 'note' => 'Refreshments (light snacks & hydration)', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'swag', 'note' => 'Stickers', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'signage-badges', 'note' => 'Flyers & Signs', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'other', 'note' => 'Certificates', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'office-supplies', 'note' => 'Markers, name tags', 'amount' => 0 ),
+
+			// Typically covered by the university.
+			array( 'type' => 'expense', 'category' => 'venue', 'note' => 'Room/venue', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'audio-visual', 'note' => 'Projector & screen', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'audio-visual', 'note' => 'Microphone & speakers', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'venue', 'note' => 'WiFi/internet', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'venue', 'note' => 'Tables & chairs', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'venue', 'note' => 'Registration/check-in table', 'amount' => 0 ),
+			array( 'type' => 'expense', 'category' => 'venue', 'note' => 'Power/electricity', 'amount' => 0 ),
+		);
+		// phpcs:enable
+
+		return array_merge( array_values( $meta_rows ), $income, $expenses );
 	}
 
 	/**

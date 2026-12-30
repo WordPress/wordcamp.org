@@ -245,7 +245,8 @@ class Meetup_Status extends Base_Status {
 					meta_key LIKE %s AND
 					meta_value >= %d AND
 					meta_value <= %d",
-				sprintf( '_status_change_log_%s%%', $meetup_post_type ),
+				// Unescaped, each `_` is a wildcard, and one at the start stops MySQL from using the `meta_key` index.
+				$wpdb->esc_like( '_status_change_log_' . $meetup_post_type ) . '%',
 				$this->range->start->getTimestamp(),
 				$this->range->end->getTimestamp()
 			)

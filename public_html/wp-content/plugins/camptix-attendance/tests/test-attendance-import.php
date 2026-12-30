@@ -522,4 +522,32 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 		remove_filter( 'camptix_menu_tools_tabs', array( $addon, 'add_import_tools_tab' ) );
 		wp_set_current_user( 0 );
 	}
+
+	/**
+	 * The downloadable template uses headers the parser reads.
+	 */
+	public function test_csv_template_is_accepted_by_the_parser() {
+		$addon = new CampTix_Attendance();
+
+		ob_start();
+		( new ReflectionMethod( $addon, 'render_import_form' ) )->invoke( $addon );
+		$form = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/href="data:text\/csv;charset=utf-8,([^"]+)"/', $form, $matches ) );
+
+		$rows = $addon->parse_attendance_csv( $this->csv(
+			rawurldecode( $matches[1] ) . "12,ada@example.org,no\n"
+		) );
+
+		$this->assertSame(
+			array(
+				array(
+					'id'       => 12,
+					'email'    => 'ada@example.org',
+					'attended' => false,
+				),
+			),
+			$rows
+		);
+	}
 }

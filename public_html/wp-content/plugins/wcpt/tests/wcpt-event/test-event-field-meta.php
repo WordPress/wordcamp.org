@@ -388,4 +388,42 @@ class Test_Event_Field_Meta extends WP_UnitTestCase {
 		$this->assertCount( 1, $rows );
 		$this->assertSame( $expected, (string) current( $rows )['cityUrl'] );
 	}
+
+	/**
+	 * The Application Status tracker matches the status log's key literally, which lets MySQL use the key's index.
+	 */
+	public function test_tracker_matches_status_log_key_literally() {
+		$logged    = $this->create_wordcamp( self::factory()->user->create() );
+		$lookalike = $this->create_wordcamp( self::factory()->user->create() );
+
+		wp_update_post(
+			array(
+				'ID'         => $logged,
+				'post_title' => 'Logged Camp',
+			)
+		);
+		wp_update_post(
+			array(
+				'ID'         => $lookalike,
+				'post_title' => 'Lookalike Camp',
+			)
+		);
+
+		// Creating the camps can log a real status change.
+		foreach ( array( $logged, $lookalike ) as $wordcamp ) {
+			foreach ( array_keys( get_post_meta( $wordcamp ) ) as $key ) {
+				if ( str_starts_with( $key, '_status_change_log_' ) ) {
+					delete_post_meta( $wordcamp, $key );
+				}
+			}
+		}
+
+		add_post_meta( $logged, '_status_change_log_' . WCPT_POST_TYPE_ID . ' 1', time() );
+		add_post_meta( $lookalike, 'xstatus_change_log_' . WCPT_POST_TYPE_ID . ' 1', time() );
+
+		$cities = wp_list_pluck( get_active_events( 'wordcamp' ), 'city' );
+
+		$this->assertContains( 'Logged Camp', $cities );
+		$this->assertNotContains( 'Lookalike Camp', $cities );
+	}
 }

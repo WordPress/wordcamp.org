@@ -333,6 +333,49 @@ class Test_Groups_GatherPress_Tweaks extends Groups_TestCase {
 	}
 
 	/**
+	 * Comment feeds, for the whole site and for one event.
+	 *
+	 * @return array[]
+	 */
+	public function data_comment_feeds(): array {
+		return array(
+			'site'  => array( false ),
+			'event' => array( true ),
+		);
+	}
+
+	/**
+	 * Comment feeds list ordinary comments only.
+	 *
+	 * @dataProvider data_comment_feeds
+	 *
+	 * @param bool $singular Whether to query the event's own feed.
+	 */
+	public function test_comment_feeds_list_ordinary_comments( bool $singular ) {
+		$fixture    = $this->create_event_with_rsvp();
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $fixture['event_id'],
+				'comment_approved' => '1',
+			)
+		);
+
+		$query = new \WP_Query(
+			$singular
+				? array(
+					'p'         => $fixture['event_id'],
+					'post_type' => 'gatherpress_event',
+					'feed'      => 'rss2',
+				)
+				: array( 'feed' => 'comments-rss2' )
+		);
+
+		$this->assertTrue( $query->is_comment_feed() );
+		$this->assertContains( (string) $comment_id, wp_list_pluck( $query->comments, 'comment_ID' ) );
+		$this->assertNotContains( 'gatherpress_rsvp', wp_list_pluck( $query->comments, 'comment_type' ) );
+	}
+
+	/**
 	 * Read the archive's Format filter options as the query-filter block would.
 	 *
 	 * @param string|null $event_format The `event_format` query arg to simulate.

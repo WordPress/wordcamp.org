@@ -797,7 +797,7 @@ jQuery(document).ready(function($){
 			}
 
 			query = _.defaults( query || {}, {
-				search: '',
+				search: this.keyword || '',
 				filters: _.clone( this.filterSettings )
 			});
 

@@ -735,13 +735,17 @@ class WordCamp_New_Site {
 			add_user_to_blog( get_wordcamp_site_id( $wordcamp ), $mentor->ID, 'administrator' );
 		}
 
+		// The event subtype is post meta on the central site, so it has to be read before switching to the new site.
+		// Afterwards `$wordcamp->event_subtype` looks in the new site's postmeta table, finds nothing, and every new
+		// site gets the default theme.
+		$event_subtype = $wordcamp->event_subtype ?: 'wordcamp';
+
 		switch_to_blog( $this->new_site_id );
 
 		add_filter( 'upload_dir', array( $this, '_fix_wc_upload_dir' ) );
 
 		$lead_organizer = $this->get_user_or_current_user( $meta['WordPress.org Username'][0] );
 
-		$event_subtype = $wordcamp->event_subtype ?: 'wordcamp';
 		if ( 'campusconnect' === $event_subtype ) {
 			switch_theme( 'campus-connect' );
 		} elseif ( 'student-club' === $event_subtype ) {

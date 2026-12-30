@@ -343,6 +343,7 @@ body.post-type-tix_attendee table.posts td.attended div.spinner {
 
 .tix-delete-segment-condition {
 	position: absolute;
+	left: 0;
 	margin-left: -22px;
 	margin-top: 5px;
 	color: #666;

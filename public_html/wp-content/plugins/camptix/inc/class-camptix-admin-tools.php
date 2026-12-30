@@ -556,7 +556,7 @@ class CampTix_Admin_Tools {
 						<# }); #>
 					</select>
 					<# } else if ( data.type == 'text' ) { #>
-					<input type="text" class="segment-value regular-text" value="{{ data.model.value }}" />
+					<input type="text" class="segment-value regular-text" value="{{ data.model.value }}" placeholder="{{ data.placeholder }}" />
 					<# } #>
 				</div>
 
@@ -591,7 +591,8 @@ class CampTix_Admin_Tools {
 				caption: 'Purchase date',
 				option_value: 'date',
 				type: 'text',
-				ops: [ 'before', 'after' ]
+				ops: [ 'before', 'after' ],
+				placeholder: '<?php echo esc_js( __( 'YYYY-MM-DD', 'wordcamporg' ) ); ?>'
 			}));
 
 			<?php foreach ( $this->plugin->get_all_questions() as $question ) : ?>

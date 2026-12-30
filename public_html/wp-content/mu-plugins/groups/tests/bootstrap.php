@@ -53,6 +53,7 @@ function manually_load_plugin() {
 	// Plugins suite loads it otherwise.
 	require_once dirname( __DIR__, 2 ) . '/wcorg-meetup-oauth.php';
 	require_once dirname( __DIR__ ) . '/meetup-import.php';
+	require_once dirname( __DIR__ ) . '/meetup-import-welcome-email.php';
 	require_once dirname( __DIR__ ) . '/meetup-shared-connection.php';
 	require_once dirname( __DIR__ ) . '/group-stats.php';
 }

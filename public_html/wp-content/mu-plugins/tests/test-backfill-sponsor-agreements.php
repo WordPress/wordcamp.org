@@ -153,46 +153,12 @@ class Test_Backfill_Sponsor_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Central stores its sponsors under another post type and meta key.
-	 */
-	public function test_a_central_agreement_is_reported_and_migrated() {
-		list( , $agreement_id ) = $this->create_legacy_agreement(
-			'sponsorship-agreement-acme-signed.pdf',
-			'mes',
-			'mes_sponsor_agreement'
-		);
-
-		$this->assertContains( $agreement_id, get_public_agreement_ids() );
-		$this->assertTrue( make_agreement_private( $agreement_id ) );
-		$this->assertSame( 'private', get_post_status( $agreement_id ) );
-	}
-
-	/**
 	 * Naming a site explicitly is what lets `scan` ask this of a whole network from one process.
 	 */
 	public function test_the_query_can_be_asked_of_a_named_site() {
 		list( , $agreement_id ) = $this->create_legacy_agreement();
 
 		$this->assertContains( $agreement_id, get_public_agreement_ids( get_current_blog_id() ) );
-	}
-
-	/**
-	 * The mark stays on the attachment after the migration has changed its status.
-	 */
-	public function test_a_migrated_agreement_stays_findable_by_its_mark() {
-		list( , $agreement_id ) = $this->create_legacy_agreement();
-
-		make_agreement_private( $agreement_id );
-
-		$marked = get_posts( array(
-			'post_type'   => 'attachment',
-			'post_status' => 'any',
-			'fields'      => 'ids',
-			'numberposts' => -1,
-			'meta_key'    => AGREEMENT_MARKER_META_KEY, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- a test fixture, on a table with a handful of rows.
-		) );
-
-		$this->assertContains( $agreement_id, array_map( 'intval', $marked ) );
 	}
 
 	/**

@@ -74,7 +74,13 @@ class WordCamp_Docs_PDF_Generator {
 	public function generate_pdf_from_file( $source_file, $filename, $args = array() ) {
 		if ( ! empty( $args['assets'] ) && is_array( $args['assets'] ) ) {
 			foreach ( $args['assets'] as $asset ) {
-				copy( $asset, $this->get_tmp_folder( basename( $asset ) ) );
+				$data = file_get_contents( $asset );
+
+				if ( false === $data ) {
+					continue;
+				}
+
+				$this->write_file( basename( $asset ), self::strip_png_color_profile( $data ) );
 			}
 		}
 
@@ -270,6 +276,55 @@ class WordCamp_Docs_PDF_Generator {
 		}
 
 		return $path . basename( $filename );
+	}
+
+	/**
+	 * Drops the embedded color profile (iCCP chunk) from PNG data, leaving any other data untouched.
+	 *
+	 * Uploaded logos and signatures often carry a profile that libpng finds malformed ("iCCP: extra
+	 * compressed data"), and DomPDF's PNG loader turns that into a PHP warning on every render. Neither
+	 * GD nor DomPDF applies the profile, so removing it changes nothing in the PDF.
+	 *
+	 * @param string $data File contents.
+	 * @return string The contents without an iCCP chunk, or as they were if they aren't a well-formed PNG.
+	 */
+	public static function strip_png_color_profile( $data ) {
+		$signature = "\x89PNG\r\n\x1a\n";
+
+		if ( ! str_starts_with( $data, $signature ) ) {
+			return $data;
+		}
+
+		$output = $signature;
+		$offset = strlen( $signature );
+		$size   = strlen( $data );
+
+		while ( $offset < $size ) {
+			// Each chunk: 4-byte length, 4-byte type, the data, then a 4-byte CRC.
+			if ( $offset + 8 > $size ) {
+				return $data;
+			}
+
+			$length = unpack( 'N', substr( $data, $offset, 4 ) )[1];
+			$type   = substr( $data, $offset + 4, 4 );
+			$total  = 12 + $length;
+
+			if ( $offset + $total > $size ) {
+				return $data;
+			}
+
+			if ( 'iCCP' !== $type ) {
+				$output .= substr( $data, $offset, $total );
+			}
+
+			$offset += $total;
+
+			if ( 'IEND' === $type ) {
+				break;
+			}
+		}
+
+		return $output;
 	}
 
 	/**

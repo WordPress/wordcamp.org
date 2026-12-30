@@ -21,6 +21,9 @@ const COUNTRY_META_KEY = 'wporg_group_location_country';
 const TYPE_PHYSICAL = 'physical';
 const TYPE_ONLINE   = 'online';
 
+// Meets both in person and online.
+const TYPE_HYBRID = 'hybrid';
+
 /**
  * Missing metadata is treated as an unspecified location.
  *
@@ -38,7 +41,7 @@ function get_location( int $site_id = 0 ): ?array {
 		return array( 'type' => TYPE_ONLINE );
 	}
 
-	if ( TYPE_PHYSICAL !== $type ) {
+	if ( TYPE_PHYSICAL !== $type && TYPE_HYBRID !== $type ) {
 		return null;
 	}
 
@@ -50,7 +53,7 @@ function get_location( int $site_id = 0 ): ?array {
 	}
 
 	return array(
-		'type'        => TYPE_PHYSICAL,
+		'type'        => $type,
 		'city'        => $city,
 		'countryCode' => $country_code,
 	);
@@ -76,7 +79,7 @@ function get_country_options(): array {
 /**
  * Normalize and validate a submitted location.
  *
- * Online locations contain only their type; physical locations require a city and recognized country.
+ * Online locations contain only their type; physical and hybrid ones require a city or area and a recognized country.
  */
 function normalize_location( array $location ): array|WP_Error {
 	$type = sanitize_key( $location['type'] ?? '' );
@@ -85,7 +88,7 @@ function normalize_location( array $location ): array|WP_Error {
 		return array( 'type' => TYPE_ONLINE );
 	}
 
-	if ( TYPE_PHYSICAL !== $type ) {
+	if ( TYPE_PHYSICAL !== $type && TYPE_HYBRID !== $type ) {
 		return new WP_Error(
 			'wporg_groups_invalid_location_type',
 			__( 'Choose an in-person or online location.', 'wordcamporg' ),
@@ -99,7 +102,7 @@ function normalize_location( array $location ): array|WP_Error {
 	if ( '' === $city || '' === $country_code ) {
 		return new WP_Error(
 			'wporg_groups_incomplete_location',
-			__( 'City and country are required for an in-person group.', 'wordcamporg' ),
+			__( 'A city or area and a country are required for a group that meets in person.', 'wordcamporg' ),
 			array( 'status' => 400 )
 		);
 	}
@@ -113,7 +116,7 @@ function normalize_location( array $location ): array|WP_Error {
 	}
 
 	return array(
-		'type'        => TYPE_PHYSICAL,
+		'type'        => $type,
 		'city'        => $city,
 		'countryCode' => $country_code,
 	);
@@ -172,13 +175,23 @@ function get_location_label( int $site_id = 0 ): string {
 	$country_name = (string) wcorg_get_country_name_from_code( $location['countryCode'] );
 
 	if ( '' === $city || '' === $country_name ) {
-		return $city . $country_name;
+		$label = $city . $country_name;
+	} else {
+		$label = sprintf(
+			/* translators: 1: city name, 2: country name. */
+			__( '%1$s, %2$s', 'wordcamporg' ),
+			$city,
+			$country_name
+		);
+	}
+
+	if ( '' === $label || TYPE_HYBRID !== $location['type'] ) {
+		return $label;
 	}
 
 	return sprintf(
-		/* translators: 1: city name, 2: country name. */
-		__( '%1$s, %2$s', 'wordcamporg' ),
-		$city,
-		$country_name
+		/* translators: %s: where a group meets in person, e.g. "Riverside, United States". */
+		__( '%s · Online', 'wordcamporg' ),
+		$label
 	);
 }

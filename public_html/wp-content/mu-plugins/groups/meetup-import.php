@@ -61,6 +61,7 @@ use WordCamp\Groups\Frontend\Event_Language;
 use WordCamp\Groups\Frontend\Group_Location;
 use WordCamp\Groups\Frontend\Member_Bans;
 use WordCamp\Groups\Frontend\Member_Joined;
+use WordCamp\Groups\Lead_Organizer;
 use WordCamp\Logger;
 use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WordPressdotorg\MU_Plugins\Utilities\Meetup_Client;
@@ -139,8 +140,8 @@ const FOUNDED_OPTION       = 'wporg_meetup_founded_date';
  * Meetup's organizers and co-organizers run the group, the full "Organizer"
  * tier here (`editor`); assistant and event organizers run events, the "Event
  * Organizer" tier (`author`). See `Frontend\Capabilities\ORGANIZER_ROLES`.
- * Nobody is ever made an `administrator` by an import -- that stays with the
- * lead organizer the site was created for.
+ * Nobody is ever made the lead organizer by an import -- that stays with the
+ * organizer the site was created for.
  */
 const MEETUP_ORGANIZER_ROLES = array(
 	'ORGANIZER'       => 'editor',
@@ -153,11 +154,12 @@ const MEETUP_ORGANIZER_ROLES = array(
  * How the site roles rank, so an import only ever promotes.
  */
 const ROLE_RANK = array(
-	'subscriber'    => 0,
-	'contributor'   => 0,
-	'author'        => 1,
-	'editor'        => 2,
-	'administrator' => 3,
+	'subscriber'        => 0,
+	'contributor'       => 0,
+	'author'            => 1,
+	'editor'            => 2,
+	'administrator'     => 3,
+	Lead_Organizer\ROLE => 3,
 );
 
 /**
@@ -2250,16 +2252,17 @@ function parse_group_urlname( string $input ): string {
 		$path     = preg_replace( '#[?\#].*$#', '', $path );
 		$segments = array_values( array_filter( explode( '/', trim( $path, '/' ) ) ) );
 
-		if ( ! empty( $segments ) ) {
-			if ( preg_match( '/^[a-z]{2,3}-[a-z]{2,4}$/i', $segments[0] ) ) {
-				array_shift( $segments );
-			} elseif (
-				preg_match( '/^[a-z]{2}$/i', $segments[0] ) &&
-				isset( $segments[1] ) &&
-				! in_array( strtolower( $segments[1] ), $page_names, true )
-			) {
-				array_shift( $segments );
-			}
+		$first  = $segments[0] ?? '';
+		$second = strtolower( $segments[1] ?? '' );
+
+		// "pl-PL" is always a locale. "wp-rio" and "wp" only look like one, so
+		// drop those only when a group follows.
+		$is_locale         = preg_match( '/^[a-z]{2,3}-[A-Z]{2}$/', $first );
+		$looks_like_locale = preg_match( '/^(?:[a-z]{2}|[a-z]{2,3}-[a-z]{2,4})$/i', $first );
+		$group_follows     = $second && ! in_array( $second, $page_names, true );
+
+		if ( $is_locale || ( $looks_like_locale && $group_follows ) ) {
+			array_shift( $segments );
 		}
 
 		if ( empty( $segments ) || in_array( strtolower( $segments[0] ), $page_names, true ) ) {
@@ -3211,10 +3214,12 @@ function plan_events( int $site_id, array $events ): array {
 			foreach ( $events as $event ) {
 				$existing = find_existing_event( $event );
 
-				if ( ! $existing && find_covering_series( $event ) ) {
+				$series = $existing ? null : find_covering_series( $event );
+
+				if ( $series ) {
 					$plan[] = array(
 						'event'  => $event,
-						'status' => 'in_series',
+						'status' => is_series_own_date( $series, $event ) && needs_photo( $series, $event ) ? 'photo' : 'in_series',
 					);
 					continue;
 				}
@@ -3337,6 +3342,25 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 		$series = find_covering_series( $event );
 
 		if ( $series ) {
+			// The date the recurring event was imported from still brings it new
+			// hosts and a missing photo, as its folded row would.
+			if ( is_series_own_date( $series, $event ) ) {
+				$backfill = $match_people && 'publish' === $series->post_status ? backfill_people( $series, $event ) : null;
+
+				if ( needs_photo( $series, $event ) ) {
+					return array_merge( add_missing_photo( $series, $event ), array( 'backfill' => $backfill ) );
+				}
+
+				if ( $backfill && $backfill['hosts'] ) {
+					return array(
+						'event'    => $event,
+						'status'   => 'backfilled',
+						'post_id'  => $series->ID,
+						'backfill' => $backfill,
+					);
+				}
+			}
+
 			return array(
 				'event'   => $event,
 				'status'  => 'in_series',
@@ -3590,9 +3614,10 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 		update_post_meta( $post_id, PEOPLE_MATCHED_META, PEOPLE_NEVER_MATCHED );
 	}
 
+	// A marked draft left by an interrupted run is published now, so it counts as created.
 	return array(
 		'event'   => $event,
-		'status'   => $existing ? 'updated' : 'created',
+		'status'   => $existing && ! $publish ? 'updated' : 'created',
 		'post_id'  => $post_id,
 		'venue_id' => $venue_id,
 		'message'  => implode( '; ', array_filter( array( empty( $event['recurrence'] ) ? '' : describe_recurrence( $event ), $photo_error ) ) ),
@@ -3609,8 +3634,14 @@ function import_event( array $event, bool $match_people = false, bool $match_org
 function find_existing_event( array $event ): ?\WP_Post {
 	$existing = find_imported_post( Event::POST_TYPE, EVENT_ID_META, $event['meetup_id'] );
 
-	if ( ! $existing && ! empty( $event['recurrence'] ) ) {
-		$existing = find_series_post( $event['series']['id'] );
+	if ( ! empty( $event['recurrence'] ) ) {
+		return $existing ?? find_series_post( $event['series']['id'] );
+	}
+
+	// A recurring event keeps its first date's Meetup ID, but that date on its
+	// own is one of its dates (`find_covering_series()`), not the event.
+	if ( $existing && get_post_meta( $existing->ID, SERIES_ID_META, true ) ) {
+		return null;
 	}
 
 	return $existing;
@@ -3633,13 +3664,23 @@ function find_series_post( string $series_id ): ?\WP_Post {
  * The recurring event an unfolded event row is already one of the dates of.
  *
  * A date from before the recurring event starts isn't one of its dates, so a
- * past date of the series is still imported on its own, as history.
+ * past date of the series is still imported on its own, as history. The date
+ * the recurring event was imported from is the exception: it stays one of its
+ * dates wherever it now starts.
  *
  * @param array $event Normalized event, on the current site.
  */
 function find_covering_series( array $event ): ?\WP_Post {
 	if ( ! empty( $event['recurrence'] ) ) {
 		return null;
+	}
+
+	// The recurring event keeps the Meetup ID of the date it was imported from,
+	// so that date is one of its dates wherever it now starts.
+	$own = find_imported_post( Event::POST_TYPE, EVENT_ID_META, $event['meetup_id'] );
+
+	if ( $own && get_post_meta( $own->ID, SERIES_ID_META, true ) ) {
+		return $own;
 	}
 
 	$series = find_series_post( $event['series']['id'] ?? '' );
@@ -3656,6 +3697,16 @@ function find_covering_series( array $event ): ?\WP_Post {
 	}
 
 	return $series;
+}
+
+/**
+ * Whether an event row is the date a recurring event was imported from.
+ *
+ * @param \WP_Post $series Recurring event, on the current site.
+ * @param array    $event  Normalized event.
+ */
+function is_series_own_date( \WP_Post $series, array $event ): bool {
+	return get_post_meta( $series->ID, EVENT_ID_META, true ) === $event['meetup_id'];
 }
 
 /**
@@ -3972,17 +4023,7 @@ function event_author( array $event, bool $match_people, bool $match_organizers 
 		}
 	}
 
-	$admins = get_users(
-		array(
-			'blog_id' => get_current_blog_id(),
-			'role'    => 'administrator',
-			'orderby' => 'ID',
-			'number'  => 1,
-			'fields'  => 'ID',
-		)
-	);
-
-	return $admins ? (int) $admins[0] : 0;
+	return Lead_Organizer\get_lead_id( get_current_blog_id() );
 }
 
 /**
@@ -4363,8 +4404,8 @@ function apply_group_details( array $group, bool $write ): array {
 		$results['about'] = 'set';
 	}
 
-	// Site icon.
-	if ( get_option( 'site_icon' ) ) {
+	// Site icon. Once organizers have set or removed it on the settings screen, it's theirs.
+	if ( get_option( 'site_icon' ) || get_option( \WordCamp\Groups\Frontend\REST\SITE_ICON_CHOSEN_OPTION ) ) {
 		$results['icon'] = 'kept';
 	} elseif ( ! $group['photo'] ) {
 		$results['icon'] = 'missing';
@@ -4544,7 +4585,7 @@ function plan_organizers( int $site_id, array $organizers ): array {
  *
  * Matched by email to existing WordPress.org accounts only. Only ever
  * promotes: someone already in that role or higher keeps theirs, and nobody
- * is made an administrator (see `MEETUP_ORGANIZER_ROLES`). And only once:
+ * is made the lead (see `MEETUP_ORGANIZER_ROLES`). And only once:
  * an organizer an earlier import handled is left alone, so a group that
  * demotes one doesn't see them promoted back.
  *
@@ -4788,8 +4829,9 @@ function backfill_people( \WP_Post $post, array $event ): array {
 			$counts['hosts'] = add_new_hosts( $post->ID, $event['hosts'], $is_new );
 		}
 
-		// As for drafts, RSVPs to a recurring event stay on Meetup.
-		if ( empty( $event['recurrence'] ) ) {
+		// As for drafts, RSVPs to a recurring event stay on Meetup, its first
+		// date's included: they would have no date to belong to.
+		if ( empty( $event['recurrence'] ) && ! get_post_meta( $post->ID, SERIES_ID_META, true ) ) {
 			$rsvps = import_rsvps(
 				$post->ID,
 				$event['meetup_id'],

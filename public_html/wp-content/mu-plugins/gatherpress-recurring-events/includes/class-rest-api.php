@@ -8,6 +8,7 @@
 namespace WordPressdotorg\GatherPress_Recurring_Events;
 
 use GatherPress\Core\Event\Event;
+use GatherPress\Core\Event\Status as Event_Status;
 use GatherPress\Core\Rsvp\Cache;
 use GatherPress\Core\Rsvp\Response\Status;
 use GatherPress\Core\Rsvp\Rsvp;
@@ -44,7 +45,7 @@ final class Rest_API {
 			'gpre/v1',
 			'/event/(?P<recurrence_id>[0-9]{8}(?:T[0-9]{6})?)/nonce',
 			array(
-				'methods'             => WP_REST_Server::READABLE,
+				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => static function (): WP_REST_Response {
 					// Our own pages need no CORS headers to read the nonce, and
 					// the nonce is user-bound, so no foreign origin gets to see
@@ -55,13 +56,12 @@ final class Rest_API {
 
 					$response = new WP_REST_Response( array( 'nonce' => wp_create_nonce( 'wp_rest' ) ) );
 
-					// The answer depends on the origin, so nothing in front of
-					// us may serve one origin's response to another.
-					$response->header( 'Vary', 'Origin' );
+					// A nonce belongs to one visitor, so no cache may keep it.
+					$response->set_headers( array_filter( wp_get_nocache_headers() ) );
 
 					return $response;
 				},
-				'permission_callback' => array( self::class, 'is_same_origin_request' ),
+				'permission_callback' => array( self::class, 'can_read_nonce' ),
 			)
 		);
 
@@ -152,7 +152,7 @@ final class Rest_API {
 
 		$event = new Event( $post_id );
 		$rsvp  = new Rsvp( $post_id );
-		if ( $event->has_event_past() || ! $rsvp->is_enabled() ) {
+		if ( $event->has_event_past() || ! $rsvp->is_enabled() || ( new Event_Status( $post_id ) )->is_canceled() ) {
 			return new WP_REST_Response( array( 'success' => false ), 400 );
 		}
 
@@ -324,60 +324,13 @@ final class Rest_API {
 	}
 
 	/**
-	 * Whether the request comes from this site rather than another origin.
+	 * Whether a request may read the nonce: from this site's origin, never as JSONP. Mirrors GatherPress.
 	 *
-	 * Browsers send an `Origin` header with every cross-origin request, so a
-	 * request without one, or with the exact origin of the site's home, site
-	 * or admin URL, is our own. Core's CORS allow-list is not used: it drops
-	 * the port and can be widened by filters.
-	 *
-	 * Mirrors `Utility::is_same_origin_request()` upstream. Drop this in
-	 * favour of that once the GatherPress release carrying it is pinned.
-	 *
-	 * @return bool Whether the request has no origin or this site's own.
+	 * @param WP_REST_Request $request REST request.
+	 * @return bool Whether the request may read the nonce.
 	 */
-	public static function is_same_origin_request(): bool {
-		$origin = get_http_origin();
-
-		if ( '' === $origin ) {
-			return true;
-		}
-
-		$origin       = self::url_origin( $origin );
-		$site_origins = array_map(
-			array( self::class, 'url_origin' ),
-			array( home_url(), site_url(), admin_url() )
-		);
-
-		return '' !== $origin && in_array( $origin, $site_origins, true );
-	}
-
-	/**
-	 * The normalized origin of a URL.
-	 *
-	 * Lowercases the scheme and host and keeps the port only when it is not
-	 * the scheme's default, so equal origins compare equal as strings.
-	 *
-	 * @param string $url URL or origin.
-	 * @return string Origin, or an empty string when the URL has no scheme or host.
-	 */
-	private static function url_origin( string $url ): string {
-		$parts = wp_parse_url( $url );
-
-		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
-			return '';
-		}
-
-		$scheme        = strtolower( $parts['scheme'] );
-		$default_ports = array(
-			'http'  => 80,
-			'https' => 443,
-		);
-		$port          = isset( $parts['port'] ) && ( $default_ports[ $scheme ] ?? null ) !== $parts['port']
-			? ':' . $parts['port']
-			: '';
-
-		return $scheme . '://' . strtolower( $parts['host'] ) . $port;
+	public static function can_read_nonce( WP_REST_Request $request ): bool {
+		return null === $request->get_param( '_jsonp' ) && Utility::is_same_origin_request();
 	}
 
 	/**
@@ -442,7 +395,7 @@ final class Rest_API {
 		if ( 'cancelled' === ( $occurrence->status ?? '' ) && self::is_rsvp_write( $request ) ) {
 			return new WP_Error(
 				'wporg_groups_invalid_recurrence',
-				__( 'This occurrence is not available for RSVP.', 'wordcamporg' ),
+				__( 'This occurrence is not open for registration.', 'wordcamporg' ),
 				array( 'status' => 400 )
 			);
 		}

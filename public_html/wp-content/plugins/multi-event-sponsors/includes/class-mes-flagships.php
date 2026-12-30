@@ -60,7 +60,7 @@ class MES_Flagships {
 			$summary['group_created'] = true;
 
 			if ( $dry_run ) {
-				$group_id = -1; // Virtual placeholder, mirrors MES_Migrate_Groups.
+				$group_id = -1; // Virtual placeholder, so the camp pass below can count what it would assign.
 			} else {
 				$created = wp_insert_term( self::GROUP_NAME, MES_Sponsor_Group::TAXONOMY_SLUG );
 
@@ -96,7 +96,7 @@ class MES_Flagships {
 		foreach ( $camps as $camp_id ) {
 			++$summary['camps_matched'];
 
-			$existing = MES_Sponsor_Group::get_stored_camp_groups( $camp_id );
+			$existing = MES_Sponsor_Group::get_camp_groups( $camp_id );
 
 			if ( in_array( $group_id, $existing, true ) ) {
 				continue;

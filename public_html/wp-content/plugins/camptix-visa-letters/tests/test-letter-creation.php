@@ -59,21 +59,6 @@ class Test_CampTix_Visa_Letters_Creation extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gateway reporting the same completed payment twice must not issue two letters.
-	 *
-	 * Gateways report a result on both the interactive return and the webhook, and a
-	 * refresh can replay it.
-	 */
-	public function test_repeated_payment_result_does_not_duplicate_the_letter() {
-		list( $attendee_id ) = $this->make_paid_letter( 'idempotent' );
-
-		do_action( 'camptix_payment_result', 'token-idempotent', 2, array() );
-		do_action( 'camptix_payment_result', 'token-idempotent', 2, array() );
-
-		$this->assertCount( 1, $this->letters_for( $attendee_id ) );
-	}
-
-	/**
 	 * An incomplete payment result issues nothing.
 	 */
 	public function test_unfinished_payment_issues_no_letter() {

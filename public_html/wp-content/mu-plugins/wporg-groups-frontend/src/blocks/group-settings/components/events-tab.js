@@ -202,7 +202,8 @@ export default function EventsTab() {
 				)
 			),
 			showClone && h( 'div', { className: 'wporg-settings-tab__list-item-actions',
-				onClick: ( ev ) => ev.stopPropagation() },
+				onClick: ( ev ) => ev.stopPropagation(),
+				onKeyDown: ( ev ) => ev.stopPropagation() },
 				h( Button, {
 					variant: 'tertiary', isSmall: true,
 					onClick: () => cloneEvent( event.id ),

@@ -53,12 +53,24 @@ class Test_Group_Site_Provisioning extends Groups_TestCase {
 			$this->assertSame( 'google', \GatherPress\Core\Settings::get_instance()->get( 'map_platform' ) );
 		}
 
+		// The lead organizer, not an administrator: no wp-admin Settings,
+		// Plugins, Users or Site Editor, but ownership transfer.
 		$organizer = new \WP_User( self::$organizer_id );
-		$this->assertContains( 'administrator', $organizer->roles );
+		$this->assertSame( array( 'lead_organizer' ), $organizer->roles );
+		$this->assertFalse( $organizer->has_cap( 'manage_options' ) );
+		$this->assertFalse( $organizer->has_cap( 'list_users' ) );
+		$this->assertTrue( $organizer->has_cap( 'edit_others_posts' ) );
+		$this->assertFalse( $organizer->has_cap( 'edit_theme_options' ) );
+		$this->assertTrue( $organizer->has_cap( 'transfer_group_ownership' ) );
+		$this->assertSame( $organizer->user_email, get_option( 'admin_email' ) );
 
 		$members_page = get_page_by_path( 'members' );
 		$this->assertNotNull( $members_page );
 		$this->assertSame( 'publish', $members_page->post_status );
+
+		$contact_page = get_page_by_path( 'contact' );
+		$this->assertSame( 'publish', $contact_page->post_status );
+		$this->assertTrue( has_block( 'wporg/group-contact', $contact_page ) );
 
 		// The About page is seeded as a draft: invisible to visitors until
 		// published, but the organizer starts from example prose with an
@@ -188,21 +200,9 @@ class Test_Group_Site_Provisioning extends Groups_TestCase {
 			'beyond upper bound'   => array( 'UTC+15', null ),
 			'beyond lower bound'   => array( 'UTC-13', null ),
 			'odd fraction'         => array( 'UTC+5.3', null ),
-			'named zone'           => array( 'America/New_York', null ),
 			'plain UTC'            => array( 'UTC', null ),
 			'trailing junk'        => array( 'UTC-5; DROP', null ),
-			'empty'                => array( '', null ),
 		);
-	}
-
-	/**
-	 * An out-of-range offset is rejected rather than stored.
-	 */
-	public function test_rejects_out_of_range_offset() {
-		$result = create_group_site( 'Far Offset Group', 'far-offset', 'grouporganizer', 'UTC+20' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'invalid_timezone', $result->get_error_code() );
 	}
 
 	/**

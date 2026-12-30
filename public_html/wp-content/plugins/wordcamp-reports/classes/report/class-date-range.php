@@ -158,8 +158,7 @@ abstract class Date_Range extends Base {
 	protected function get_cache_expiration() {
 		$expiration = parent::get_cache_expiration();
 
-		$now = new \DateTimeImmutable( 'now' );
-		$now->setTime( 0, 0, 0 ); // Beginning of the current day.
+		$now = ( new \DateTimeImmutable( 'now' ) )->setTime( 0, 0, 0 ); // Beginning of the current day.
 
 		if ( $this->end_date >= $now ) {
 			// Expire the cache sooner if the data includes the current day.

@@ -5,8 +5,8 @@
  * Ordinary co-organizer role changes (Member/Event Organizer/Organizer) are
  * handled entirely by `Members_Controller::update_member_role()` in the
  * `wporg-groups-frontend` mu-plugin. That endpoint explicitly refuses to
- * touch anyone who already holds the site's `administrator` role, so there
- * has never been a supported way for a group owner to hand off their group.
+ * touch the group's lead organizer, so handing off a group takes this
+ * workflow instead.
  *
  * This file adds that missing path as a four-stage state machine — initiate,
  * accept, approve, execute — plus the Network Admin screen where the
@@ -27,6 +27,7 @@ namespace WordCamp\Groups\Ownership_Transfer;
 
 use WordCamp\Groups\Archive;
 use WordCamp\Groups\Capabilities;
+use WordCamp\Groups\Lead_Organizer;
 use WordCamp\Logger;
 use WP_Error;
 
@@ -48,10 +49,8 @@ const STATUS_PENDING_ACCEPTANCE = 'pending_acceptance';
 const STATUS_PENDING_APPROVAL = 'pending_approval';
 
 /**
- * The only role a transfer target may hold. Mirrors "Organizer tier" from
- * `Members_Controller::ROLE_LABELS`, minus `administrator` itself — there's
- * nothing to transfer to someone who already holds it, so that case gets its
- * own validation error instead of being folded into this constant.
+ * The only role a transfer target may hold: the "Organizer" tier from
+ * `Members_Controller::ROLE_LABELS`. The old lead drops back to it.
  */
 const CANDIDATE_ROLE = 'editor';
 
@@ -334,14 +333,14 @@ function finalize_failed_error( int $site_id, string $final_status ): WP_Error {
 /**
  * Whether the current user may initiate a transfer on `$site_id`.
  *
- * The current owner (the site's `administrator`) may always initiate. A
+ * The current owner (the group's lead organizer) may always initiate. A
  * network admin may also initiate, on behalf of an unresponsive/inactive
  * owner — the candidate must still explicitly accept and a network admin
  * must still approve, so this only skips the "owner clicks initiate" step,
  * not any safety check.
  *
  * Callers MUST ensure `get_current_blog_id() === $site_id` before calling
- * this — the role check below reads the current user's roles on whatever
+ * this — the capability check below reads the current user's role on whatever
  * blog is currently active, exactly like the existing inline check in
  * `Members_Controller::update_member_role()`.
  *
@@ -350,15 +349,7 @@ function finalize_failed_error( int $site_id, string $final_status ): WP_Error {
  *                      capability without changing this function's signature.
  */
 function current_user_can_initiate( int $site_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Deliberately unused; see docblock.
-	if ( ! is_user_logged_in() ) {
-		return false;
-	}
-
-	if ( is_super_admin() ) {
-		return true;
-	}
-
-	return in_array( 'administrator', wp_get_current_user()->roles, true );
+	return current_user_can( Lead_Organizer\TRANSFER_CAPABILITY );
 }
 
 /**
@@ -380,16 +371,16 @@ function current_user_can_approve(): bool {
  */
 
 /**
- * Get every user holding `administrator` on a group site.
+ * Get the lead organizer of a group site, as a list.
  *
  * @param int $site_id Group site ID.
  * @return \WP_User[]
  */
-function get_site_administrators( int $site_id ): array {
+function get_lead_organizers( int $site_id ): array {
 	return get_users(
 		array(
 			'blog_id' => $site_id,
-			'role'    => 'administrator',
+			'role'    => Lead_Organizer\ROLE,
 			'orderby' => 'display_name',
 		)
 	);
@@ -438,10 +429,10 @@ function validate_candidate( int $candidate_id, int $from_user_id, int $site_id 
 		);
 	}
 
-	if ( in_array( 'administrator', $candidate->roles, true ) ) {
+	if ( Lead_Organizer\is_lead( $candidate ) ) {
 		return new WP_Error(
-			'candidate_already_administrator',
-			__( 'That user is already an administrator of this group.', 'wordcamporg' ),
+			'candidate_already_lead',
+			__( 'That user is already the lead organizer of this group.', 'wordcamporg' ),
 			array( 'status' => 400 )
 		);
 	}
@@ -521,10 +512,10 @@ function initiate_transfer_unlocked( int $site_id, int $from_user_id, int $to_us
 
 	$from_user = get_userdata( $from_user_id );
 
-	if ( ! $from_user || ! in_array( 'administrator', $from_user->roles, true ) ) {
+	if ( ! Lead_Organizer\is_lead( $from_user ) ) {
 		return new WP_Error(
 			'invalid_from_user',
-			__( 'The selected current owner does not hold the administrator role on this group.', 'wordcamporg' ),
+			__( 'The selected current owner is not the lead organizer of this group.', 'wordcamporg' ),
 			array( 'status' => 400 )
 		);
 	}
@@ -741,8 +732,8 @@ function cancel_transfer_unlocked( int $site_id, int $user_id ) {
 /**
  * A network admin approves an accepted transfer, executing the role swap.
  *
- * Promotes the new owner to `administrator` before demoting the old owner to
- * `editor`, so the site is never briefly without an administrator. Each half
+ * Promotes the new owner to lead organizer before demoting the old owner to
+ * `editor`, so the group is never briefly without a lead. Each half
  * is verified by re-reading the user before the next step depends on it:
  * a promotion that didn't land stops the transfer before anything is demoted,
  * and a demotion that didn't land cleanly is rolled back. Either way the
@@ -823,12 +814,12 @@ function execute_transfer_unlocked( int $site_id, int $decided_by, ?string $nomi
 	// changed hands in the meantime (candidate removed from the group,
 	// demoted, or promoted elsewhere; old owner already demoted by someone
 	// else) -- without this, a removed candidate would be silently re-added
-	// to the site as a full administrator, and an unrelated user's role
-	// would be overwritten.
-	if ( ! in_array( 'administrator', $old_owner->roles, true ) ) {
+	// to the site as its lead, and an unrelated user's role would be
+	// overwritten.
+	if ( ! Lead_Organizer\is_lead( $old_owner ) ) {
 		return new WP_Error(
-			'transfer_owner_no_longer_administrator',
-			__( 'The current owner named in this transfer no longer holds the administrator role. Reject this transfer and ask the owner to start a new one.', 'wordcamporg' ),
+			'transfer_owner_no_longer_lead',
+			__( 'The current owner named in this transfer is no longer the lead organizer. Reject this transfer and ask the owner to start a new one.', 'wordcamporg' ),
 			array( 'status' => 409 )
 		);
 	}
@@ -838,21 +829,21 @@ function execute_transfer_unlocked( int $site_id, int $decided_by, ?string $nomi
 		return $candidate_check;
 	}
 
-	$new_owner->set_role( 'administrator' );
+	$new_owner->set_role( Lead_Organizer\ROLE );
 
 	/*
 	 * Confirm the promotion actually landed BEFORE demoting anyone.
 	 * `WP_User::set_role()` returns nothing, and another plugin hooked to
 	 * `set_user_role` can undo or replace what it just wrote, so "the call
-	 * returned" is not evidence the new owner is an administrator. Demoting
-	 * on that assumption is precisely how a single-owner group ends up with
-	 * zero administrators. Bailing here instead leaves every role exactly as
-	 * it was and the record still pending, so the decision can simply be
-	 * retried once whatever interfered is dealt with.
+	 * returned" is not evidence the new owner is the lead. Demoting on that
+	 * assumption is how a group ends up with no lead. Bailing here instead
+	 * leaves every role exactly as it was and the record still pending, so
+	 * the decision can simply be retried once whatever interfered is dealt
+	 * with.
 	 */
 	$new_owner_after = get_userdata( (int) $pending['to_user_id'] );
 
-	if ( ! $new_owner_after || ! in_array( 'administrator', $new_owner_after->roles, true ) ) {
+	if ( ! Lead_Organizer\is_lead( $new_owner_after ) ) {
 		report_inconsistent_execution( $site_id, $pending, 'promotion_failed', false );
 
 		return new WP_Error(
@@ -869,15 +860,15 @@ function execute_transfer_unlocked( int $site_id, int $decided_by, ?string $nomi
 	$old_owner_after = get_userdata( (int) $pending['from_user_id'] );
 	$new_owner_after = get_userdata( (int) $pending['to_user_id'] );
 
-	// `$old_is_candidate` is checked as well as `$old_is_admin` because "no
-	// longer an administrator" is also satisfied by a user whose capabilities
+	// `$old_is_candidate` is checked as well as `$old_is_lead` because "no
+	// longer the lead" is also satisfied by a user whose capabilities
 	// were wiped entirely -- that would pass as a clean demotion while
 	// actually locking them out of the group they still co-organize.
-	$old_is_admin     = $old_owner_after && in_array( 'administrator', $old_owner_after->roles, true );
-	$new_is_admin     = $new_owner_after && in_array( 'administrator', $new_owner_after->roles, true );
+	$old_is_lead      = Lead_Organizer\is_lead( $old_owner_after );
+	$new_is_lead      = Lead_Organizer\is_lead( $new_owner_after );
 	$old_is_candidate = $old_owner_after && in_array( CANDIDATE_ROLE, $old_owner_after->roles, true );
 
-	if ( $old_is_admin || ! $old_is_candidate || ! $new_is_admin ) {
+	if ( $old_is_lead || ! $old_is_candidate || ! $new_is_lead ) {
 		$rolled_back = roll_back_execution( $pending );
 
 		report_inconsistent_execution( $site_id, $pending, 'swap_incomplete', $rolled_back );
@@ -897,7 +888,7 @@ function execute_transfer_unlocked( int $site_id, int $decided_by, ?string $nomi
 		 * rolled back -- undoing a transfer that succeeded because its
 		 * bookkeeping didn't is the worse outcome. The pending record
 		 * lingering means the group keeps appearing on the approvals screen,
-		 * where a second approve now fails on `candidate_already_administrator`
+		 * where a second approve now fails on `candidate_already_lead`
 		 * and a reject clears it without touching roles, which is the correct
 		 * way out. Loud, because nothing about the UI would otherwise say so.
 		 */
@@ -938,8 +929,8 @@ function execute_transfer_unlocked( int $site_id, int $decided_by, ?string $nomi
 /**
  * Put both parties back the way they were after a half-applied role swap.
  *
- * Restores the old owner first, so the group is never momentarily without an
- * administrator during the rollback either, then puts the candidate back on
+ * Restores the old owner first, so the group is never momentarily without a
+ * lead during the rollback either, then puts the candidate back on
  * `CANDIDATE_ROLE`. Verifies the result the same way the forward path does --
  * a rollback that silently failed would be worse than none, since it would
  * turn a reported failure into a reported-and-supposedly-clean one.
@@ -955,14 +946,14 @@ function roll_back_execution( array $pending ): bool {
 		return false;
 	}
 
-	$old_owner->set_role( 'administrator' );
+	$old_owner->set_role( Lead_Organizer\ROLE );
 	$new_owner->set_role( CANDIDATE_ROLE );
 
 	$old_owner_after = get_userdata( (int) $pending['from_user_id'] );
 	$new_owner_after = get_userdata( (int) $pending['to_user_id'] );
 
-	return $old_owner_after && in_array( 'administrator', $old_owner_after->roles, true )
-		&& $new_owner_after && ! in_array( 'administrator', $new_owner_after->roles, true )
+	return Lead_Organizer\is_lead( $old_owner_after )
+		&& $new_owner_after && ! Lead_Organizer\is_lead( $new_owner_after )
 		&& in_array( CANDIDATE_ROLE, $new_owner_after->roles, true );
 }
 

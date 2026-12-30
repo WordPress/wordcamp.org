@@ -278,7 +278,8 @@ export default function VenueEditor( { venueId, onSave, onCancel, inline, hideHe
 		}
 	};
 
-	// Intercept Escape to close overlay, not the parent modal.
+	// Intercept Escape to close overlay, not the parent modal. The parent modals
+	// listen on document, so listen on window: its capture listeners run first.
 	useEffect( () => {
 		const onEscape = ( ev ) => {
 			if ( ev.key === 'Escape' ) {
@@ -287,9 +288,9 @@ export default function VenueEditor( { venueId, onSave, onCancel, inline, hideHe
 				onCancel();
 			}
 		};
-		document.addEventListener( 'keydown', onEscape, true );
+		window.addEventListener( 'keydown', onEscape, true );
 		return () =>
-			document.removeEventListener( 'keydown', onEscape, true );
+			window.removeEventListener( 'keydown', onEscape, true );
 	}, [ onCancel ] );
 
 	const wrapperClass = inline

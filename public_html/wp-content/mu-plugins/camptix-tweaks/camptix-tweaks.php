@@ -797,47 +797,6 @@ function get_swag_store_string() {
 }
 
 /**
- * Get a sponsorship region description.
- *
- * The two sponsorship regions currently in use are hard-coded so they can be translated. If a different region is
- * specified, this function will attempt to retrieve a description string from the database (which won't be translated).
- *
- * @param int $region_id
- *
- * @return string
- */
-function get_sponsorship_region_description_from_id( $region_id ) {
-	$region_id          = absint( $region_id );
-	$region_description = '';
-
-	if ( $region_id ) {
-		// Make the two standard options translatable.
-		switch ( $region_id ) {
-			case 558366: // Eastern
-				$region_description = __( 'Europe, Africa, and Asia Pacific', 'wordcamporg' );
-				break;
-			case 558365: // Western
-				$region_description = __( 'North, Central, and South America', 'wordcamporg' );
-				break;
-		}
-
-		if ( ! $region_description ) {
-			switch_to_blog( WORDCAMP_ROOT_BLOG_ID );
-
-			$region = get_term( $region_id, 'mes-regions' );
-
-			if ( $region instanceof \WP_Term ) {
-				$region_description = $region->description;
-			}
-
-			restore_current_blog();
-		}
-	}
-
-	return $region_description;
-}
-
-/**
  * Get the name of a sponsorship level.
  *
  * @param int $level_id
@@ -924,9 +883,6 @@ function modify_shortcode_contents( $shortcode_contents, $tix_action ) {
 	switch ( $tix_action ) {
 		case 'access_tickets': // Screen after purchase is complete.
 			$content_end = '</div><!-- #tix -->';
-
-			$current_wordcamp = get_wordcamp_post();
-			$region_id = isset( $current_wordcamp->meta['Multi-Event Sponsor Region'][0] ) ? $current_wordcamp->meta['Multi-Event Sponsor Region'][0] : '';
 
 			$sponsors_string = get_global_sponsors_string();
 			$donation_string = get_donation_string();

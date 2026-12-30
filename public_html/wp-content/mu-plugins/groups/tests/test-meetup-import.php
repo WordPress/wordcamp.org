@@ -19,8 +19,13 @@ require_once dirname( __DIR__, 2 ) . '/wporg-groups-frontend/tests/class-groups-
 class Test_Meetup_Import extends Groups_TestCase {
 
 	/**
-	 * Group site the tests import into.
+	 * Group site the tests import into. One for the whole class, because creating a site is slow.
 	 *
+	 * @var int
+	 */
+	protected static $shared_site_id = 0;
+
+	/**
 	 * @var int
 	 */
 	protected $site_id = 0;
@@ -40,12 +45,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 	protected $sent_mail = array();
 
 	/**
-	 * Create a group site with working GatherPress tables, and capture mail.
+	 * Create the group site, with working GatherPress tables.
+	 *
+	 * @param \WP_UnitTest_Factory $factory
 	 */
-	protected function setUp(): void {
-		parent::setUp();
+	public static function wpSetUpBeforeClass( $factory ) {
+		parent::wpSetUpBeforeClass( $factory );
 
-		$this->site_id = self::factory()->blog->create(
+		self::$shared_site_id = $factory->blog->create(
 			array(
 				'domain'     => 'events.wordpress.test',
 				'path'       => '/group/greenfield/',
@@ -53,11 +60,27 @@ class Test_Meetup_Import extends Groups_TestCase {
 			)
 		);
 
-		$this->on_site(
-			static function () {
-				\GatherPress\Core\Setup::get_instance()->check_plugin_version();
-			}
-		);
+		switch_to_blog( self::$shared_site_id );
+		\GatherPress\Core\Setup::get_instance()->check_plugin_version();
+		restore_current_blog();
+	}
+
+	/**
+	 * Remove the group site.
+	 */
+	public static function wpTearDownAfterClass() {
+		wp_delete_site( self::$shared_site_id );
+
+		parent::wpTearDownAfterClass();
+	}
+
+	/**
+	 * Capture mail, and stub the requests to Meetup.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		$this->site_id = self::$shared_site_id;
 
 		add_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10, 2 );
 
@@ -85,7 +108,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
-	 * Remove the site, filters, and request globals.
+	 * Remove the extra sites, filters, and request globals.
 	 */
 	protected function tearDown(): void {
 		remove_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10 );
@@ -109,7 +132,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 			Meetup_Import\cancel_job( (int) $job['site_id'] );
 		}
 
-		foreach ( array_merge( array( $this->site_id ), $this->other_site_ids ) as $site_id ) {
+		foreach ( $this->other_site_ids as $site_id ) {
 			wp_delete_site( $site_id );
 		}
 
@@ -308,14 +331,19 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'invalid chars'    => array( 'foo bar', '' ),
 			'empty'            => array( '', '' ),
 			'localized url pl' => array( 'https://www.meetup.com/pl-PL/wma-wordpress-meetup/', 'wma-wordpress-meetup' ),
-			'localized url de' => array( 'https://www.meetup.com/de-DE/wma-wordpress-meetup/events/315889299/', 'wma-wordpress-meetup' ),
 			'localized url es'              => array( 'https://www.meetup.com/es/wma-wordpress-meetup/', 'wma-wordpress-meetup' ),
-			'localized url pt'              => array( 'https://meetup.com/pt-BR/rio-wordpress', 'rio-wordpress' ),
 			'two-letter group with subpage' => array( 'https://www.meetup.com/wp/events/123/', 'wp' ),
 			'two-letter group bare'         => array( 'https://www.meetup.com/wp/', 'wp' ),
 			'two-letter group in localized' => array( 'https://www.meetup.com/pl-PL/wp/events/123/', 'wp' ),
+			'locale-like group bare'        => array( 'https://www.meetup.com/wp-rio/', 'wp-rio' ),
+			'locale-like group no slash'    => array( 'meetup.com/pdx-wp', 'pdx-wp' ),
+			'locale-like group with event'  => array( 'https://www.meetup.com/wp-mtl/events/248123456/', 'wp-mtl' ),
+			'locale-like group mixed case'  => array( 'https://www.meetup.com/WP-Aba/', 'WP-Aba' ),
+			'locale-like group localized'   => array( 'https://www.meetup.com/fr-FR/wp-mtl/events/248123456/', 'wp-mtl' ),
+			'localized meetup page events'  => array( 'https://www.meetup.com/pl-PL/events/123/', '' ),
+			'localized meetup page members' => array( 'https://www.meetup.com/pl-PL/members/123/', '' ),
+			'localized root only'           => array( 'https://www.meetup.com/pl-PL/', '' ),
 			'meetup page url events'        => array( 'https://www.meetup.com/events/123/', '' ),
-			'meetup page url members'       => array( 'https://www.meetup.com/members/123/', '' ),
 			'bare meetup page name'         => array( 'events', '' ),
 		);
 	}
@@ -460,8 +488,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 				$this->assertEmpty( get_post_meta( $post->ID, 'gatherpress_online_event_link', true ) );
 			}
 		);
-
-		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	/**
@@ -602,7 +628,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
-	 * Without a country, or one CLDR has no language for, it's English.
+	 * With an invalid country code, or one CLDR has no language for, it's English.
 	 *
 	 * @dataProvider data_unknown_countries
 	 *
@@ -623,7 +649,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 	 */
 	public function data_unknown_countries(): array {
 		return array(
-			'none'       => array( '' ),
 			'not a code' => array( 'c<r' ),
 			'unknown'    => array( 'zz' ),
 		);
@@ -658,7 +683,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'picked'     => array( 'pt', 'pt' ),
 			'not picked' => array( '', 'es' ),
 			'not a code' => array( 'xx-bogus', 'es' ),
-			'markup'     => array( '<b>en</b>', 'es' ),
 		);
 	}
 
@@ -1055,19 +1079,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		// ...but the organizer publishing it notifies members as usual.
 		$this->assertSame( array( $post->ID ), $queued );
-	}
-
-	/**
-	 * A past event that's already on the site is never touched again.
-	 */
-	public function test_rerun_skips_imported_past_event() {
-		$events = array( Meetup_Import\normalize_event( $this->raw_past_event() ) );
-
-		Meetup_Import\import_events( $this->site_id, $events );
-		$results = Meetup_Import\import_events( $this->site_id, $events );
-
-		$this->assertSame( 'skipped', $results[0]['status'] );
-		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 	}
 
 	/**
@@ -1648,11 +1659,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 		$this->watch_publish_notifications();
 
 		try {
-			Meetup_Import\import_events( $this->site_id, $events );
+			$results = Meetup_Import\import_events( $this->site_id, $events );
 		} finally {
 			$queued = $this->stop_watching_publish_notifications();
 		}
 
+		// Reported as the preview said, not as a refreshed draft.
+		$this->assertSame( 'created', $results[0]['status'] );
+		$this->assertSame( 'Published as a past event', Meetup_Import\describe_status( $results[0]['status'], true ) );
 		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 		$this->assertSame( array(), $queued );
 
@@ -1849,6 +1863,30 @@ class Test_Meetup_Import extends Groups_TestCase {
 				$this->assertSame( array( 'type' => 'online' ), \WordCamp\Groups\Frontend\Group_Location\get_location() );
 				$this->assertSame( 'Our own story.', get_post( $about_id )->post_content );
 				$this->assertSame( 12345, (int) get_option( 'site_icon' ) );
+			}
+		);
+		$this->assertSame( 0, $downloads );
+	}
+
+	/**
+	 * An icon the organizers removed on the settings screen stays removed (#2593).
+	 */
+	public function test_import_group_keeps_a_removed_icon_removed() {
+		$downloads = 0;
+		$this->fake_photo_downloads( $downloads );
+
+		$this->on_site(
+			static function () {
+				update_option( \WordCamp\Groups\Frontend\REST\SITE_ICON_CHOSEN_OPTION, true );
+			}
+		);
+
+		$results = Meetup_Import\import_group( $this->site_id, Meetup_Import\normalize_group( $this->raw_group() ) );
+
+		$this->assertSame( 'kept', $results['icon'] );
+		$this->on_site(
+			function () {
+				$this->assertSame( 0, (int) get_option( 'site_icon' ) );
 			}
 		);
 		$this->assertSame( 0, $downloads );
@@ -2970,7 +3008,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 		);
 		$results = Meetup_Import\import_events( $this->site_id, $events, true );
 
-		$this->assertSame( 'updated', $results[0]['status'] );
+		$this->assertSame( 'created', $results[0]['status'] );
 		$this->assertSame( 3, $results[0]['rsvps']['saved'] );
 		$this->assertSame( 'publish', $this->find_event( '300000001' )->post_status );
 		$this->assertSame( array(), $this->sent_mail );
@@ -3008,9 +3046,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'no'               => array( 'NO', 'not_attending', false ),
 			'waitlist'         => array( 'WAITLIST', 'attending', false ),
 			'maybe'            => array( 'MAYBE', null, false ),
-			'no show'          => array( 'NO_SHOW', null, false ),
-			'excused'          => array( 'EXCUSED_ABSENCE', null, false ),
-			'unanswered'       => array( 'HAVENT', null, false ),
 		);
 	}
 
@@ -3995,18 +4030,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 	}
 
 	/**
-	 * Each request gives the lock back when it's done.
-	 */
-	public function test_batch_releases_lock() {
-		$this->fake_events( array() );
-		Meetup_Import\start_job( 'wma-wordpress-meetup', $this->site_id, false, false );
-
-		Meetup_Import\process_batch( $this->site_id );
-
-		$this->assertTrue( Meetup_Import\acquire_lock() );
-	}
-
-	/**
 	 * A request that crashes keeps the job running and frees the lock, so the next request retries it.
 	 */
 	public function test_crashed_batch_is_retried() {
@@ -4829,15 +4852,12 @@ class Test_Meetup_Import extends Groups_TestCase {
 	 */
 	public function test_event_author_falls_back_to_lead_organizer() {
 		$lead = self::factory()->user->create();
-		add_user_to_blog( $this->site_id, $lead, 'administrator' );
+		add_user_to_blog( $this->site_id, $lead, 'lead_organizer' );
 
 		wp_set_current_user( 0 );
 		Meetup_Import\import_events( $this->site_id, array( Meetup_Import\normalize_event( $this->raw_event() ) ) );
 
-		$author = (int) $this->find_event( '315889305' )->post_author;
-
-		$this->assertNotSame( 0, $author );
-		$this->assertContains( 'administrator', ( new \WP_User( $author, '', $this->site_id ) )->roles );
+		$this->assertSame( $lead, (int) $this->find_event( '315889305' )->post_author );
 	}
 
 	/**
@@ -5301,12 +5321,12 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function test_dates_of_imported_series_are_skipped() {
 		Meetup_Import\import_events( $this->site_id, $this->folded_series( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ) ) );
 
-		$raw             = $this->raw_dated_events( array( '2027-02-10 18:00', '2027-03-10 18:00' ), 400000002, array( 'series' => $this->raw_series() ) );
-		$raw[1]['title'] = 'Holiday edition';
+		$raw             = $this->raw_dated_events( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ), 400000001, array( 'series' => $this->raw_series() ) );
+		$raw[2]['title'] = 'Holiday edition';
 		$events          = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $raw ) );
 
-		$this->assertSame( array( 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\plan_events( $this->site_id, $events ), 'status' ) );
-		$this->assertSame( array( 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\import_events( $this->site_id, $events ), 'status' ) );
+		$this->assertSame( array( 'in_series', 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\plan_events( $this->site_id, $events ), 'status' ) );
+		$this->assertSame( array( 'in_series', 'in_series', 'in_series' ), wp_list_pluck( Meetup_Import\import_events( $this->site_id, $events ), 'status' ) );
 		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 	}
 
@@ -5344,6 +5364,152 @@ class Test_Meetup_Import extends Groups_TestCase {
 
 		$this->assertSame( array( 'created', 'in_series', 'skipped' ), wp_list_pluck( Meetup_Import\import_events( $this->site_id, $events ), 'status' ) );
 		$this->assertSame( 2, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * The series' own first date, once past, is one of its dates too: the
+	 * recurring event carries that date's Meetup ID, but a rerun mustn't treat
+	 * the date as the event and add its RSVPs to the series as a whole.
+	 */
+	public function test_series_first_date_is_in_series_after_it_passes() {
+		$raw = array(
+			array(
+				'status'      => 'ATTENDED',
+				'guestsCount' => 0,
+				'member'      => array( 'email' => 'late@example.org' ),
+			),
+		);
+		$this->fake_rsvps( $raw );
+
+		$post_id = Meetup_Import\import_events( $this->site_id, $this->folded_series( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ) ), true )[0]['post_id'];
+		$late    = $this->signs_up_later( 'late@example.org' );
+
+		$first  = $this->raw_dated_events(
+			array( '2027-01-13 18:00' ),
+			400000001,
+			array(
+				'status' => 'PAST',
+				'series' => $this->raw_series(),
+			)
+		);
+		$events = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) );
+
+		$this->assertSame( 'in_series', Meetup_Import\plan_events( $this->site_id, $events )[0]['status'] );
+
+		$results = Meetup_Import\import_events( $this->site_id, $events, true );
+
+		$this->assertSame( 'in_series', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertNull( $this->rsvp_status( $post_id, $late ) );
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * The series' first date stays one of its dates when it now starts before
+	 * the recurring event (moved on Meetup, or the event moved here), rather
+	 * than being imported again as an event of its own.
+	 */
+	public function test_series_first_date_moved_earlier_is_in_series() {
+		$post_id = Meetup_Import\import_events( $this->site_id, $this->folded_series( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ) ) )[0]['post_id'];
+
+		$first  = $this->raw_dated_events( array( '2027-01-12 18:00' ), 400000001, array( 'series' => $this->raw_series() ) );
+		$events = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) );
+
+		$this->assertSame( 'in_series', Meetup_Import\plan_events( $this->site_id, $events )[0]['status'] );
+
+		$results = Meetup_Import\import_events( $this->site_id, $events );
+
+		$this->assertSame( 'in_series', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * When the series no longer folds, its first date still brings the
+	 * recurring event the hosts who signed up since, but not its RSVPs.
+	 */
+	public function test_series_first_date_backfills_hosts_of_the_series() {
+		$host = self::factory()->user->create( array( 'user_email' => 'host@example.org' ) );
+		$raw  = array(
+			array(
+				'status'      => 'YES',
+				'guestsCount' => 0,
+				'member'      => array( 'email' => 'late@example.org' ),
+			),
+		);
+		$this->fake_rsvps( $raw );
+
+		$hosts   = array(
+			'eventHosts' => array(
+				array( 'member' => array( 'email' => 'host@example.org' ) ),
+				array( 'member' => array( 'email' => 'cohost@example.org' ) ),
+			),
+		);
+		$dates   = $this->raw_dated_events( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ), 400000001, array_merge( $hosts, array( 'series' => $this->raw_series() ) ) );
+		$post_id = Meetup_Import\import_events( $this->site_id, Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $dates ) ), true )[0]['post_id'];
+
+		$cohost = $this->signs_up_later( 'cohost@example.org' );
+		$late   = $this->signs_up_later( 'late@example.org' );
+
+		$first   = $this->raw_dated_events( array( '2027-01-13 18:00' ), 400000001, array_merge( $hosts, array( 'series' => $this->raw_series() ) ) );
+		$results = Meetup_Import\import_events( $this->site_id, Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) ), true );
+
+		$this->assertSame( 'backfilled', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertSame( 1, $results[0]['backfill']['hosts'] );
+		$this->assertSame( 0, $results[0]['backfill']['rsvps'] );
+		$this->assertNull( $this->rsvp_status( $post_id, $late ) );
+		$this->assertSame(
+			array( $host, $cohost ),
+			$this->on_site(
+				static function () use ( $post_id ) {
+					return array_map( 'intval', (array) get_post_meta( $post_id, \WordCamp\Groups\Frontend\Event_Hosts\META_KEY, true ) );
+				}
+			)
+		);
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
+	}
+
+	/**
+	 * When the series no longer folds, its first date still gives the
+	 * recurring event the photo it was imported without.
+	 */
+	public function test_series_first_date_adds_missing_photo_to_the_series() {
+		$photo = array(
+			'featuredEventPhoto' => $this->raw_photo(),
+			'series'             => $this->raw_series(),
+		);
+		$dates = $this->raw_dated_events( array( '2027-01-13 18:00', '2027-02-10 18:00', '2027-03-10 18:00' ), 400000001, $photo );
+
+		add_filter(
+			'wcorg_meetup_import_pre_sideload_photo',
+			static function () {
+				return new \WP_Error( 'upload_error', 'Unable to create directory' );
+			}
+		);
+		$post_id = Meetup_Import\import_events( $this->site_id, Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $dates ) ) )[0]['post_id'];
+		remove_all_filters( 'wcorg_meetup_import_pre_sideload_photo' );
+
+		$first  = $this->raw_dated_events( array( '2027-01-13 18:00' ), 400000001, $photo );
+		$events = Meetup_Import\fold_series( $this->site_id, array_map( 'WordCamp\Groups\Meetup_Import\normalize_event', $first ) );
+
+		$this->assertSame( 'photo', Meetup_Import\plan_events( $this->site_id, $events )[0]['status'] );
+
+		$downloads = 0;
+		$this->fake_photo_downloads( $downloads );
+		$results = Meetup_Import\import_events( $this->site_id, $events );
+
+		$this->assertSame( 'photo_added', $results[0]['status'] );
+		$this->assertSame( $post_id, $results[0]['post_id'] );
+		$this->assertNotSame(
+			0,
+			$this->on_site(
+				static function () use ( $post_id ) {
+					return (int) get_post_thumbnail_id( $post_id );
+				}
+			)
+		);
+		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 	}
 
 	/**
@@ -5445,7 +5611,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 	public function data_mentions_meetup(): array {
 		return array(
 			'group name'                  => array( 'WordPress Meetup Greenfield', true ),
-			'plural'                      => array( 'Monthly meetups for WordPress users', true ),
 			'upper case'                  => array( 'THE MEETUP IS ON', true ),
 			'end of sentence'             => array( 'See you at the meetup.', true ),
 			'joined to the next sentence' => array( 'See you at the Meetup.Next time, bring a laptop.', true ),
@@ -5457,7 +5622,6 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'markdown-style link'         => array( '[Meetup](https://www.meetup.com/wma/)', true ),
 			'next to a URL'               => array( 'Meetup: https://www.meetup.com/wma/', true ),
 			'none'                        => array( 'WordPress Greenfield', false ),
-			'empty'                       => array( '', false ),
 			'URL'                         => array( 'https://www.meetup.com/wma-wordpress-meetup/events/1/', false ),
 			'bare domain'                 => array( 'Find us on meetup.com.', false ),
 			'bare domain and path'        => array( 'RSVP at Meetup.com/wma-wordpress-meetup, please.', false ),

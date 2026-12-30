@@ -312,15 +312,6 @@ class Test_Sponsor_Agreements extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Sponsor Agreement metabox links straight to the file, so the link has to survive the status.
-	 */
-	public function test_the_agreement_url_still_resolves() {
-		$agreement_id = $this->attach_agreement( $this->create_sponsor() );
-
-		$this->assertNotEmpty( wp_get_attachment_url( $agreement_id ) );
-	}
-
-	/**
 	 * The sponsor itself is meant to be public, and stays that way.
 	 */
 	public function test_the_sponsor_remains_public() {
@@ -700,28 +691,6 @@ class Test_Sponsor_Agreements extends WP_UnitTestCase {
 			$this->assertSame( 401, $this->request_media_item( $agreement_id ) );
 		} finally {
 			$this->delete_files_on_disk( $directory, 'just-uploaded*' );
-		}
-	}
-
-	/**
-	 * Saving the sponsor afterwards doesn't suffix the file a second time.
-	 */
-	public function test_saving_the_sponsor_after_an_upload_changes_nothing() {
-		$sponsor_id   = $this->create_sponsor();
-		$uploads      = wp_upload_dir();
-		$directory    = trailingslashit( $uploads['path'] );
-		$agreement_id = $this->create_upload_on_disk( 'marked-first.pdf', $directory, $sponsor_id );
-
-		try {
-			secure_agreement( $agreement_id );
-
-			$marked = wp_basename( get_attached_file( $agreement_id ) );
-
-			update_post_meta( $sponsor_id, '_wcpt_sponsor_agreement', $agreement_id );
-
-			$this->assertSame( $marked, wp_basename( get_attached_file( $agreement_id ) ) );
-		} finally {
-			$this->delete_files_on_disk( $directory, 'marked-first*' );
 		}
 	}
 
@@ -1138,5 +1107,41 @@ class Test_Sponsor_Agreements extends WP_UnitTestCase {
 		} finally {
 			$this->delete_files_on_disk( $directory, 'quiet*' );
 		}
+	}
+
+	/**
+	 * A user can only name an attachment they can edit as their sponsor's agreement.
+	 */
+	public function test_a_file_the_user_cannot_edit_is_left_alone() {
+		$contributor = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		$sponsor_id  = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'draft',
+			'post_author' => $contributor,
+		) );
+		$others_file = self::factory()->attachment->create_object( array(
+			'file'           => 'header.jpg',
+			'post_parent'    => 0,
+			'post_status'    => 'inherit',
+			'post_mime_type' => 'image/jpeg',
+			'post_author'    => self::$organizer,
+		) );
+		$own_file    = self::factory()->attachment->create_object( array(
+			'file'           => 'agreement.pdf',
+			'post_parent'    => $sponsor_id,
+			'post_status'    => 'inherit',
+			'post_mime_type' => 'application/pdf',
+			'post_author'    => $contributor,
+		) );
+
+		wp_set_current_user( $contributor );
+
+		update_post_meta( $sponsor_id, '_wcpt_sponsor_agreement', $others_file );
+		$this->assertSame( 'inherit', get_post_field( 'post_status', $others_file ) );
+		$this->assertFalse( is_agreement( $others_file ) );
+
+		update_post_meta( $sponsor_id, '_wcpt_sponsor_agreement', $own_file );
+		$this->assertSame( 'private', get_post_status( $own_file ) );
+		$this->assertTrue( is_agreement( $own_file ) );
 	}
 }

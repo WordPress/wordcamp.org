@@ -35,6 +35,7 @@
 			}
 
 			&:last-child {
+				position: relative;
 
 				@media (--huge) {
 					flex-basis: 66.665% !important;
@@ -52,16 +53,35 @@
 	}
 
 
-	& .wp-block-wporg-google-map {
+	& .wp-block-wporg-google-map,
+	& .wporg-events__map-placeholder {
 		height: 430px;
 
 		@media (--small-only) {
 			height: 246px;
 		}
+	}
+
+	& .wp-block-wporg-google-map {
+		position: relative;
+		z-index: 1;
 
 		& .wporg-google-map__container {
 			height: 100%;
+
+			/* Show the placeholder until the map draws over it. */
+			background-color: transparent;
 		}
+	}
+
+	/* Larger than any map tile, so it's the page's LCP element instead of a tile that loads late. */
+	& .wporg-events__map-placeholder {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		margin: 0;
+		object-fit: cover;
 	}
 }
 

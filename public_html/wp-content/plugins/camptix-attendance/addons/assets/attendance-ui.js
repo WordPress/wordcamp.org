@@ -7,6 +7,92 @@ jQuery(document).ready(function($){
 	camptix.collections = camptix.collections || {};
 
 	/**
+	 * Keyboard behaviour shared by the modals.
+	 *
+	 * Escape closes the modal, Tab and Shift+Tab stay inside it, and focus goes
+	 * back to where it was (or to `options.returnFocus`) once it closes.
+	 */
+	camptix.modalKeyboard = {
+		focusableSelector: 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+
+		/**
+		 * Start handling keys. Safe to call again when the modal re-renders.
+		 */
+		openModal: function() {
+			var view = this;
+
+			if ( ! this.modalOpen ) {
+				this.modalOpen = true;
+				this.focusBeforeOpen = document.activeElement;
+
+				$( document ).on( 'keydown.camptixModal' + this.cid, function( event ) {
+					view.onModalKeydown( event );
+				} );
+			}
+
+			// Wait until the view is in the document before moving focus into it.
+			_.defer( function() {
+				if ( view.modalOpen ) {
+					view.$( view.focusableSelector ).filter( ':visible' ).first().trigger( 'focus' );
+				}
+			} );
+		},
+
+		/**
+		 * Stop handling keys and put focus back.
+		 */
+		closeModal: function() {
+			var target;
+
+			if ( ! this.modalOpen ) {
+				return;
+			}
+
+			this.modalOpen = false;
+			$( document ).off( 'keydown.camptixModal' + this.cid );
+
+			target = _.isFunction( this.returnFocus ) ? this.returnFocus() : this.focusBeforeOpen;
+
+			if ( target && target.focus && $.contains( document.documentElement, target ) ) {
+				target.focus();
+			}
+		},
+
+		onModalKeydown: function( event ) {
+			var $focusable, first, last, active;
+
+			if ( 'Escape' === event.key || 'Esc' === event.key || 27 === event.keyCode ) {
+				event.preventDefault();
+				this.close();
+				return;
+			}
+
+			if ( 'Tab' !== event.key && 9 !== event.keyCode ) {
+				return;
+			}
+
+			$focusable = this.$( this.focusableSelector ).filter( ':visible' );
+
+			if ( ! $focusable.length ) {
+				event.preventDefault();
+				return;
+			}
+
+			first = $focusable.get( 0 );
+			last = $focusable.get( -1 );
+			active = document.activeElement;
+
+			if ( event.shiftKey && ( active === first || ! $.contains( this.el, active ) ) ) {
+				event.preventDefault();
+				last.focus();
+			} else if ( ! event.shiftKey && ( active === last || ! $.contains( this.el, active ) ) ) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+	};
+
+	/**
 	 * Attendee Model
 	 *
 	 * This model represents an attendee and their attendance status.
@@ -166,8 +252,16 @@ jQuery(document).ready(function($){
 		 * Render the attendee list item.
 		 */
 		render: function() {
-			var attendeeData = _.extend( this.model.toJSON(), { sort: this.controller.filterSettings.sort } );
+			var attendeeData = _.extend( this.model.toJSON(), { sort: this.controller.filterSettings.sort } ),
+				hadFocus = $.contains( this.el, document.activeElement );
+
 			this.$el.html( this.template( attendeeData ) );
+
+			// The save's response re-renders the row, so keep keyboard focus on it.
+			if ( hadFocus ) {
+				this.$( '.toggle' ).trigger( 'focus' );
+			}
+
 			return this;
 		},
 
@@ -193,7 +287,16 @@ jQuery(document).ready(function($){
 			if ( +new Date() - this.controller.lastScroll < 200 )
 				return;
 
-			var toggleView = new camptix.views.AttendeeToggleView({ model: this.model, controller: this.controller });
+			var view = this;
+			var toggleView = new camptix.views.AttendeeToggleView({
+				model: this.model,
+				controller: this.controller,
+
+				// The row re-renders when the status changes, so look the link up again on close.
+				returnFocus: function() {
+					return view.$( '.toggle' ).get( 0 );
+				}
+			});
 			$(document.body).append( toggleView.render().el );
 		}
 	});
@@ -204,8 +307,13 @@ jQuery(document).ready(function($){
 	 * The modal that pops up when an attendee is selected
 	 * from the list. Here you can toggle their status.
 	 */
-	camptix.views.AttendeeToggleView = Backbone.View.extend({
+	camptix.views.AttendeeToggleView = Backbone.View.extend( _.extend( {}, camptix.modalKeyboard, {
 		className: 'attendee-toggle-wrap',
+
+		attributes: {
+			role: 'dialog',
+			'aria-modal': 'true'
+		},
 
 		template: wp.template( 'attendee-toggle' ),
 
@@ -217,6 +325,7 @@ jQuery(document).ready(function($){
 
 		initialize: function( options ) {
 			this.controller = options.controller;
+			this.returnFocus = options.returnFocus;
 			this.$overlay = $('.overlay');
 		},
 
@@ -226,6 +335,7 @@ jQuery(document).ready(function($){
 		render: function() {
 			this.$el.html( this.template( _.extend( this.model.toJSON(), { eventName: _camptixAttendanceEventName } ) ) );
 			this.$overlay.show();
+			this.openModal();
 			return this;
 		},
 
@@ -234,6 +344,12 @@ jQuery(document).ready(function($){
 		 */
 		yes: function() {
 			this.controller.trigger( 'flush' );
+
+			if ( ! this.model.get( 'status' ) ) {
+				this.controller.adjustStats( 1 );
+			}
+
+			this.controller.reconcileStatsAfterSave( this.model );
 			this.model.toggle( true );
 			return this.close();
 		},
@@ -243,6 +359,12 @@ jQuery(document).ready(function($){
 		 */
 		no: function() {
 			this.controller.trigger( 'flush' );
+
+			if ( this.model.get( 'status' ) ) {
+				this.controller.adjustStats( -1 );
+			}
+
+			this.controller.reconcileStatsAfterSave( this.model );
 			this.model.toggle( false );
 			return this.close();
 		},
@@ -253,10 +375,11 @@ jQuery(document).ready(function($){
 		close: function() {
 			this.$overlay.hide();
 			this.remove();
+			this.closeModal();
 			this.trigger( 'closed' );
 			return false;
 		}
-	});
+	} ) );
 
 	/**
 	 * Search View
@@ -403,8 +526,13 @@ jQuery(document).ready(function($){
 	 * The modal that confirms a bulk attendance change, showing the live count
 	 * of matching attendees before anything is written.
 	 */
-	camptix.views.BulkConfirmView = Backbone.View.extend({
+	camptix.views.BulkConfirmView = Backbone.View.extend( _.extend( {}, camptix.modalKeyboard, {
 		className: 'attendee-toggle-wrap',
+
+		attributes: {
+			role: 'dialog',
+			'aria-modal': 'true'
+		},
 
 		template: wp.template( 'attendee-bulk-confirm' ),
 
@@ -429,6 +557,7 @@ jQuery(document).ready(function($){
 				error: this.error
 			}) );
 			this.$overlay.show();
+			this.openModal();
 			return this;
 		},
 
@@ -465,9 +594,10 @@ jQuery(document).ready(function($){
 		close: function() {
 			this.$overlay.hide();
 			this.remove();
+			this.closeModal();
 			return false;
 		}
-	});
+	} ) );
 
 	/**
 	 * Main Application View and controller.
@@ -522,9 +652,128 @@ jQuery(document).ready(function($){
 
 			this.setupCollection();
 
+			// Before the scanner, so the count still works if the camera fails to start.
+			this.setupStats();
+
 			if ( window._camptixAttendanceQRScanning ) {
 				this.qr();
 			}
+		},
+
+		/**
+		 * Show the check-in count in the header and keep it current.
+		 *
+		 * Check-ins made on this device change it right away. Check-ins made on other
+		 * devices arrive with a poll every 30 seconds, skipped while the page is hidden.
+		 */
+		setupStats: function() {
+			this.stats = { attended: 0, total: 0, loaded: false };
+			this.statsEpoch = 0;
+			this.statsRequest = null;
+			this.$count = this.$header.find( '.attendance-count' );
+
+			this.pollStats = _.bind( this.pollStats, this );
+
+			// One fresh count after a burst of check-ins on this device.
+			this.reconcileStats = _.debounce( _.bind( this.fetchStats, this, true ), 1000 );
+			setInterval( this.pollStats, 30000 );
+			$( document ).on( 'visibilitychange', this.pollStats );
+
+			this.fetchStats();
+		},
+
+		/**
+		 * Fetch the stats unless the page is in the background.
+		 */
+		pollStats: function() {
+			if ( ! document.hidden ) {
+				this.fetchStats();
+			}
+		},
+
+		/**
+		 * Ask the server for the check-in count. A failed request keeps the last one.
+		 *
+		 * Only one request runs at a time, so a slow network can't pile them up in front
+		 * of check-ins. Pass force after a change on the server, like a bulk update, to
+		 * ignore an older request that's still running.
+		 */
+		fetchStats: function( force ) {
+			var app = this, epoch, request;
+
+			if ( force ) {
+				this.statsEpoch++;
+			} else if ( this.statsRequest ) {
+				return this.statsRequest;
+			}
+
+			epoch = this.statsEpoch;
+
+			request = wp.ajax.send( {
+				type: 'GET',
+				timeout: 15000,
+				data: {
+					action: 'camptix-attendance',
+					camptix_action: 'sync-stats',
+					camptix_secret: _camptixAttendanceSecret
+				}
+			} );
+
+			this.statsRequest = request;
+
+			request.always( function() {
+				if ( app.statsRequest === request ) {
+					app.statsRequest = null;
+				}
+			} );
+
+			return request.done( function( response ) {
+				// A check-in on this device since the request went out makes the answer out of date.
+				if ( epoch !== app.statsEpoch ) {
+					return;
+				}
+
+				app.stats = {
+					attended: parseInt( response.attended, 10 ) || 0,
+					total: parseInt( response.total, 10 ) || 0,
+					loaded: true
+				};
+				app.renderStats();
+			} );
+		},
+
+		/**
+		 * Ask for a fresh count once a check-in on this device is saved.
+		 *
+		 * The local change is only a guess: a poll can land before the save does, or the
+		 * attendee may already have been checked in on another device.
+		 */
+		reconcileStatsAfterSave: function( model ) {
+			if ( this.reconcileStats ) {
+				this.listenToOnce( model, 'camptix:sync:end', this.reconcileStats );
+			}
+		},
+
+		/**
+		 * Change the count after a check-in on this device, until the next poll confirms it.
+		 */
+		adjustStats: function( delta ) {
+			if ( ! this.stats || ! this.stats.loaded ) {
+				return;
+			}
+
+			this.statsEpoch++;
+			this.stats.attended = Math.min( this.stats.total, Math.max( 0, this.stats.attended + delta ) );
+			this.renderStats();
+		},
+
+		renderStats: function() {
+			var attended = this.stats.attended,
+				total = this.stats.total;
+
+			this.$count.find( '.attendance-count-text' ).text( attended + '/' + total );
+			this.$count.find( '.attendance-count-sr' ).text( attended + ' of ' + total + ' checked in' );
+			this.$header.find( '.attendance-count-fill' ).css( 'width', total ? Math.round( attended / total * 100 ) + '%' : '0%' );
 		},
 
 		/**
@@ -661,6 +910,7 @@ jQuery(document).ready(function($){
 			delete this.collection;
 			this.flush();
 			this.setupCollection();
+			this.fetchStats( true );
 			return false;
 		},
 

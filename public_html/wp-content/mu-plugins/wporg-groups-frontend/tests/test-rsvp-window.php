@@ -291,8 +291,8 @@ class Test_Groups_RSVP_Window extends Groups_TestCase {
 
 		$output = $this->render_rsvp_block( $event_id );
 
-		$this->assertStringContainsString( 'RSVPs not open yet', $output );
-		$this->assertStringContainsString( 'RSVPs open on', $output );
+		$this->assertStringContainsString( 'Registration not open yet', $output );
+		$this->assertStringContainsString( 'Registration opens on', $output );
 		$this->assertMatchesRegularExpression( '/<button[^>]*data-wp-on--click="actions.handleRsvpButton"[^>]*\sdisabled[\s=>]/', $output );
 	}
 

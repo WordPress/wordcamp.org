@@ -79,4 +79,27 @@ trait Groups_Site_Patterns {
 
 		return resolve_pattern_blocks( parse_blocks( $markup ) );
 	}
+
+	/**
+	 * Find the blocks with a class name, at any depth.
+	 *
+	 * @param array[] $blocks     Parsed blocks.
+	 * @param string  $class_name The block's `className` attribute.
+	 *
+	 * @return array[] The matching blocks.
+	 */
+	protected function find_blocks_by_class( array $blocks, string $class_name ): array {
+		$found = array();
+
+		while ( $blocks ) {
+			$block  = array_shift( $blocks );
+			$blocks = array_merge( $blocks, $block['innerBlocks'] );
+
+			if ( ( $block['attrs']['className'] ?? '' ) === $class_name ) {
+				$found[] = $block;
+			}
+		}
+
+		return $found;
+	}
 }

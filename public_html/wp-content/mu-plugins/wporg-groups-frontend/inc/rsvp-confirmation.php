@@ -309,7 +309,7 @@ function send_email( array $recipient, int $event_id ): void {
 	}
 
 	$lines[] = '';
-	$lines[] = __( 'If your plans change, you can cancel your RSVP on the event page.', 'wordcamporg' );
+	$lines[] = __( 'If your plans change, you can cancel on the event page.', 'wordcamporg' );
 
 	$subject = sprintf(
 		/* translators: %s: event title. */

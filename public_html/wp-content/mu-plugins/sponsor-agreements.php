@@ -113,6 +113,11 @@ function note_sponsor_agreement( $meta_id, $object_id, $meta_key, $meta_value ) 
 
 	$attachment_id = absint( $meta_value );
 
+	// WP-CLI and cron run without a user.
+	if ( get_current_user_id() && ! current_user_can( 'edit_post', $attachment_id ) ) {
+		return;
+	}
+
 	report_unmarked_upload( $attachment_id, $object_id );
 	secure_agreement( $attachment_id );
 }

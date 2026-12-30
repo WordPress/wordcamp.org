@@ -52,7 +52,7 @@ export default function RsvpQuestionsEditor( { questions, onChange } ) {
 			'p',
 			{ className: 'wporg-groups-rsvp-questions__help' },
 			__(
-				'Optional. Attendees answer these when they RSVP. Only organizers can see the answers.',
+				'Optional. Attendees answer these when they sign up. Only organizers can see the answers.',
 				'wordcamporg'
 			)
 		),

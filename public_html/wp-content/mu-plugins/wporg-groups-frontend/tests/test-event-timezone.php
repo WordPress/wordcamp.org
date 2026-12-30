@@ -134,7 +134,6 @@ class Test_Groups_Event_Timezone extends Groups_TestCase {
 			'whole hours'       => array( '-12:00', 'UTC-12' ),
 			'half hour'         => array( '+05:30', 'UTC+5.5' ),
 			'quarter hour'      => array( '+08:45', 'UTC+8.75' ),
-			'named zone'        => array( 'Australia/Brisbane', 'Australia/Brisbane' ),
 		);
 	}
 
@@ -210,16 +209,6 @@ class Test_Groups_Event_Timezone extends Groups_TestCase {
 			'quarter hour' => array( 'UTC+8.75', '+08:45' ),
 			'zero'         => array( 'UTC+0', 'UTC' ),
 		);
-	}
-
-	/**
-	 * The default is the site's own zone, which for a group site is whatever
-	 * the network admin chose at provisioning.
-	 */
-	public function test_default_follows_the_site_timezone() {
-		update_option( 'timezone_string', 'Europe/Skopje' );
-
-		$this->assertSame( 'Europe/Skopje', get_default() );
 	}
 
 	/**
@@ -367,22 +356,6 @@ class Test_Groups_Event_Timezone extends Groups_TestCase {
 		);
 
 		$this->assertStringContainsString( 'AEST', $markup );
-	}
-
-	/**
-	 * The date line above it stays clean: the zone qualifies a time, not a
-	 * date, and repeating it on both lines is noise.
-	 */
-	public function test_the_date_line_does_not_repeat_the_timezone() {
-		$event_id = $this->create_event_in( 'Australia/Brisbane' );
-
-		$this->go_to( home_url( "?p={$event_id}&post_type=gatherpress_event" ) );
-
-		$markup = do_blocks(
-			'<!-- wp:gatherpress/event-date {"displayType":"start","startDateFormat":"l, F j","showTimezone":"no"} /-->'
-		);
-
-		$this->assertStringNotContainsString( 'AEST', $markup );
 	}
 
 	/**

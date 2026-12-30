@@ -146,7 +146,7 @@ class Test_Groups_RSVP_Waiting_List extends Groups_TestCase {
 		$output = $this->render_rsvp_block( $event_id );
 
 		$this->assertStringContainsString( 'class="wporg-event-rsvp__waiting is-hidden"', $output );
-		$this->assertSame( 'RSVP', $this->main_button_label( $output ) );
+		$this->assertSame( 'Attend', $this->main_button_label( $output ) );
 	}
 
 	/**

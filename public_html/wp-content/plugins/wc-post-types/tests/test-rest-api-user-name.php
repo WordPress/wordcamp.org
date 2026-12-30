@@ -259,4 +259,60 @@ class Test_User_Name_Meta extends WP_UnitTestCase {
 
 		$this->assertNull( guard_participant_link_meta( null, $post_id, '_wcpt_user_name', $this->victim_login() ) );
 	}
+
+	/**
+	 * Find the meta ID of a post's meta row.
+	 */
+	private function meta_id( int $post_id, string $meta_key ): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare(
+			"SELECT meta_id FROM $wpdb->postmeta WHERE post_id = %d AND meta_key = %s",
+			$post_id,
+			$meta_key
+		) );
+	}
+
+	/**
+	 * Updating the link by meta ID follows the same rule as any other meta write.
+	 */
+	public function test_update_by_meta_id_cannot_link_another_account(): void {
+		$post_id = $this->linked_speaker( self::$contributor );
+		$name_id = $this->meta_id( $post_id, '_wcpt_user_name' );
+		$user_id = $this->meta_id( $post_id, '_wcpt_user_id' );
+
+		wp_set_current_user( self::$contributor );
+
+		$this->assertFalse( update_metadata_by_mid( 'post', $name_id, $this->victim_login() ) );
+		$this->assertFalse( update_metadata_by_mid( 'post', $user_id, (string) self::$victim ) );
+
+		$this->assertSame( get_userdata( self::$contributor )->user_login, get_post_meta( $post_id, '_wcpt_user_name', true ) );
+		$this->assertSame( self::$contributor, (int) get_post_meta( $post_id, '_wcpt_user_id', true ) );
+	}
+
+	/**
+	 * Renaming another meta row to a link key follows the same rule.
+	 */
+	public function test_update_by_meta_id_cannot_rename_a_row_to_a_link_key(): void {
+		$post_id = self::factory()->post->create( array( 'post_type' => 'wcb_speaker' ) );
+		$meta_id = add_post_meta( $post_id, 'note', 'x' );
+
+		wp_set_current_user( self::$contributor );
+
+		$this->assertFalse( update_metadata_by_mid( 'post', $meta_id, (string) self::$victim, '_wcpt_user_id' ) );
+		$this->assertSame( '', get_post_meta( $post_id, '_wcpt_user_id', true ) );
+	}
+
+	/**
+	 * Updating by meta ID still works where the rule allows it.
+	 */
+	public function test_update_by_meta_id_allowed_for_editor(): void {
+		$post_id = $this->linked_speaker( self::$contributor );
+		$name_id = $this->meta_id( $post_id, '_wcpt_user_name' );
+
+		wp_set_current_user( self::$editor );
+
+		$this->assertTrue( update_metadata_by_mid( 'post', $name_id, $this->victim_login() ) );
+		$this->assertSame( $this->victim_login(), get_post_meta( $post_id, '_wcpt_user_name', true ) );
+	}
 }

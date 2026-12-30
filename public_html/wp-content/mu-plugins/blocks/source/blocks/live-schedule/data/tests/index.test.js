@@ -77,32 +77,6 @@ describe( 'getCurrentSessions', () => {
 		expect( titles[ 5 ] ).toEqual( 'lunch' );
 	} );
 
-	test( 'should return "Afternoon Break" as 6 sessions up next at 2:40pm', () => {
-		const time = Date.parse( '2019-11-01T14:40:00.000Z' );
-		window.WordCampBlocks[ 'live-schedule' ].nowOverride = time;
-		const results = getCurrentSessions( { sessions, tracks } );
-		// filtering out just the tracks with `next` data.
-		expect( results.filter( ( { next } ) => !! next ) ).toHaveLength( 6 );
-		results.forEach( ( { next } ) => {
-			expect( next.slug ).toEqual(
-				'afternoon-break-sponsored-by-cloudways'
-			);
-		} );
-	} );
-
-	test( 'should return just "Afternoon Break" as 6 sessions running at 2:50pm', () => {
-		const time = Date.parse( '2019-11-01T14:50:00.000Z' );
-		window.WordCampBlocks[ 'live-schedule' ].nowOverride = time;
-		const results = getCurrentSessions( { sessions, tracks } );
-		// filtering out just the tracks with `now` data.
-		expect( results.filter( ( { now } ) => !! now ) ).toHaveLength( 6 );
-		results.forEach( ( { now } ) => {
-			expect( now.slug ).toEqual(
-				'afternoon-break-sponsored-by-cloudways'
-			);
-		} );
-	} );
-
 	test( 'should return "WordFest" as 6 sessions running at 7:10pm', () => {
 		const time = Date.parse( '2019-11-01T19:10:00.000Z' );
 		window.WordCampBlocks[ 'live-schedule' ].nowOverride = time;

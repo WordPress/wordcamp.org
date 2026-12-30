@@ -2,8 +2,7 @@
 /**
  * Server-side rendering for the wporg/event-topics block.
  *
- * Lists the event's topics, each linking to the events archive filtered to
- * it. Renders nothing for an event with no topics, so the info card only
+ * Lists the event's topics, each linking to its own page. Renders nothing for an event with no topics, so the info card only
  * gains a row when there is something to follow.
  *
  * @package WordCamp\Groups\Frontend

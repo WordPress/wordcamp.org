@@ -2,16 +2,17 @@
 /**
  * Server-side rendering for the wporg/sponsors block.
  *
- * Renders the network's global sponsor list (see `inc/sponsors.php`). The
- * same markup renders on every group site, since the data comes from one
- * network-level store rather than from the current site.
+ * Renders the group's own sponsors (see `inc/local-sponsors.php`), then the
+ * network's global sponsors (see `inc/sponsors.php`). Local ones come first,
+ * so a venue sponsor isn't hidden behind "Show all" by the global list.
  *
  * @package WordCamp\Groups\Frontend
  */
 
+use function WordCamp\Groups\Frontend\Local_Sponsors\get_sponsors as get_local_sponsors;
 use function WordCamp\Groups\Frontend\Sponsors\get_sponsors;
 
-$wporg_sponsors = get_sponsors();
+$wporg_sponsors = array_merge( get_local_sponsors(), get_sponsors() );
 
 // No sponsors — render nothing at all rather than an empty card. The block
 // sits in the theme's templates on every group site, so an empty state would

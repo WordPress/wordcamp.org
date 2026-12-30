@@ -405,7 +405,7 @@ class Test_Group_Action_Log extends Groups_TestCase {
 	 */
 	public function test_transfer_decisions_are_logged() {
 		switch_to_blog( $this->group_site_id );
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		restore_current_blog();
 
@@ -452,7 +452,7 @@ class Test_Group_Action_Log extends Groups_TestCase {
 	 */
 	public function test_decision_on_a_replaced_nomination_is_refused() {
 		switch_to_blog( $this->group_site_id );
-		$owner_id   = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id   = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$shown_id   = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$swapped_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		restore_current_blog();

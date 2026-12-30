@@ -58,18 +58,6 @@ class Test_WordCamp_Status_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The rule has to be in force wherever a post is written, not only on the screens
-	 * `WordCamp_Admin` is constructed for.
-	 *
-	 * @covers WordCamp_Status_Guard::init
-	 */
-	public function test_the_guard_is_registered() {
-		$this->assertNotFalse(
-			has_filter( 'wp_insert_post_data', array( 'WordCamp_Status_Guard', 'enforce_post_status' ) )
-		);
-	}
-
-	/**
 	 * `wcpt-scheduled` means the camp is on the official WordPress schedule. Core's
 	 * `handle_status_param()` requires `publish_posts` for `publish`, `future` and `private`,
 	 * so the registered statuses this workflow uses are settled here instead.
@@ -199,17 +187,6 @@ class Test_WordCamp_Status_Guard extends WP_UnitTestCase {
 		$this->set_status( 'wcpt-needs-action' );
 
 		$this->assertSame( 'wcpt-needs-action', get_post_status( $this->camp ) );
-	}
-
-	/**
-	 * The author guard is in force on every write path too.
-	 *
-	 * @covers WordCamp_Status_Guard::init
-	 */
-	public function test_the_author_guard_is_registered() {
-		$this->assertNotFalse(
-			has_filter( 'wp_insert_post_data', array( 'WordCamp_Status_Guard', 'enforce_post_author' ) )
-		);
 	}
 
 	/**

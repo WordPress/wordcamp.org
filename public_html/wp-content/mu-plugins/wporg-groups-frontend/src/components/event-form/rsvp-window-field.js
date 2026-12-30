@@ -67,9 +67,9 @@ export default function RsvpWindowField( { opens, closes, onChange, classPrefix 
 		null,
 		h( WindowRow, {
 			id: `${ classPrefix }-rsvp-opens`,
-			label: __( 'RSVPs open', 'wordcamporg' ),
-			unitLabel: __( 'Unit for when RSVPs open', 'wordcamporg' ),
-			help: __( 'Leave empty to take RSVPs as soon as the event is published.', 'wordcamporg' ),
+			label: __( 'Registration opens', 'wordcamporg' ),
+			unitLabel: __( 'Unit for when registration opens', 'wordcamporg' ),
+			help: __( 'Leave empty to open registration as soon as the event is published.', 'wordcamporg' ),
 			value: opens,
 			min: 1,
 			onChange: ( value ) => onChange( 'rsvp_opens', value ),
@@ -77,9 +77,9 @@ export default function RsvpWindowField( { opens, closes, onChange, classPrefix 
 		} ),
 		h( WindowRow, {
 			id: `${ classPrefix }-rsvp-closes`,
-			label: __( 'RSVPs close', 'wordcamporg' ),
-			unitLabel: __( 'Unit for when RSVPs close', 'wordcamporg' ),
-			help: __( 'Leave empty to take RSVPs until the event ends. Anyone who has RSVPed can still cancel.', 'wordcamporg' ),
+			label: __( 'Registration closes', 'wordcamporg' ),
+			unitLabel: __( 'Unit for when registration closes', 'wordcamporg' ),
+			help: __( 'Leave empty to keep registration open until the event ends. Attendees can still cancel.', 'wordcamporg' ),
 			value: closes,
 			min: 0,
 			onChange: ( value ) => onChange( 'rsvp_closes', value ),
@@ -89,7 +89,7 @@ export default function RsvpWindowField( { opens, closes, onChange, classPrefix 
 			h(
 				'p',
 				{ className: `${ classPrefix }__rsvp-window-error`, role: 'alert' },
-				__( 'RSVPs have to open before they close.', 'wordcamporg' )
+				__( 'Registration has to open before it closes.', 'wordcamporg' )
 			)
 	);
 }

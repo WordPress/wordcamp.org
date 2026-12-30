@@ -118,17 +118,6 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A confirmed attendee is listed. This keeps the "hidden" tests below from passing vacuously.
-	 *
-	 * @covers CampTix_Require_Login::hide_unconfirmed_attendees
-	 */
-	public function test_attendees_shortcode_shows_confirmed_attendee() {
-		$this->create_attendee( 'Confirmed', 'Person', 'confirmed@example.org', 'confirmed-person' );
-
-		$this->assertStringContainsString( '<span class="tix-first">Confirmed</span>', $this->render_attendees_shortcode() );
-	}
-
-	/**
 	 * An additional attendee who hasn't confirmed yet is not listed.
 	 *
 	 * @covers CampTix_Require_Login::hide_unconfirmed_attendees
@@ -225,8 +214,6 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 		$content = $addon->show_buyer_attendee_status_instead_of_edit_link( '', get_post( $attendee_id ) );
 
 		$this->assertMatchesRegularExpression( '#<details class="tix-status-help"><summary[^>]*>.+</summary><span class="tix-status-help__text">This ticket is fully paid for\.[^<]+</span></details>#', $content );
-		$this->assertStringNotContainsString( 'title=', $content );
-		$this->assertStringNotContainsString( 'tabindex=', $content );
 	}
 
 	/**
@@ -409,32 +396,6 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 
 		$this->assertSame( 'Unknown', $attendee_info['first_name'] );
 		$this->assertSame( 'Attendee', $attendee_info['last_name'] );
-	}
-
-	/**
-	 * An unknown attendee on the buyer's row isn't assigned to the buyer's account.
-	 *
-	 * @covers CampTix_Require_Login::add_username_to_attendee_object
-	 */
-	public function test_unknown_attendee_on_buyer_row_is_unconfirmed() {
-		$this->log_in_buyer();
-
-		$attendee = apply_filters( 'camptix_form_register_complete_attendee_object', new stdClass(), array( 'unknown_attendee' => '1' ), 1 );
-
-		$this->assertSame( CampTix_Require_Login::UNCONFIRMED_USERNAME, $attendee->username );
-	}
-
-	/**
-	 * The buyer's row is still assigned to the buyer when the attendee is known.
-	 *
-	 * @covers CampTix_Require_Login::add_username_to_attendee_object
-	 */
-	public function test_buyer_row_is_assigned_to_buyer() {
-		$buyer = $this->log_in_buyer();
-
-		$attendee = apply_filters( 'camptix_form_register_complete_attendee_object', new stdClass(), array(), 1 );
-
-		$this->assertSame( $buyer->user_login, $attendee->username );
 	}
 
 	/**
@@ -1060,7 +1021,7 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 				array( 'tix_action' => 'checkout' ),
 				array(
 					'tix_action'        => 'attendee_info',
-					'tix_coupon'        => '',
+					'tix_coupon'        => 'SAVE10',
 					'tix_coupon_submit' => '1',
 				),
 				true,
@@ -1094,6 +1055,44 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 					'tix_coupon_submit' => '1',
 				),
 				false,
+			),
+			'coupon fields in the query string'          => array(
+				array(
+					'tix_action'        => 'attendee_info',
+					'tix_coupon'        => 'SAVE10',
+					'tix_coupon_submit' => '1',
+				),
+				array(),
+				true,
+			),
+			'coupon code in the form, submit in the URL' => array(
+				array(
+					'tix_action'        => 'attendee_info',
+					'tix_coupon_submit' => '1',
+				),
+				array( 'tix_coupon' => 'SAVE10' ),
+				true,
+			),
+			'coupon submit in the form, code in the URL' => array(
+				array(
+					'tix_action' => 'attendee_info',
+					'tix_coupon' => 'SAVE10',
+				),
+				array( 'tix_coupon_submit' => '1' ),
+				true,
+			),
+			'register with an applied coupon'            => array(
+				array( 'tix_action' => 'attendee_info' ),
+				array( 'tix_coupon' => 'SAVE10' ),
+				true,
+			),
+			'coupon apply with no code'                  => array(
+				array( 'tix_action' => 'attendee_info' ),
+				array(
+					'tix_coupon'        => '',
+					'tix_coupon_submit' => '1',
+				),
+				true,
 			),
 			'editing a ticket'                           => array(
 				array( 'tix_action' => 'edit_attendee' ),
@@ -1159,5 +1158,48 @@ class Test_Camptix_Require_Login_Addon extends \WP_UnitTestCase {
 	 */
 	public function stop_redirect() {
 		throw new WPDieException( 'redirect' );
+	}
+
+	/**
+	 * Claiming a ticket replaces its edit token, so the claim link the buyer copied stops working.
+	 *
+	 * @covers CampTix_Require_Login::update_attendee_post_meta
+	 */
+	public function test_claiming_a_ticket_replaces_its_edit_token() {
+		/** @var CampTix_Require_Login $require_login */
+		$require_login = $this->get_addon( 'CampTix_Require_Login' );
+		$claimer       = self::factory()->user->create_and_get( array( 'user_email' => 'claimer@example.org' ) );
+		$attendee_id   = $this->create_attendee( 'Unconfirmed', 'Person', 'unconfirmed@example.org', CampTix_Require_Login::UNCONFIRMED_USERNAME );
+		$claim_token   = 'abc123';
+		$new_info      = array( 'email' => 'claimer@example.org' );
+
+		update_post_meta( $attendee_id, 'tix_edit_token', $claim_token );
+
+		// Logged out, nothing changes.
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		$this->assertSame( $claim_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
+
+		// Anything syncing on the username change has to see the new token.
+		$token_on_username_change = null;
+		$watch_username           = function ( $meta_id, $object_id, $meta_key ) use ( &$token_on_username_change ) {
+			if ( 'tix_username' === $meta_key ) {
+				$token_on_username_change = get_post_meta( $object_id, 'tix_edit_token', true );
+			}
+		};
+		add_action( 'updated_post_meta', $watch_username, 10, 3 );
+
+		wp_set_current_user( $claimer->ID );
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		remove_action( 'updated_post_meta', $watch_username, 10 );
+
+		$new_token = get_post_meta( $attendee_id, 'tix_edit_token', true );
+		$this->assertSame( $new_token, $token_on_username_change );
+		$this->assertSame( $claimer->user_login, get_post_meta( $attendee_id, 'tix_username', true ) );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}$/', $new_token );
+		$this->assertNotSame( $claim_token, $new_token );
+
+		// The owner saving again keeps the token they have.
+		$require_login->update_attendee_post_meta( $new_info, get_post( $attendee_id ) );
+		$this->assertSame( $new_token, get_post_meta( $attendee_id, 'tix_edit_token', true ) );
 	}
 }

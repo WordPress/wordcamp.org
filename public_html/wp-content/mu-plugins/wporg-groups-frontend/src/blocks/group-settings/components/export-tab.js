@@ -41,9 +41,9 @@ const COLUMN_OPTIONS = [
 	{ key: 'occurrence_end_gmt', label: __( 'Occurrence end (GMT)', 'wordcamporg' ) },
 	{ key: 'attendee_name', label: __( 'Attendee name', 'wordcamporg' ) },
 	{ key: 'attendee_login', label: __( 'Attendee username', 'wordcamporg' ) },
-	{ key: 'rsvp_status', label: __( 'RSVP status', 'wordcamporg' ) },
-	{ key: 'rsvp_timestamp_gmt', label: __( 'RSVP timestamp (GMT)', 'wordcamporg' ) },
-	{ key: 'rsvp_guests', label: __( 'RSVP guests', 'wordcamporg' ) },
+	{ key: 'rsvp_status', label: __( 'Attendance status', 'wordcamporg' ) },
+	{ key: 'rsvp_timestamp_gmt', label: __( 'Responded (GMT)', 'wordcamporg' ) },
+	{ key: 'rsvp_guests', label: __( 'Guests', 'wordcamporg' ) },
 	{ key: 'checked_in_count', label: __( 'Checked-in count', 'wordcamporg' ) },
 	{ key: 'checked_in', label: __( 'Checked in', 'wordcamporg' ) },
 	{ key: 'walk_ins_without_account', label: __( 'Walk-ins without an account', 'wordcamporg' ) },
@@ -172,7 +172,7 @@ export default function ExportTab() {
 			h( Notice, { status: 'error', isDismissible: true, onDismiss: () => setNotice( '' ) }, notice ),
 		h( 'p', {},
 			__(
-				'Download this group’s event history, including the RSVP breakdown for every event. Anonymous RSVPs are included as a non-identifying token instead of the member’s name.',
+				'Download this group’s event history, including attendance for every event. Anonymous attendees are included as a non-identifying token instead of the member’s name.',
 				'wordcamporg'
 			)
 		),

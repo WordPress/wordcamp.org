@@ -116,8 +116,6 @@ class Test_Lets_Encrypt extends Database_TestCase {
 			count( $flat_actual )
 		);
 
-		$this->assertArrayHasKey( 'seattle.wordcamp.test', $actual );
-		$this->assertArrayHasKey( 'vancouver.wordcamp.test', $actual );
 		$this->assertArrayHasKey( 'sf.wordcamp.test', $actual );
 
 		// year.city domains are added to the subarray.

@@ -105,13 +105,14 @@ class WCCSP_Settings {
 	}
 
 	/**
-	 * Clear the static page cache.
+	 * Clear the current site's static page cache.
 	 *
-	 * Changing the settings will change the how the page looks, so the cache needs to be refreshed.
+	 * Changing the settings will change the how the page looks, so the cache needs to be refreshed. The site ID
+	 * matters, because without one Super Cache deletes the cached pages of every site on every network.
 	 */
 	public function clear_static_page_cache() {
 		if ( function_exists( 'wp_cache_clear_cache' ) ) {
-			wp_cache_clear_cache();
+			wp_cache_clear_cache( get_current_blog_id() );
 		}
 	}
 

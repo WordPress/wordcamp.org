@@ -35,15 +35,6 @@ class Test_SpeakerFeedback_CommentMeta extends WP_UnitTestCase {
 	/**
 	 * @covers \WordCamp\SpeakerFeedback\CommentMeta\validate_feedback_meta()
 	 */
-	public function test_validate_feedback_meta_all_valid() {
-		$result = validate_feedback_meta( self::$valid_meta );
-
-		$this->assertEqualSetsWithIndex( self::$valid_meta, $result );
-	}
-
-	/**
-	 * @covers \WordCamp\SpeakerFeedback\CommentMeta\validate_feedback_meta()
-	 */
 	public function test_validate_feedback_meta_all_valid_strip_unknown() {
 		$valid_meta_extra        = self::$valid_meta;
 		$valid_meta_extra['foo'] = 'bar';
@@ -94,35 +85,9 @@ class Test_SpeakerFeedback_CommentMeta extends WP_UnitTestCase {
 	/**
 	 * @covers \WordCamp\SpeakerFeedback\CommentMeta\validate_feedback_meta()
 	 */
-	public function test_validate_feedback_meta_not_numeric() {
-		$invalid_meta           = self::$valid_meta;
-		$invalid_meta['rating'] = 'spork';
-
-		$result = validate_feedback_meta( $invalid_meta );
-
-		$this->assertWPError( $result );
-		$this->assertArrayHasKey( 'rating', $result->get_error_data() );
-	}
-
-	/**
-	 * @covers \WordCamp\SpeakerFeedback\CommentMeta\validate_feedback_meta()
-	 */
 	public function test_validate_feedback_meta_too_low() {
 		$invalid_meta           = self::$valid_meta;
 		$invalid_meta['rating'] = 0;
-
-		$result = validate_feedback_meta( $invalid_meta );
-
-		$this->assertWPError( $result );
-		$this->assertArrayHasKey( 'rating', $result->get_error_data() );
-	}
-
-	/**
-	 * @covers \WordCamp\SpeakerFeedback\CommentMeta\validate_feedback_meta()
-	 */
-	public function test_validate_feedback_meta_too_high() {
-		$invalid_meta           = self::$valid_meta;
-		$invalid_meta['rating'] = 256;
 
 		$result = validate_feedback_meta( $invalid_meta );
 

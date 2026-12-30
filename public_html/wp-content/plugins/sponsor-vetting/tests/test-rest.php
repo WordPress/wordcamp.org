@@ -373,7 +373,7 @@ class Test_Rest extends Database_TestCase {
 		}
 
 		$notes = array(
-			array( $company_id, 1790000100, 'Checked the <b>site</b>' ),
+			array( $company_id, 1790000100, 'Checked the site' ),
 			array( $events['soon'], 1790000200, 'Asked the camp' ),
 		);
 
@@ -412,7 +412,7 @@ class Test_Rest extends Database_TestCase {
 				'_fields' => 'id,status,event,approved,log',
 			)
 		);
-		$note         = '<p class="sv-log-head"><strong class="sv-log-system">System</strong> added a note</p><div class="sv-log-text">%s</div>';
+		$note         = '<p class="sv-log-head"><strong class="sv-log-system">System</strong> added a note</p><div class="sv-log-text"><p>%s</p>' . "\n" . '</div>';
 		// An event's name ends with its year.
 		$event = static fn( string $title, string $start ): array => array(
 			'name' => $title . ' ' . gmdate( 'Y', strtotime( $start ) ),
@@ -434,7 +434,7 @@ class Test_Rest extends Database_TestCase {
 				'log'           => array(
 					array(
 						'time' => gmdate( 'c', 1790000100 ),
-						'html' => sprintf( $note, 'Checked the &lt;b&gt;site&lt;/b&gt;' ),
+						'html' => sprintf( $note, 'Checked the site' ),
 					),
 				),
 				'sponsorships'  => array(

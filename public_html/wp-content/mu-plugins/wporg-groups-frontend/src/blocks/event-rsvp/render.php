@@ -180,13 +180,13 @@ $rsvp_labels = array_merge(
 		'loading'                    => "\u{2026}",
 		'joinWaitingList'            => __( 'Join waiting list', 'wordcamporg' ),
 		'leaveWaitingList'           => _x( 'Leave waiting list', 'button to give up a place on an event waiting list', 'wordcamporg' ),
-		'rsvp'                       => __( 'RSVP', 'wordcamporg' ),
-		'rsvpNotOpen'                => __( 'RSVPs not open yet', 'wordcamporg' ),
-		'rsvpClosed'                 => __( 'RSVPs closed', 'wordcamporg' ),
-		'joinRsvp'                   => __( 'Join & RSVP', 'wordcamporg' ),
+		'rsvp'                       => __( 'Attend', 'wordcamporg' ),
+		'rsvpNotOpen'                => __( 'Registration not open yet', 'wordcamporg' ),
+		'rsvpClosed'                 => __( 'Registration closed', 'wordcamporg' ),
+		'joinRsvp'                   => __( 'Join & attend', 'wordcamporg' ),
 		'statusAttending'            => __( 'You are attending this event.', 'wordcamporg' ),
 		'statusWaiting'              => __( "You're on the waiting list. If a spot opens up, you'll move to attending automatically.", 'wordcamporg' ),
-		'statusNotAttending'         => __( 'You have not RSVPed to this event.', 'wordcamporg' ),
+		'statusNotAttending'         => __( 'You are not attending this event.', 'wordcamporg' ),
 		'statusTitleAttending'       => __( "You're attending", 'wordcamporg' ),
 		'statusTitleWaiting'         => __( "You're on the waiting list", 'wordcamporg' ),
 		'statusHintWaiting'          => __( "If a spot opens up, you'll move to attending automatically.", 'wordcamporg' ),
@@ -194,14 +194,14 @@ $rsvp_labels = array_merge(
 		'confirmLeaveWaiting'        => __( "You'll lose your place in line.", 'wordcamporg' ),
 		'keepSpot'                   => __( 'Keep my spot', 'wordcamporg' ),
 		'stayOnList'                 => __( 'Stay on the list', 'wordcamporg' ),
-		'cancelRsvp'                 => _x( 'Cancel RSVP', 'button to withdraw attendance from an event', 'wordcamporg' ),
+		'cancelRsvp'                 => _x( 'Not attending', 'button to withdraw attendance from an event', 'wordcamporg' ),
 		'attend'                     => __( 'Attend', 'wordcamporg' ),
-		'emptyAttendees'             => __( 'No attendees yet. Be the first to RSVP!', 'wordcamporg' ),
+		'emptyAttendees'             => __( 'No attendees yet. Be the first to attend!', 'wordcamporg' ),
 		'rsvpSuccessAttending'       => __( 'You are now attending this event.', 'wordcamporg' ),
-		'rsvpSuccessNotAttending'    => __( 'Your RSVP has been canceled.', 'wordcamporg' ),
+		'rsvpSuccessNotAttending'    => __( 'You are no longer attending this event.', 'wordcamporg' ),
 		'rsvpSuccessWaitingList'     => __( 'You have joined the event waiting list.', 'wordcamporg' ),
 		'rsvpSuccessLeftWaitingList' => __( 'You left the waiting list.', 'wordcamporg' ),
-		'rsvpError'                  => __( 'Your RSVP could not be updated. Please try again.', 'wordcamporg' ),
+		'rsvpError'                  => __( 'Your attendance could not be updated. Please try again.', 'wordcamporg' ),
 		'missingAnswers'             => __( 'Please answer the required questions.', 'wordcamporg' ),
 		'answersSaved'               => __( 'Your answers have been saved.', 'wordcamporg' ),
 	)
@@ -621,7 +621,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 							printf(
 								wp_kses(
 									/* translators: %s: login URL */
-									__( '<a href="%s">Log in</a> to RSVP to this event.', 'wordcamporg' ),
+									__( '<a href="%s">Log in</a> to attend this event.', 'wordcamporg' ),
 									array( 'a' => array( 'href' => array() ) )
 								),
 								esc_url( wp_login_url( get_permalink( $event_post_id ) ) )
@@ -637,7 +637,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 					<?php $print_attendee_row( $attendee ); ?>
 				<?php endforeach; ?>
 				<?php if ( empty( $attendees ) && ! $is_past ) : ?>
-					<p class="wporg-event-rsvp__empty"><?php esc_html_e( 'No attendees yet. Be the first to RSVP!', 'wordcamporg' ); ?></p>
+					<p class="wporg-event-rsvp__empty"><?php esc_html_e( 'No attendees yet. Be the first to attend!', 'wordcamporg' ); ?></p>
 				<?php endif; ?>
 
 				<?php // Inside the scrolling list so a long waiting list scrolls with the attendees. Organizers only; see `$waiting_records`. ?>

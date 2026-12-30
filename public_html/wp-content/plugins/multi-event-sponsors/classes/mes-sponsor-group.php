@@ -2,14 +2,14 @@
 /*
  * Register the Sponsor Groups taxonomy and manage camp-side group membership.
  *
- * A group is a curated set of WordCamps a sponsor can target — e.g. a region,
- * "Flagships", or "Top 5 WPCC". Generalizes the legacy single-region model:
- * a camp can belong to multiple groups, and a sponsor maps each group to a
- * sponsorship level (see MES_Sponsor::get_group_sponsorships()).
+ * A group is a curated set of WordCamps a sponsor can target — e.g. "All Events",
+ * "Flagships", or "Top 5 WPCC". A camp can belong to multiple groups, and a
+ * sponsor maps each group to a sponsorship level (see
+ * MES_Sponsor::get_group_sponsorships()). A camp's sponsors come from its groups.
  *
- * Camp-side membership is stored as post meta on the WordCamp post (like the
- * legacy region), NOT as assigned terms — the WordCamp post lives on the
- * central site while the taxonomy belongs to the mes post type.
+ * Camp-side membership is stored as post meta on the WordCamp post, NOT as
+ * assigned terms — the WordCamp post lives on the central site while the
+ * taxonomy belongs to the mes post type.
  */
 
 class MES_Sponsor_Group {
@@ -18,15 +18,16 @@ class MES_Sponsor_Group {
 	public const WCPT_FIELD    = 'Multi-Event Sponsor Groups';
 
 	/**
-	 * Term meta holding a group's camera kit wrangler address, the group-side counterpart of the
-	 * `mes_region_camera_wranglers` option.
+	 * Term meta holding a group's camera kit wrangler address.
 	 */
 	public const CAMERA_WRANGLER_META = 'mes_camera_wrangler_email';
 
 	/**
-	 * Network option that switches the groups on. See is_enabled().
+	 * The Sponsor Groups screen's counts, worked out on the first cell that needs them.
+	 *
+	 * @var array|null { sponsors: int[], camps: array[] }, see render_count_column().
 	 */
-	public const ENABLED_OPTION = 'mes_sponsor_groups_enabled';
+	protected $counts = null;
 
 	/**
 	 * Constructor
@@ -41,43 +42,16 @@ class MES_Sponsor_Group {
 		add_action( self::TAXONOMY_SLUG . '_edit_form_fields', array( $this, 'markup_camera_wrangler_field' ) );
 		add_action( 'create_' . self::TAXONOMY_SLUG,           array( $this, 'save_camera_wrangler' ) );
 		add_action( 'edited_' . self::TAXONOMY_SLUG,           array( $this, 'save_camera_wrangler' ) );
-	}
 
-	/**
-	 * Whether the camp-side group UI is switched on.
-	 *
-	 * Off by default, so merging the group model changes nothing an organizer or
-	 * deputy can see: the field is not offered on the WordCamp screen, saves are
-	 * ignored, and the taxonomy has no admin menu. Once the migration has run, switch
-	 * it on from WP-CLI on Central, with no deploy and no UI toggle:
-	 *
-	 *     wp site option update mes_sponsor_groups_enabled 1
-	 *
-	 * and off again with `wp site option delete mes_sponsor_groups_enabled`. WP-CLI stores
-	 * whatever it is given as a string, so the value goes through wp_validate_boolean(): `0`
-	 * and `false` both mean off. The `mes_sponsor_groups_enabled` filter gets the result and
-	 * has the last word.
-	 *
-	 * It also decides whether groups count at all: while it's off, get_camp_groups() and
-	 * MES_Sponsor::get_group_sponsorships() return nothing, so sponsors come from the regions
-	 * alone. Switching it off restores that read path only: sponsors already propagated
-	 * through groups, and group values organizers saved, stay where they are.
-	 *
-	 * Deliberately checked inside each callback rather than around the
-	 * `add_action()` calls, so the answer doesn't depend on whether a filter was
-	 * registered before this plugin loaded.
-	 *
-	 * @return bool
-	 */
-	public static function is_enabled() {
-		return (bool) apply_filters( 'mes_sponsor_groups_enabled', wp_validate_boolean( get_site_option( self::ENABLED_OPTION, false ) ) );
+		add_filter( 'manage_edit-' . self::TAXONOMY_SLUG . '_columns',  array( $this, 'filter_count_columns' ) );
+		add_filter( 'manage_' . self::TAXONOMY_SLUG . '_custom_column', array( $this, 'render_count_column' ), 10, 3 );
 	}
 
 	/**
 	 * Offer the camp-side group field on the WordCamp admin screen.
 	 *
-	 * Registered from here rather than hardcoded into wcpt's own list so the
-	 * field appears and disappears with `is_enabled()`. wcpt renders and saves
+	 * Registered from here rather than hardcoded into wcpt's own list, so the
+	 * field lives with the rest of the group code. wcpt renders and saves
 	 * unrecognised field types through the `wcpt_metabox_value` and
 	 * `wcpt_metabox_save` actions, which this class already handles, so no
 	 * change to wcpt is needed for the field itself.
@@ -88,10 +62,6 @@ class MES_Sponsor_Group {
 	 * @return array
 	 */
 	public function register_wcpt_field( $keys, $meta_group ) {
-		if ( ! self::is_enabled() ) {
-			return $keys;
-		}
-
 		/*
 		 * `''` is the group wcpt's own save loop asks for -- `metabox_save()`
 		 * calls `meta_keys()` with no argument, which falls through to the
@@ -119,12 +89,8 @@ class MES_Sponsor_Group {
 			'hierarchical' => false,
 			'rewrite'      => array( 'slug' => self::TAXONOMY_SLUG ),
 
-			/*
-			 * Always registered so the data model and queries are stable, but
-			 * it stays out of the menu until the group UI is switched on.
-			 */
-			'show_ui'      => self::is_enabled(),
-			'show_in_menu' => self::is_enabled(),
+			'show_ui'      => true,
+			'show_in_menu' => true,
 		);
 
 		if ( ! taxonomy_exists( self::TAXONOMY_SLUG ) ) {
@@ -135,31 +101,56 @@ class MES_Sponsor_Group {
 	/**
 	 * Get the group term IDs a WordCamp belongs to, for deciding its sponsors.
 	 *
-	 * Empty while the flag is off, so groups only count once they're switched on, and switching
-	 * them off goes back to the regions. Use get_stored_camp_groups() for the saved value itself.
-	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
 	 * @return int[] Unique, non-zero group term IDs.
 	 */
 	public static function get_camp_groups( $wordcamp_id ) {
-		if ( ! self::is_enabled() ) {
-			return array();
-		}
-
-		return self::get_stored_camp_groups( $wordcamp_id );
+		return self::normalize_group_ids( get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true ) );
 	}
 
 	/**
-	 * Get the group term IDs saved for a WordCamp, whether or not the flag is on.
+	 * Get a WordCamp's groups, counting the ones its screen is saving right now.
+	 *
+	 * Status changes fire before `save_post`, so the "added to final schedule" reminders work
+	 * out their recipients before metabox_save() stores the groups picked in the same save.
+	 * While the request is saving this camp, and the current user can change its groups, the
+	 * groups it saves are the camp's groups: the posted ones, or none when the WordCamp screen
+	 * posts no groups field, which is what deselecting every group does. Otherwise, the stored
+	 * ones are, as for Quick Edit, which has no groups field.
 	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
-	 * @return int[] Unique, non-zero group term IDs.
+	 * @return int[] Unique, existing group term IDs while saving; the stored groups otherwise.
 	 */
-	public static function get_stored_camp_groups( $wordcamp_id ) {
-		$raw = get_post_meta( $wordcamp_id, self::CAMP_META_KEY, true );
+	public static function get_camp_groups_including_posted( $wordcamp_id ) {
+		if ( ! class_exists( 'WordCamp_Admin' ) || ! function_exists( 'wcpt_key_to_str' ) ) {
+			return self::get_camp_groups( $wordcamp_id );
+		}
 
+		$post_key = wcpt_key_to_str( self::WCPT_FIELD, 'wcpt_' );
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- read-only; core checks the nonce on every request that saves a post (post.php, inline-save).
+		$this_camp = isset( $_POST['post_ID'] ) && absint( $_POST['post_ID'] ) === absint( $wordcamp_id );
+		$posted    = isset( $_POST[ $post_key ] );
+		$full_save = isset( $_POST['action'] ) && 'editpost' === sanitize_key( wp_unslash( $_POST['action'] ) );
+
+		if ( $this_camp && ( $posted || $full_save ) && ! WordCamp_Admin::is_protected_field( self::WCPT_FIELD ) ) {
+			return $posted ? self::sanitize_group_ids( (array) wp_unslash( $_POST[ $post_key ] ) ) : array();
+		}
+		// phpcs:enable
+
+		return self::get_camp_groups( $wordcamp_id );
+	}
+
+	/**
+	 * Clean up a camp's saved group list.
+	 *
+	 * @param mixed $raw The stored meta value.
+	 *
+	 * @return int[] Unique, non-zero group term IDs; empty if the value isn't a list.
+	 */
+	private static function normalize_group_ids( $raw ) {
 		if ( ! is_array( $raw ) ) {
 			return array();
 		}
@@ -168,11 +159,88 @@ class MES_Sponsor_Group {
 	}
 
 	/**
+	 * Count the published sponsors that have a level in each group.
+	 *
+	 * The same sponsors a camp's list is built from: drafts don't count.
+	 *
+	 * @return int[] Group term ID => number of sponsors. Groups without any are left out.
+	 */
+	public static function count_sponsors_by_group() {
+		$counts   = array();
+		$sponsors = get_posts( array(
+			'post_type'   => MES_Sponsor::POST_TYPE_SLUG,
+			'post_status' => 'publish',
+			'numberposts' => -1,
+		) );
+
+		foreach ( $sponsors as $sponsor ) {
+			foreach ( MES_Sponsor::get_group_sponsorships( $sponsor->ID ) as $group_id => $level_id ) {
+				$group_id = absint( $group_id );
+
+				if ( $group_id && absint( $level_id ) ) {
+					$counts[ $group_id ] = ( $counts[ $group_id ] ?? 0 ) + 1;
+				}
+			}
+		}
+
+		return $counts;
+	}
+
+	/**
+	 * Count the WordCamps in each group: the active ones, and all of them.
+	 *
+	 * Active means one of WordCamp_Loader::get_active_wordcamp_statuses(). All means any status
+	 * but trash, so past and closed camps with groups are included.
+	 *
+	 * @return array Group term ID => array{ active: int, all: int }. Groups without camps are left out.
+	 */
+	public static function count_camps_by_group() {
+		global $wpdb;
+
+		/*
+		 * One query for the one meta key, instead of loading every camp's meta (wordcamp posts
+		 * carry dozens of fields each). No core API reads a meta value across posts without that.
+		 */
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read once per screen load, see above.
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT p.post_status, pm.meta_value
+			FROM {$wpdb->postmeta} pm
+			INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+			WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status <> 'trash'",
+			self::CAMP_META_KEY,
+			WCPT_POST_TYPE_ID
+		) );
+
+		$active_statuses = WordCamp_Loader::get_active_wordcamp_statuses();
+		$counts          = array();
+
+		foreach ( $rows as $row ) {
+			$is_active = in_array( $row->post_status, $active_statuses, true );
+
+			foreach ( self::normalize_group_ids( maybe_unserialize( $row->meta_value ) ) as $group_id ) {
+				if ( ! isset( $counts[ $group_id ] ) ) {
+					$counts[ $group_id ] = array(
+						'active' => 0,
+						'all'    => 0,
+					);
+				}
+
+				++$counts[ $group_id ]['all'];
+
+				if ( $is_active ) {
+					++$counts[ $group_id ]['active'];
+				}
+			}
+		}
+
+		return $counts;
+	}
+
+	/**
 	 * The camera kit wrangler addresses for a WordCamp, from the groups it's in.
 	 *
-	 * The region's wrangler lives in the `mes_region_camera_wranglers` option and is read by
-	 * `MES_Region::get_camera_wranger_from_region()`; this is the same thing for groups, so a
-	 * group-only camp's reminders reach someone. Empty while the flag is off, like the groups.
+	 * Organizer reminders sent to the camera kit wrangler go to these addresses. Groups picked in
+	 * the same save count, as they do for the camp's sponsors.
 	 *
 	 * @param int $wordcamp_id WordCamp post ID (on central).
 	 *
@@ -181,7 +249,7 @@ class MES_Sponsor_Group {
 	public static function get_camera_wranglers_for_camp( $wordcamp_id ) {
 		$addresses = array();
 
-		foreach ( self::get_camp_groups( $wordcamp_id ) as $group_id ) {
+		foreach ( self::get_camp_groups_including_posted( $wordcamp_id ) as $group_id ) {
 			$address = get_term_meta( $group_id, self::CAMERA_WRANGLER_META, true );
 
 			if ( is_email( $address ) ) {
@@ -208,7 +276,7 @@ class MES_Sponsor_Group {
 	 * Save the camera kit wrangler posted from the group's add or edit screen.
 	 *
 	 * A valid address is stored, an empty field clears it, and anything else leaves the stored
-	 * value alone, the same rules `MES_Region::save_meta_fields()` applies.
+	 * value alone.
 	 *
 	 * @param int $term_id
 	 */
@@ -231,6 +299,65 @@ class MES_Sponsor_Group {
 	}
 
 	/**
+	 * Swap core's Count column on the Sponsor Groups screen for Sponsors and Camps.
+	 *
+	 * Core counts assigned terms, and groups aren't assigned: sponsors and camps point at them
+	 * through post meta, so Count read 0 for every group.
+	 *
+	 * @param array $columns Column ID => header.
+	 *
+	 * @return array
+	 */
+	public function filter_count_columns( $columns ) {
+		unset( $columns['posts'] );
+
+		$columns['sponsors'] = __( 'Sponsors', 'wordcamporg' );
+		$columns['camps']    = __( 'Camps', 'wordcamporg' );
+
+		return $columns;
+	}
+
+	/**
+	 * Fill a Sponsors or Camps cell on the Sponsor Groups screen.
+	 *
+	 * @param string $content     The cell content so far.
+	 * @param string $column_name Column ID.
+	 * @param int    $term_id     Group term ID.
+	 *
+	 * @return string
+	 */
+	public function render_count_column( $content, $column_name, $term_id ) {
+		if ( ! in_array( $column_name, array( 'sponsors', 'camps' ), true ) ) {
+			return $content;
+		}
+
+		if ( null === $this->counts ) {
+			$this->counts = array(
+				'sponsors' => self::count_sponsors_by_group(),
+				'camps'    => self::count_camps_by_group(),
+			);
+		}
+
+		$term_id = absint( $term_id );
+
+		if ( 'sponsors' === $column_name ) {
+			return esc_html( number_format_i18n( $this->counts['sponsors'][ $term_id ] ?? 0 ) );
+		}
+
+		$camps = $this->counts['camps'][ $term_id ] ?? array(
+			'active' => 0,
+			'all'    => 0,
+		);
+
+		return esc_html( sprintf(
+			/* translators: 1: number of active WordCamps in the group, 2: number of WordCamps in the group, in any status. */
+			__( '%1$s active (%2$s in all)', 'wordcamporg' ),
+			number_format_i18n( $camps['active'] ),
+			number_format_i18n( $camps['all'] )
+		) );
+	}
+
+	/**
 	 * Render the group multi-select for the WordCamp Post Type plugin
 	 *
 	 * @param string $key
@@ -238,18 +365,20 @@ class MES_Sponsor_Group {
 	 * @param string $field_name
 	 */
 	public function render_group_picker( $key, $value, $field_name ) {
-		if ( self::WCPT_FIELD !== $key || ! self::is_enabled() ) {
+		if ( self::WCPT_FIELD !== $key ) {
 			return;
 		}
 
 		global $post;
 
-		$groups    = get_terms( array(
+		$groups       = get_terms( array(
 			'taxonomy'   => self::TAXONOMY_SLUG,
 			'hide_empty' => false,
 		) );
-		$selected  = self::get_camp_groups( $post->ID );
-		$protected = WordCamp_Admin::is_protected_field( $key );
+		$selected     = self::get_camp_groups( $post->ID );
+		$protected    = WordCamp_Admin::is_protected_field( $key );
+		$site_id      = get_post_meta( $post->ID, '_site_id', true );
+		$cb_push_name = wcpt_key_to_str( 'push-mes-sponsors', 'wcpt_' );
 
 		require dirname( __DIR__ ) . '/views/template-group-picker.php';
 	}
@@ -262,7 +391,7 @@ class MES_Sponsor_Group {
 	 * @param int    $post_id
 	 */
 	public function save_group_picker( $key, $value, $post_id ) {
-		if ( self::WCPT_FIELD !== $key || ! self::is_enabled() ) {
+		if ( self::WCPT_FIELD !== $key ) {
 			return;
 		}
 

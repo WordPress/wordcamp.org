@@ -61,6 +61,7 @@ const MAX_ANSWER_LENGTH = 500;
  */
 function bootstrap(): void {
 	add_filter( 'rest_endpoints', __NAMESPACE__ . '\guard_gatherpress_rsvp_route' );
+	add_filter( 'gpre_rsvp_allowed', __NAMESPACE__ . '\guard_recurring_rsvp_route', 10, 3 );
 	add_filter( 'gatherpress_rsvp_form_schemas', __NAMESPACE__ . '\keep_schema', 10, 2 );
 }
 
@@ -147,18 +148,47 @@ function guard_gatherpress_rsvp_route( array $endpoints ): array {
  * @return true|\WP_Error True when the request is fine to proceed.
  */
 function rsvp_answers_satisfied( $request ) {
-	if ( ! in_array( sanitize_key( (string) $request->get_param( 'status' ) ), array( 'attending', 'waiting_list' ), true ) ) {
+	return check_answers(
+		(int) $request->get_param( 'post_id' ),
+		sanitize_key( (string) $request->get_param( 'status' ) ),
+		(int) $request->get_param( 'user_id' )
+	);
+}
+
+/**
+ * Hold the recurring events route's RSVP to the same required questions.
+ *
+ * It runs once the date is in context, so the answers checked are the ones
+ * stored on that date's RSVP.
+ *
+ * @param true|\WP_Error $allowed Whether another check already refused it.
+ * @param int            $post_id Series post ID.
+ * @param string         $status  Requested RSVP status.
+ * @return true|\WP_Error True when the RSVP may be saved.
+ */
+function guard_recurring_rsvp_route( $allowed, int $post_id, string $status ) {
+	return true === $allowed ? check_answers( $post_id, $status ) : $allowed;
+}
+
+/**
+ * Whether an RSVP would leave required questions unanswered.
+ *
+ * @param int    $post_id Event post ID.
+ * @param string $status  Requested RSVP status.
+ * @param int    $user_id User the RSVP is for. Defaults to the current user.
+ * @return true|\WP_Error True when the RSVP is fine to proceed.
+ */
+function check_answers( int $post_id, string $status, int $user_id = 0 ) {
+	if ( ! in_array( $status, array( 'attending', 'waiting_list' ), true ) ) {
 		return true;
 	}
 
-	$post_id   = (int) $request->get_param( 'post_id' );
 	$questions = $post_id ? get_questions( $post_id ) : array();
 
 	if ( ! $questions ) {
 		return true;
 	}
 
-	$user_id = (int) $request->get_param( 'user_id' );
 	$user_id = $user_id ? $user_id : get_current_user_id();
 	$missing = get_missing_required( $questions, get_user_answers( $post_id, $user_id ) );
 

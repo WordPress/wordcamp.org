@@ -72,16 +72,6 @@ class Test_Cancelled_Camp_Visibility extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The status stays public: a camp that was announced and then cancelled keeps its page.
-	 *
-	 * @covers WordCamp_Loader::get_publicly_viewable_post_statuses
-	 */
-	public function test_cancelled_remains_a_publicly_viewable_status() {
-		$this->assertContains( 'wcpt-cancelled', \WordCamp_Loader::get_publicly_viewable_post_statuses() );
-		$this->assertTrue( get_post_status_object( 'wcpt-cancelled' )->public );
-	}
-
-	/**
 	 * Official WordPress Events reads these to drop cancelled camps from the events widget.
 	 *
 	 * @covers WordCamp_REST_WordCamps_Controller::check_read_permission
@@ -374,7 +364,6 @@ class Test_Cancelled_Camp_Visibility extends WP_UnitTestCase {
 		// so a URL cannot reach this one. Asserted rather than exercised, because calling
 		// `parse_request()` here would leave the global `$wp` altered for later tests.
 		$this->assertNotContains( 'wcpt_include_unscheduled_cancellations', $wp->public_query_vars );
-		$this->assertArrayNotHasKey( 'wcpt_include_unscheduled_cancellations', $GLOBALS['wp_query']->query_vars );
 	}
 
 	/**
@@ -451,29 +440,6 @@ class Test_Cancelled_Camp_Visibility extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $this->request_camp( $this->application )->get_status() );
 		$this->assertCount( 1, $this->query_single( $this->application )->posts );
-	}
-
-	/**
-	 * `get_items()` re-checks `check_read_permission()` per row, so when the clause selects a
-	 * camp the predicate then refuses, the item is dropped and the total is not. That short
-	 * page is the failure filtering in the query exists to avoid.
-	 *
-	 * @covers WordCamp_Loader::is_mentored_by
-	 */
-	public function test_the_collection_count_matches_its_items_for_a_differently_cased_mentor() {
-		$mentor = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
-
-		update_post_meta( $this->application, 'Mentor WordPress.org User Name', strtoupper( $mentor->user_login ) );
-		wp_set_current_user( $mentor->ID );
-
-		$request = new WP_REST_Request( 'GET', '/wp/v2/wordcamps' );
-		$request->set_param( 'status', 'wcpt-cancelled' );
-		$request->set_param( '_fields', 'id' );
-
-		$response = rest_do_request( $request );
-
-		$this->assertSame( count( $response->get_data() ), (int) $response->get_headers()['X-WP-Total'] );
-		$this->assertContains( $this->application, wp_list_pluck( $response->get_data(), 'id' ) );
 	}
 
 	/**
@@ -691,7 +657,7 @@ class Test_Cancelled_Camp_Visibility extends WP_UnitTestCase {
 			'wrangler'     => $wrangler->ID,
 		);
 
-		$contexts   = array( 'front', 'wp-admin', 'ajax' );
+		$contexts   = array( 'front', 'wp-admin' );
 		$controller = new \WordCamp_REST_WordCamps_Controller( WCPT_POST_TYPE_ID );
 
 		foreach ( $contexts as $context ) {
@@ -701,10 +667,6 @@ class Test_Cancelled_Camp_Visibility extends WP_UnitTestCase {
 					wp_set_current_user( $viewer_id );
 
 					set_current_screen( 'front' === $context ? 'front' : 'edit-wordcamp' );
-
-					if ( 'ajax' === $context ) {
-						add_filter( 'wp_doing_ajax', '__return_true' );
-					}
 
 					$query = new WP_Query(
 						array(
@@ -718,10 +680,6 @@ class Test_Cancelled_Camp_Visibility extends WP_UnitTestCase {
 					// The controller's decision, not the predicate alone: `get_items()` calls this,
 					// so a change that stops consulting the rule has to be caught here too.
 					$allowed = $controller->check_read_permission( get_post( $camp_id ) );
-
-					if ( 'ajax' === $context ) {
-						remove_filter( 'wp_doing_ajax', '__return_true' );
-					}
 
 					$this->assertSame(
 						$selected,

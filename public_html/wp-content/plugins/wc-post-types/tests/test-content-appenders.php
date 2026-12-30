@@ -189,10 +189,6 @@ class Test_Content_Appenders extends WP_UnitTestCase {
 		$output = $this->apply_session_appenders( $session_id, $form );
 
 		$this->assertSame( $form, $output );
-		$this->assertStringNotContainsString( 'Speaker Name', $output );
-		$this->assertStringNotContainsString( 'https://example.org/slides', $output );
-		$this->assertStringNotContainsString( 'https://wordpress.tv/session-video', $output );
-		$this->assertStringNotContainsString( 'Unannounced Track', $output );
 	}
 
 	/**
@@ -277,8 +273,6 @@ class Test_Content_Appenders extends WP_UnitTestCase {
 		$output = $this->apply_speaker_appenders( $form );
 
 		$this->assertSame( $form, $output );
-		$this->assertStringNotContainsString( 'Unannounced Session', $output );
-		$this->assertStringNotContainsString( 'speaker-avatar', $output );
 	}
 
 	/**

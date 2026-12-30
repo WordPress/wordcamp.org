@@ -460,11 +460,10 @@ class WordCamp_New_Site {
 			return;
 		}
 
-		// A sponsor region or group membership is required so we can import the relevant sponsors and levels.
-		$sponsor_region = get_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', true );
+		// A sponsor group is required so we can import the relevant sponsors and levels.
 		$sponsor_groups = class_exists( 'MES_Sponsor_Group' ) ? MES_Sponsor_Group::get_camp_groups( $wordcamp_id ) : array();
-		if ( ! $sponsor_region && ! $sponsor_groups ) {
-			Logger\log( 'return_no_region', compact( 'wordcamp_id', 'sponsor_region', 'sponsor_groups' ) );
+		if ( ! $sponsor_groups ) {
+			Logger\log( 'return_no_region', compact( 'wordcamp_id', 'sponsor_groups' ) );
 			return;
 		}
 
@@ -581,11 +580,8 @@ class WordCamp_New_Site {
 			return;
 		}
 
-		// A sponsor region or group membership is required so we can import the relevant sponsors and levels.
-		$has_region = (bool) get_post_meta( $wordcamp_id, 'Multi-Event Sponsor Region', true );
-		$has_groups = class_exists( 'MES_Sponsor_Group' ) && MES_Sponsor_Group::get_camp_groups( $wordcamp_id );
-
-		if ( ! $has_region && ! $has_groups ) {
+		// A sponsor group is required so we can import the relevant sponsors and levels.
+		if ( ! class_exists( 'MES_Sponsor_Group' ) || ! MES_Sponsor_Group::get_camp_groups( $wordcamp_id ) ) {
 			return;
 		}
 
@@ -594,7 +590,7 @@ class WordCamp_New_Site {
 			return;
 		}
 
-		if ( WordCamp_Admin::is_protected_field( 'Multi-Event Sponsor Region' ) ) {
+		if ( WordCamp_Admin::is_protected_field( MES_Sponsor_Group::WCPT_FIELD ) ) {
 			return;
 		}
 

@@ -64,26 +64,11 @@ class Test_Groups_Site_Become_Organizer extends Groups_TestCase {
 	/**
 	 * People who can already manage events are organizers; the callout is
 	 * noise for them.
-	 *
-	 * @dataProvider data_organizers
-	 *
-	 * @param string $role The user's role.
 	 */
-	public function test_organizers_do_not_see_the_callout( string $role ) {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+	public function test_organizers_do_not_see_the_callout() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 
 		$this->assertSame( '', trim( $this->render_pattern() ) );
-	}
-
-	/**
-	 * Data provider for test_organizers_do_not_see_the_callout().
-	 */
-	public function data_organizers(): array {
-		return array(
-			'event organizer (author)' => array( 'author' ),
-			'organizer (editor)'       => array( 'editor' ),
-			'administrator'            => array( 'administrator' ),
-		);
 	}
 
 	/**

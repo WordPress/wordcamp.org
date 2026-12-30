@@ -19,7 +19,7 @@ WP_CORE_DIR=${WP_CORE_DIR-$TMPDIR/wordpress/}
 
 download() {
     if [ `which curl` ]; then
-        curl -sf "$1" > "$2";
+        curl -sfL --retry 5 --retry-all-errors "$1" > "$2";
     elif [ `which wget` ]; then
         wget -nv -O "$2" "$1"
     fi
@@ -101,20 +101,27 @@ install_test_suite() {
 
 	# set up testing suite if it doesn't yet exist
 	if [ ! -d $WP_TESTS_DIR ]; then
-		# A shallow, sparse clone that fetches file contents only for these two directories, and needs no svn.
+		# A shallow, sparse clone that fetches file contents only for these paths, and needs no svn.
 		local CLONE_DIR=$TMPDIR/wordpress-develop
 		rm -rf $CLONE_DIR
 		git init --quiet $CLONE_DIR
-		git -C $CLONE_DIR sparse-checkout set --no-cone /tests/phpunit/includes/ /tests/phpunit/data/
-		git -C $CLONE_DIR fetch --quiet --depth=1 --filter=blob:none https://github.com/WordPress/wordpress-develop.git "$WP_TESTS_REF"
+		git -C $CLONE_DIR sparse-checkout set --no-cone /tests/phpunit/includes/ /tests/phpunit/data/ /wp-tests-config-sample.php
+		for attempt in 1 2 3; do
+			git -C $CLONE_DIR fetch --quiet --depth=1 --filter=blob:none https://github.com/WordPress/wordpress-develop.git "$WP_TESTS_REF" && break
+			sleep 5
+		done
 		git -C $CLONE_DIR -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 		mkdir -p $WP_TESTS_DIR
-		mv $CLONE_DIR/tests/phpunit/includes $CLONE_DIR/tests/phpunit/data $WP_TESTS_DIR/
+		mv $CLONE_DIR/tests/phpunit/includes $CLONE_DIR/tests/phpunit/data $CLONE_DIR/wp-tests-config-sample.php $WP_TESTS_DIR/
 		rm -rf $CLONE_DIR
 	fi
 
 	if [ ! -f wp-tests-config.php ]; then
-		download https://raw.githubusercontent.com/WordPress/wordpress-develop/${WP_TESTS_REF}/wp-tests-config-sample.php "$WP_TESTS_DIR"/wp-tests-config.php
+		# Test suites installed before the clone included this file don't have it.
+		if [ ! -s "$WP_TESTS_DIR"/wp-tests-config-sample.php ]; then
+			download https://raw.githubusercontent.com/WordPress/wordpress-develop/${WP_TESTS_REF}/wp-tests-config-sample.php "$WP_TESTS_DIR"/wp-tests-config-sample.php
+		fi
+		cp "$WP_TESTS_DIR"/wp-tests-config-sample.php "$WP_TESTS_DIR"/wp-tests-config.php
 		# remove all forward slashes in the end
 		WP_CORE_DIR=$(echo $WP_CORE_DIR | sed "s:/\+$::")
 		sed $ioption "s:dirname( __FILE__ ) . '/src/':'$WP_CORE_DIR/':" "$WP_TESTS_DIR"/wp-tests-config.php

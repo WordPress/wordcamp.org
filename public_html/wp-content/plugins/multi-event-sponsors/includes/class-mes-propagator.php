@@ -84,7 +84,7 @@ class MES_Propagator {
 
 			++$summary['camps_scanned'];
 
-			// The group-aware join decides who belongs on this camp (groups + legacy region),
+			// The group-aware join decides who belongs on this camp (from its groups),
 			// and at which level, the same call site creation makes.
 			$desired_sponsors = array();
 

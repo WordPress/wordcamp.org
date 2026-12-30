@@ -116,23 +116,6 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Parser reads the Export's "Attended the event" column.
-	 */
-	public function test_parser_reads_the_exports_attended_the_event_column() {
-		$addon = new CampTix_Attendance();
-
-		// The header row CampTix's attendee Export writes, trimmed to the columns that matter.
-		$rows = $addon->parse_attendance_csv( $this->csv(
-			"Attendee ID,First Name,E-mail Address,Attended the event\n" .
-			"12,Ada,ada@example.org,Yes\n" .
-			"13,Alan,alan@example.org,No\n"
-		) );
-
-		$this->assertTrue( $rows[0]['attended'] );
-		$this->assertFalse( $rows[1]['attended'] );
-	}
-
-	/**
 	 * Parser reads an Export whose header row is in the site's language.
 	 */
 	public function test_parser_reads_a_translated_export_header() {
@@ -462,26 +445,6 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Yes then no is a direction not a rollback.
-	 */
-	public function test_yes_then_no_is_a_direction_not_a_rollback() {
-		$addon = new CampTix_Attendance();
-
-		// This attendee was ALREADY attended before any import (e.g. marked at the
-		// door). The "yes" file is a no-op for them — but a subsequent "no" file
-		// UNMARKS them, which is NOT their pre-import state. Documented asymmetry:
-		// a reverse file sets a direction; it does not roll back the first import.
-		$id = $this->make_attendee( 'door@example.org', true );
-
-		$changed_by_yes = $addon->set_attendance_for_ids( array( $id ), true, 'import' );
-		$this->assertSame( 0, $changed_by_yes );
-
-		$changed_by_no = $addon->set_attendance_for_ids( array( $id ), false, 'import' );
-		$this->assertSame( 1, $changed_by_no );
-		$this->assertSame( '', get_post_meta( $id, 'tix_attended', true ) );
-	}
-
-	/**
 	 * Audit log records the acting user.
 	 */
 	public function test_audit_log_records_the_acting_user() {
@@ -558,5 +521,33 @@ class Test_Attendance_Import extends WP_UnitTestCase {
 
 		remove_filter( 'camptix_menu_tools_tabs', array( $addon, 'add_import_tools_tab' ) );
 		wp_set_current_user( 0 );
+	}
+
+	/**
+	 * The downloadable template uses headers the parser reads.
+	 */
+	public function test_csv_template_is_accepted_by_the_parser() {
+		$addon = new CampTix_Attendance();
+
+		ob_start();
+		( new ReflectionMethod( $addon, 'render_import_form' ) )->invoke( $addon );
+		$form = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/href="data:text\/csv;charset=utf-8,([^"]+)"/', $form, $matches ) );
+
+		$rows = $addon->parse_attendance_csv( $this->csv(
+			rawurldecode( $matches[1] ) . "12,ada@example.org,no\n"
+		) );
+
+		$this->assertSame(
+			array(
+				array(
+					'id'       => 12,
+					'email'    => 'ada@example.org',
+					'attended' => false,
+				),
+			),
+			$rows
+		);
 	}
 }

@@ -51,14 +51,14 @@ export default function RemoveMemberModal( { member, onClose, onRemoved } ) {
 				{},
 				sprintf(
 					/* translators: %s: member name. */
-					__( 'Remove %s from this group? Their RSVPs to upcoming events will be canceled.', 'wordcamporg' ),
+					__( 'Remove %s from this group? They will no longer be attending its upcoming events.', 'wordcamporg' ),
 					member.name
 				)
 			),
 			h( CheckboxControl, {
 				label: __( 'Also ban them from this group', 'wordcamporg' ),
 				help: __(
-					"They won't be able to join again or RSVP to this group's events until an organizer lifts the ban.",
+					"They won't be able to join again or attend this group's events until an organizer lifts the ban.",
 					'wordcamporg'
 				),
 				checked: ban,

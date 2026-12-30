@@ -7,6 +7,7 @@ defined( 'WPINC' ) || die();
 require_once __DIR__ . '/inc/events-query.php';
 require_once __DIR__ . '/inc/city-landing-pages.php';
 require_once __DIR__ . '/inc/feeds.php';
+require_once __DIR__ . '/inc/scripts.php';
 require_once __DIR__ . '/inc/stats.php';
 
 // Block files.

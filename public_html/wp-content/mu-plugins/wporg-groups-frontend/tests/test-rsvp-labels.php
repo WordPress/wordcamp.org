@@ -28,7 +28,7 @@ class Test_Groups_RSVP_Labels extends WP_UnitTestCase {
 	 */
 	public function data_count_labels(): array {
 		return array(
-			'nobody yet'                 => array( 0, false, 'Be the first to RSVP' ),
+			'nobody yet'                 => array( 0, false, 'Be the first to attend' ),
 			'one other person'           => array( 1, false, '1 going' ),
 			'several other people'       => array( 14, false, '14 going' ),
 			'you, alone'                 => array( 1, true, 'First one in' ),

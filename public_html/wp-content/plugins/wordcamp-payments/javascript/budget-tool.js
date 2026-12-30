@@ -133,6 +133,12 @@ window.wcb = window.wcb || { models: {}, input: [] };
 				data[ 'per_person' ]   = ( attendees && days ) ? data[ 'expenses' ] / attendees.get( 'value' ) / days.get( 'value' ) : 0;
 			}
 
+			var rate = wcb.usdRate();
+
+			_.each( [ 'income', 'expenses', 'variance', 'per_person' ], function( key ) {
+				data[ key + '_usd' ] = rate ? data[ key ] / rate : 0;
+			} );
+
 			data = _.mapObject( data, function( v, k ) {
 				if ( k == 'variance_raw' ) {
 					return v;
@@ -143,6 +149,15 @@ window.wcb = window.wcb || { models: {}, input: [] };
 					maximumFractionDigits : 2,
 				} );
 			} );
+
+			data.show_usd = !! rate;
+			data.currency = wcb.currencyCode();
+			data.rate     = rate ? '1 ' + data.currency + ' = ' + ( 1 / rate ).toLocaleString( 'en-US', {
+				minimumFractionDigits : 4,
+				maximumFractionDigits : 4,
+			} ) + ' USD' : '';
+
+			$( '.wcb-budget-tool' ).toggleClass( 'wcb-show-usd', data.show_usd );
 
 			this.template = _.template( $( '#wcb-tmpl-summary' ).html(), null, template_options );
 			this.$el.html( this.template( data ) );
@@ -240,6 +255,10 @@ window.wcb = window.wcb || { models: {}, input: [] };
 				minimumFractionDigits : 2,
 				maximumFractionDigits : 2,
 			} );
+			data.usdFormatted        = wcb.usdRate() ? ( data.realAmount / wcb.usdRate() ).toLocaleString( 'en-US', {
+				minimumFractionDigits : 2,
+				maximumFractionDigits : 2,
+			} ) : '';
 			data.linkLabel           = this.model.getLinkLabel();
 			data.linkHasValue        = this.model.linkHasValue();
 
@@ -403,6 +422,19 @@ window.wcb = window.wcb || { models: {}, input: [] };
 			return this;
 		},
 	} );
+
+	wcb.currencyCode = function() {
+		var currency = wcb.table.collection.findWhere( { type: 'meta', name: 'currency' } );
+
+		return currency ? currency.get( 'value' ) : '';
+	};
+
+	// Units of the budget's currency per US dollar, or 0 when there's nothing to convert.
+	wcb.usdRate = function() {
+		var code = wcb.currencyCode();
+
+		return 'USD' !== code && wcb.usdRates[ code ] ? wcb.usdRates[ code ] : 0;
+	};
 
 	// Decode HTML entities in category names
 	_.each( wcb.categories, function( name, slug, list ) {

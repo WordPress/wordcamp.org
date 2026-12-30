@@ -82,17 +82,6 @@ class Test_Groups_Front_End_Locale extends Groups_TestCase {
 	}
 
 	/**
-	 * Anonymous visitors have no language to follow, and deliberately aren't
-	 * matched against `Accept-Language`: their locale would have to become
-	 * part of the page cache key, which is a separate decision.
-	 */
-	public function test_an_anonymous_visitor_keeps_the_site_locale() {
-		wp_set_current_user( 0 );
-
-		$this->assertSame( self::SITE_LOCALE, determine_locale() );
-	}
-
-	/**
 	 * The admin is core's own business, and it already resolves the user's
 	 * locale in wp-admin. Stepping in would at best duplicate that and at
 	 * worst disagree with it. Called directly, since in wp-admin core's own

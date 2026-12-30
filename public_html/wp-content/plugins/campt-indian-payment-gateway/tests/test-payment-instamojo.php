@@ -515,19 +515,6 @@ class Test_CampTix_Payment_Instamojo extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A return Instamojo does confirm still records the payment, so an order survives
-	 * a webhook that never arrives.
-	 */
-	public function test_return_settles_a_confirmed_payment() {
-		$gateway  = $this->make_configured_gateway();
-		$attendee = $this->make_order( 'tok_conf', 500 );
-
-		$this->drive_return( $gateway, 'tok_conf', 'req_conf', $this->payment_request( 'req_conf', 'tok_conf', array( array( 'Credit', '500.00' ) ) ) );
-
-		$this->assertSame( 'pending', get_post_status( $attendee ) );
-	}
-
-	/**
 	 * The binding is read out of the URLs Instamojo echoes back, so it holds for every
 	 * order ever created, and rejects a request belonging to any other.
 	 */

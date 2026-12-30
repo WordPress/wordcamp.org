@@ -164,6 +164,11 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				$request->set_body_params( array( 'checked_in' => true ) );
 				return $request;
 
+			case 'POST /event/{id}/check-in/all':
+				$this->make_event_past();
+				( new \GatherPress\Core\Rsvp\Rsvp( $this->event_id ) )->save( $this->actors['member'], 'attending' );
+				return new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/check-in/all' );
+
 			case 'POST /event/{id}/walk-in':
 				$this->make_event_past();
 				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/walk-in' );
@@ -200,6 +205,14 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 			case 'POST /group-info':
 				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/group-info' );
 				$request->set_body_params( array( 'title' => 'Authorization Matrix Group' ) );
+				return $request;
+
+			case 'GET /local-sponsors':
+				return new WP_REST_Request( 'GET', '/wporg-groups/v1/local-sponsors' );
+
+			case 'POST /local-sponsors':
+				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/local-sponsors' );
+				$request->set_body_params( array( 'sponsors' => array( array( 'name' => 'Authorization Matrix Venue' ) ) ) );
 				return $request;
 
 			case 'GET /members':
@@ -355,6 +368,13 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				'organiser'       => 200,
 				'outsider'        => 403,
 			),
+			'POST /event/{id}/check-in/all' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
 			'POST /event/{id}/walk-in' => array(
 				'anonymous'       => 401,
 				'member'          => 403,
@@ -411,6 +431,22 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				'outsider'        => 403,
 			),
 			'POST /group-info' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
+
+			// Local sponsors: the same gate as the other group settings (#2659).
+			'GET /local-sponsors' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
+			'POST /local-sponsors' => array(
 				'anonymous'       => 401,
 				'member'          => 403,
 				'event_organiser' => 403,

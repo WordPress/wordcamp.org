@@ -357,16 +357,42 @@ class Test_Sponsor_ROI_Integration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `get_data` filters by `mes_id`.
+	 * A sponsor post linked to an agreement case by case (`wp mes link-sponsor`) rolls up into
+	 * that agreement's portfolio, like a pushed copy does.
 	 */
-	public function test_get_data_filters_by_mes_id() {
+	public function test_get_data_rolls_up_a_linked_flagship_post() {
+		$report  = $this->stubbed_report();
+		$site_id = $report->test_camp[1];
+
+		switch_to_blog( $site_id );
+
+		$sponsor = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'publish',
+			'post_title'  => 'Flagship Sponsor',
+		) );
+		update_post_meta( $sponsor, Sponsor_ROI::LINKED_AGREEMENT_META, 9 );
+
+		restore_current_blog();
+
+		$rows = $report->get_data();
+
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 9, $rows[0]['mes_id'] );
+		$this->assertSame( '9', $rows[0]['rollup_key'] );
+	}
+
+	/**
+	 * The agreement filter finds linked posts as well as pushed copies.
+	 */
+	public function test_get_data_mes_filter_matches_linked_posts() {
 		$report  = $this->stubbed_report();
 		$site_id = $report->test_camp[1];
 
 		$filtered            = new Stubbed_Sponsor_ROI(
 			'2024-01-01',
 			'2024-12-31',
-			4242,
+			9,
 			array(
 				'cache_data' => false,
 				'public'     => false,
@@ -376,12 +402,19 @@ class Test_Sponsor_ROI_Integration extends WP_UnitTestCase {
 
 		switch_to_blog( $site_id );
 
-		$match = self::factory()->post->create( array(
+		$pushed = self::factory()->post->create( array(
 			'post_type'   => 'wcb_sponsor',
 			'post_status' => 'publish',
-			'post_title'  => 'Matching Global Sponsor',
+			'post_title'  => 'Pushed Copy',
 		) );
-		update_post_meta( $match, '_mes_id', 4242 );
+		update_post_meta( $pushed, '_mes_id', 9 );
+
+		$linked = self::factory()->post->create( array(
+			'post_type'   => 'wcb_sponsor',
+			'post_status' => 'publish',
+			'post_title'  => 'Linked Flagship Post',
+		) );
+		update_post_meta( $linked, Sponsor_ROI::LINKED_AGREEMENT_META, 9 );
 
 		$other = self::factory()->post->create( array(
 			'post_type'   => 'wcb_sponsor',
@@ -392,9 +425,13 @@ class Test_Sponsor_ROI_Integration extends WP_UnitTestCase {
 
 		restore_current_blog();
 
-		$rows = $filtered->get_data();
+		$data  = $filtered->get_data();
+		$names = wp_list_pluck( $data, 'sponsor_name' );
+		sort( $names );
 
-		$this->assertCount( 1, $rows );
-		$this->assertSame( 'Matching Global Sponsor', $rows[0]['sponsor_name'] );
+		$this->assertSame( array( 'Linked Flagship Post', 'Pushed Copy' ), $names );
+
+		// Both posts are at one camp, so its reach counts once in the agreement's portfolio.
+		$this->assertSame( 1, $filtered->compile_report_data( $data )['9']['totals']['camp_count'] );
 	}
 }

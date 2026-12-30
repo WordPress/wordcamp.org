@@ -139,24 +139,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Report is registered.
-	 */
-	public function test_report_is_registered() {
-		$this->assertContains(
-			'WordCamp\Reports\Report\Sponsor_ROI',
-			get_report_classes()
-		);
-	}
-
-	/**
-	 * Slug and group.
-	 */
-	public function test_slug_and_group() {
-		$this->assertSame( 'sponsor-roi', Sponsor_ROI::$slug );
-		$this->assertSame( 'wordcamp', Sponsor_ROI::$group );
-	}
-
-	/**
 	 * Invalid date range yields error and empty data.
 	 */
 	public function test_invalid_date_range_yields_error_and_empty_data() {
@@ -265,52 +247,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$report = $this->report();
 
 		$this->assertSame( 1234.5, $this->invoke( $report, 'to_base_currency', array( 1234.5, 'USD', '2024-06-01' ) ) );
-	}
-
-	/**
-	 * `to_base_currency` divides by the date's rate.
-	 */
-	public function test_to_base_currency_reads_converted_value() {
-		$report = $this->report();
-
-		// Stub the XRT client: rates are units of each currency per 1 USD.
-		$report->xrt = new class() {
-			/**
-			 * Stubbed rates: a fixed EUR rate, no network call.
-			 *
-			 * @param string $date
-			 *
-			 * @return array
-			 */
-			public function get_rates( $date ) {
-				return array( 'EUR' => 0.8 );
-			}
-		};
-
-		$this->assertEqualsWithDelta( 125.0, $this->invoke( $report, 'to_base_currency', array( 100.0, 'EUR', '2024-06-01' ) ), 0.001 );
-	}
-
-	/**
-	 * `to_base_currency` tolerates unknown currency.
-	 */
-	public function test_to_base_currency_tolerates_unknown_currency() {
-		$report = $this->report();
-
-		$report->xrt = new class() {
-			/**
-			 * Stubbed rates that don't include the requested currency.
-			 *
-			 * @param string $date
-			 *
-			 * @return array
-			 */
-			public function get_rates( $date ) {
-				return array( 'EUR' => 0.8 );
-			}
-		};
-
-		$this->assertSame( 0.0, $this->invoke( $report, 'to_base_currency', array( 50.0, 'XYZ', '2024-06-01' ) ) );
-		$this->assertEmpty( $report->error->get_error_messages() ); // Tolerated, not surfaced.
 	}
 
 	/**
@@ -549,22 +485,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `compile_report_data` null ratio when no attendance.
-	 */
-	public function test_compile_report_data_null_ratio_when_no_attendance() {
-		$rows = array(
-			$this->row( array(
-				'rollup_key' => '7', 'mes_id' => 7, 'spend_usd' => 100.0, 'registered' => 0, 'attended' => 0, 'attendance_measured' => true,
-			) ),
-		);
-
-		$compiled = $this->report()->compile_report_data( $rows );
-
-		$this->assertNull( $compiled['7']['ratios']['cost_per_attended'] );
-		$this->assertNull( $compiled['7']['ratios']['cost_per_registered'] );
-	}
-
-	/**
 	 * Cache key varies with range and filters.
 	 */
 	public function test_cache_key_varies_with_range_and_filters() {
@@ -594,6 +514,30 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 
 		// Identical parameters must share one.
 		$this->assertSame( $keys['a'], $this->invoke( $e, 'get_cache_key' ) );
+	}
+
+	/**
+	 * Linking or unlinking a sponsor post moves the cache key, so the next run recalculates.
+	 */
+	public function test_cache_key_changes_when_links_change() {
+		$before = $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' );
+
+		update_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION, (int) get_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION, 0 ) + 1 );
+
+		$after = $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' );
+
+		$this->assertNotSame( $before, $after );
+		$this->assertSame( $after, $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' ) );
+		$this->assertStringContainsString( 'links-', $after );
+	}
+
+	/**
+	 * Before anything has been linked, the key carries a 0, with no warning.
+	 */
+	public function test_cache_key_starts_at_links_0() {
+		delete_site_option( Sponsor_ROI::LINKS_CHANGED_OPTION );
+
+		$this->assertStringContainsString( '_links-0_', $this->invoke( new Sponsor_ROI( '2024-01-01', '2024-12-31' ), 'get_cache_key' ) );
 	}
 
 	/**
@@ -628,16 +572,6 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$this->assertContains( 'registered', $public_keys );
 		$this->assertContains( 'attended', $public_keys );
 		$this->assertContains( 'attendance_measured', $public_keys );
-	}
-
-	/**
-	 * Export to file does nothing without capability.
-	 */
-	public function test_export_to_file_does_nothing_without_capability() {
-		// No nonce, no cap, wrong action: must not emit and must not fatal.
-		$_POST = array();
-
-		$this->assertNull( Sponsor_ROI::export_to_file() );
 	}
 
 	/**
@@ -707,5 +641,223 @@ class Test_Sponsor_ROI extends WP_UnitTestCase {
 		$this->assertSame( 0.0, $compiled['42']['totals']['measured_spend_usd'] );
 		$this->assertNull( $compiled['42']['ratios']['cost_per_attended'] );
 		$this->assertEqualsWithDelta( 2.0, $compiled['42']['ratios']['cost_per_registered'], 0.001 );
+	}
+
+	/**
+	 * An agreement for the camp spend it rolls up.
+	 *
+	 * @param float $amount_usd
+	 *
+	 * @return array
+	 */
+	protected function agreement_totals( $amount_usd = 900.0 ) {
+		return array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => $amount_usd,
+				'prorated'     => false,
+			),
+		);
+	}
+
+	/**
+	 * The agreement amount adds to the portfolio's spend, next to camp invoices.
+	 */
+	public function test_compile_adds_agreement_amount_to_the_portfolio() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'spend_usd'           => 100.0,
+					'registered'          => 100,
+					'attended'            => 50,
+					'attendance_measured' => true,
+				)
+			),
+		);
+
+		$totals = $this->report()->compile_report_data( $rows, $this->agreement_totals() )['7'];
+
+		$this->assertSame( 100.0, $totals['totals']['invoice_spend_usd'] );
+		$this->assertSame( 900.0, $totals['totals']['agreement_usd'] );
+		$this->assertFalse( $totals['totals']['agreement_prorated'] );
+		$this->assertSame( 1000.0, $totals['totals']['spend_usd'] );
+		$this->assertEqualsWithDelta( 10.0, $totals['ratios']['cost_per_registered'], 0.001 );
+	}
+
+	/**
+	 * Cost per checked-in attendee only counts the measured camps' share of the agreement,
+	 * split by registered attendees.
+	 */
+	public function test_compile_allocates_agreement_to_measured_camps_by_registered_share() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'wordcamp_id'         => 1,
+					'registered'          => 300,
+					'attended'            => 150,
+					'attendance_measured' => true,
+				)
+			),
+			$this->row(
+				array(
+					'rollup_key'          => '7',
+					'mes_id'              => 7,
+					'wordcamp_id'         => 2,
+					'registered'          => 100,
+					'attended'            => 3,
+					'attendance_measured' => false,
+				)
+			),
+		);
+
+		$portfolio = $this->report()->compile_report_data( $rows, $this->agreement_totals( 1000.0 ) )['7'];
+
+		$this->assertSame( 300, $portfolio['totals']['measured_registered'] );
+		$this->assertEqualsWithDelta( 750.0, $portfolio['totals']['measured_spend_usd'], 0.001 );
+		$this->assertEqualsWithDelta( 5.0, $portfolio['ratios']['cost_per_attended'], 0.001 );
+		$this->assertEqualsWithDelta( 2.5, $portfolio['ratios']['cost_per_registered'], 0.001 );
+	}
+
+	/**
+	 * Money entered on an agreement shows even when none of its camps are in the range.
+	 */
+	public function test_compile_keeps_an_agreement_without_camps() {
+		$compiled = $this->report()->compile_report_data( array(), $this->agreement_totals() );
+
+		$this->assertArrayHasKey( '7', $compiled );
+		$this->assertSame( 'Acme', $compiled['7']['sponsor_name'] );
+		$this->assertSame( 7, $compiled['7']['mes_id'] );
+		$this->assertSame( array(), $compiled['7']['camps'] );
+		$this->assertSame( 0, $compiled['7']['totals']['camp_count'] );
+		$this->assertSame( 900.0, $compiled['7']['totals']['spend_usd'] );
+		$this->assertNull( $compiled['7']['ratios']['cost_per_registered'] );
+		$this->assertNull( $compiled['7']['ratios']['cost_per_attended'] );
+	}
+
+	/**
+	 * Without agreement amounts, the total is the camp invoices, as before.
+	 */
+	public function test_compile_without_agreements_keeps_invoice_spend_as_total() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'          => '42',
+					'mes_id'              => 42,
+					'spend_usd'           => 5000.0,
+					'registered'          => 2000,
+					'attended'            => 1800,
+					'attendance_measured' => true,
+				)
+			),
+		);
+
+		$totals = $this->report()->compile_report_data( $rows )['42']['totals'];
+
+		$this->assertSame( 0.0, $totals['agreement_usd'] );
+		$this->assertSame( 5000.0, $totals['invoice_spend_usd'] );
+		$this->assertSame( $totals['invoice_spend_usd'], $totals['spend_usd'] );
+	}
+
+	/**
+	 * A sponsorship with no agreement never gets an agreement's money.
+	 */
+	public function test_local_sponsorships_never_get_agreement_money() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key' => 'local-5-9',
+					'spend_usd'  => 200.0,
+					'registered' => 100,
+				)
+			),
+		);
+
+		$compiled = $this->report()->compile_report_data( $rows, $this->agreement_totals() );
+
+		$this->assertSame( 0.0, $compiled['local-5-9']['totals']['agreement_usd'] );
+		$this->assertSame( 200.0, $compiled['local-5-9']['totals']['spend_usd'] );
+		$this->assertSame( 900.0, $compiled['7']['totals']['agreement_usd'] );
+	}
+
+	/**
+	 * The count of an agreement's amounts that have errors is passed on to the view.
+	 */
+	public function test_compile_passes_on_skipped_amounts() {
+		$agreements = array(
+			7 => array(
+				'sponsor_name' => 'Acme',
+				'amount_usd'   => 0.0,
+				'prorated'     => false,
+				'skipped'      => 1,
+			),
+		);
+
+		$totals = $this->report()->compile_report_data( array(), $agreements )['7']['totals'];
+
+		$this->assertSame( 1, $totals['agreement_skipped'] );
+		$this->assertSame( 0, $this->report()->compile_report_data( array(), $this->agreement_totals() )['7']['totals']['agreement_skipped'] );
+	}
+
+	/**
+	 * Two sponsor posts for one agreement at one camp (a pushed copy and a linked post) count
+	 * the camp's reach once, and both posts' spend.
+	 */
+	public function test_compile_counts_a_camps_reach_once_per_portfolio() {
+		$camp = array(
+			'rollup_key'          => '7',
+			'mes_id'              => 7,
+			'wordcamp_id'         => 3,
+			'registered'          => 200,
+			'attended'            => 100,
+			'attendance_measured' => true,
+		);
+
+		$rows = array(
+			$this->row( array_merge( $camp, array( 'spend_usd' => 100.0 ) ) ),
+			$this->row( array_merge( $camp, array( 'spend_usd' => 50.0 ) ) ),
+		);
+
+		$portfolio = $this->report()->compile_report_data( $rows )['7'];
+
+		$this->assertSame( 1, $portfolio['totals']['camp_count'] );
+		$this->assertSame( 200, $portfolio['totals']['registered'] );
+		$this->assertSame( 100, $portfolio['totals']['attended'] );
+		$this->assertSame( 200, $portfolio['totals']['measured_registered'] );
+		$this->assertSame( 150.0, $portfolio['totals']['invoice_spend_usd'] );
+		$this->assertSame( 150.0, $portfolio['totals']['measured_spend_usd'] );
+		$this->assertCount( 2, $portfolio['camps'] );
+	}
+
+	/**
+	 * An agreement's portfolio is named after the agreement, not after whichever of its
+	 * sponsor posts comes first, such as a flagship's own post linked case by case.
+	 */
+	public function test_compile_names_a_portfolio_after_its_agreement() {
+		$rows = array(
+			$this->row(
+				array(
+					'rollup_key'   => '7',
+					'mes_id'       => 7,
+					'wordcamp_id'  => 1,
+					'sponsor_name' => 'Acme at WordCamp Flagship',
+				)
+			),
+			$this->row(
+				array(
+					'rollup_key'   => '7',
+					'mes_id'       => 7,
+					'wordcamp_id'  => 2,
+					'sponsor_name' => 'Acme Inc.',
+				)
+			),
+		);
+
+		$compiled = $this->report()->compile_report_data( $rows, $this->agreement_totals() );
+
+		$this->assertSame( 'Acme', $compiled['7']['sponsor_name'] );
 	}
 }

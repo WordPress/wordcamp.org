@@ -159,6 +159,7 @@ class CampTix_Plugin {
 		add_filter( 'import_post_meta_key', array( $this, 'skip_imported_payment_meta' ) );
 
 		// Stuff that might need to redirect, thus not in [camptix] shortcode.
+		add_action( 'template_redirect', array( $this, 'check_gateway_request' ), 4 ); // Before any gateway handles it.
 		add_action( 'template_redirect', array( $this, 'template_redirect' ), 9 ); // earlier than the others.
 
 		$this->admin_setup = new CampTix_Admin_Setup( $this );
@@ -177,6 +178,7 @@ class CampTix_Plugin {
 
 		// Log attendee status changes.
 		add_action( 'transition_post_status', array( $this, 'log_attendee_status_change' ), 10, 3 );
+		add_filter( 'wp_insert_post_data', array( $this, 'keep_attendee_status_on_edit_screens' ), 10, 2 );
 
 		// Handle query extras for attendees, tickets, etc.
 		add_action( 'pre_get_posts', array( $this, 'pre_get_posts' ) );
@@ -3353,6 +3355,31 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Clean up a submitted answer to a ticket question.
+	 *
+	 * Checkbox questions hold a list of values. Every other type holds one.
+	 *
+	 * @param WP_Post|object $question The question.
+	 * @param mixed          $answer   The submitted answer, unslashed.
+	 *
+	 * @return string|string[]
+	 */
+	protected function clean_question_answer( $question, $answer ) {
+		if ( is_array( $answer ) ) {
+			if ( 'checkbox' !== $question->tix_type ) {
+				return '';
+			}
+
+			$answer = array_filter( $answer, 'is_scalar' );
+			$answer = array_map( 'strip_tags', $answer );
+
+			return array_map( 'trim', $answer );
+		}
+
+		return is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
+	}
+
+	/**
 	 * Returns all available ticket types, you can
 	 * extend this with filters and actions.
 	 */
@@ -4255,6 +4282,44 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Keep an attendee's status when someone who can't change it saves it from an editor.
+	 *
+	 * The edit screen and Quick/Bulk Edit only offer the status to users with `manage_sites`, and the same
+	 * applies to autosaves and XML-RPC. Payments, refunds and trashing change the status through their own
+	 * paths, which this leaves alone.
+	 *
+	 * @param array $data    The post data about to be saved.
+	 * @param array $postarr The post data passed to `wp_insert_post()`.
+	 *
+	 * @return array
+	 */
+	function keep_attendee_status_on_edit_screens( $data, $postarr ) {
+		if ( 'tix_attendee' !== $data['post_type'] || empty( $postarr['ID'] ) || current_user_can( 'manage_sites' ) ) {
+			return $data;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification -- Only reads which screen is saving; core checks the nonce.
+		$action = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
+
+		$is_edit_screen = is_admin() && (
+			in_array( $action, array( 'editpost', 'inline-save', 'heartbeat' ), true )
+			|| isset( $_REQUEST['bulk_edit'] ) // phpcs:ignore WordPress.Security.NonceVerification -- As above.
+		);
+
+		if ( ! $is_edit_screen && ! ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) ) {
+			return $data;
+		}
+
+		$stored_status = get_post_status( $postarr['ID'] );
+
+		if ( $stored_status && 'auto-draft' !== $stored_status ) {
+			$data['post_status'] = $stored_status;
+		}
+
+		return $data;
+	}
+
+	/**
 	 * Log status changes in Attendees.
 	 */
 	function log_attendee_status_change( $new_status, $old_status, $post ) {
@@ -4277,12 +4342,58 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Refuse a gateway request whose order doesn't use that gateway.
+	 */
+	public function check_gateway_request() {
+		if ( ! isset( $_REQUEST['tix_payment_method'], $_REQUEST['tix_payment_token'] ) ) {
+			return;
+		}
+
+		$payment_method = $_REQUEST['tix_payment_method'];
+		$payment_token  = $_REQUEST['tix_payment_token'];
+		$attendee_ids   = array();
+
+		if ( is_string( $payment_method ) && is_string( $payment_token ) ) {
+			$payment_token = sanitize_text_field( wp_unslash( $payment_token ) );
+
+			// The gateway handles an empty token.
+			if ( '' === $payment_token ) {
+				return;
+			}
+
+			$attendee_ids = get_posts( array(
+				'fields'         => 'ids',
+				'posts_per_page' => 1,
+				'post_type'      => 'tix_attendee',
+				'post_status'    => array( 'draft', 'pending', 'publish', 'cancel', 'refund', 'failed', 'timeout' ),
+				'meta_query'     => array(
+					array(
+						'key'   => 'tix_payment_token',
+						'value' => $payment_token,
+					),
+				),
+			) );
+		}
+
+		if ( $attendee_ids && get_post_meta( $attendee_ids[0], 'tix_payment_method', true ) === $payment_method ) {
+			return;
+		}
+
+		$this->log( 'Refusing a gateway request that does not match an order.', $attendee_ids[0] ?? null, compact( 'payment_method', 'payment_token' ) );
+		wp_die( esc_html__( 'We could not find this order. Please contact the event organizers.', 'wordcamporg' ), '', array( 'response' => 400 ) );
+	}
+
+	/**
 	 * A bunch of magic is happening here.
 	 */
 	function template_redirect() {
 		global $post;
 
 		if ( ! is_page() || ! $post instanceof WP_Post ) {
+			return;
+		}
+
+		if ( post_password_required( $post ) ) {
 			return;
 		}
 
@@ -4551,7 +4662,7 @@ class CampTix_Plugin {
 			// Don't go past the start form if no payment methods are enabled.
 			$this->shortcode_contents = $this->form_start();
 		} elseif ( $tix_action ) {
-			if ( 'attendee_info' == $tix_action && isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) && ! empty( $_POST['tix_coupon'] ) ) {
+			if ( 'attendee_info' == $tix_action && $this->is_coupon_apply_request() ) {
 				$this->shortcode_contents = $this->form_start();
 			} elseif ( 'attendee_info' == $tix_action && isset( $this->error_flags['no_tickets_selected'] ) ) {
 				$this->shortcode_contents = $this->form_start();
@@ -4745,7 +4856,7 @@ class CampTix_Plugin {
 			$this->info( __( 'You are using a reservation, cool!', 'wordcamporg' ) );
 		}
 
-		if ( ! isset( $_POST['tix_coupon_submit'], $_POST['tix_coupon'] ) || empty( $_POST['tix_coupon'] ) ) {
+		if ( ! $this->is_coupon_apply_request() ) {
 			if ( isset( $this->error_flags['no_tickets_selected'] ) && isset( $_GET['tix_action'] ) && 'attendee_info' == $_GET['tix_action'] ) {
 				if ( isset( $_POST['tix_tickets_selected'] ) && array_sum( $_POST['tix_tickets_selected'] ) ) {
 					$this->error( __( "It looks like somebody bought the last ticket(s) before you could complete your purchase. If you'd like to try to buy a different ticket, please try again.", 'wordcamporg' ) );
@@ -5560,16 +5671,7 @@ class CampTix_Plugin {
 			$new_answers = array();
 			foreach ( $questions as $question ) {
 				if ( isset( $_POST['tix_ticket_questions'][ $question->ID ] ) ) {
-					$answer = wp_unslash( $_POST['tix_ticket_questions'][ $question->ID ] );
-					if ( is_array( $answer ) ) {
-						$answer = array_filter( $answer, 'is_scalar' );
-						$answer = array_map( 'strip_tags', $answer );
-						$answer = array_map( 'trim', $answer );
-					} else {
-						$answer = is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
-					}
-
-					$new_answers[ $question->ID ] = $answer;
+					$new_answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_ticket_questions'][ $question->ID ] ) );
 				}
 
 				// @todo maybe check $user_values against $type and $question_values
@@ -5609,7 +5711,7 @@ class CampTix_Plugin {
 		?>
 		<div id="tix">
 			<?php do_action( 'camptix_notices' ); ?>
-			<form action="<?php echo esc_url( add_query_arg( 'tix_action', 'edit_attendee' ) ); ?>#tix" method="POST">
+			<form action="<?php echo esc_url( add_query_arg( array( 'tix_action' => 'edit_attendee', 'tix_edit_token' => get_post_meta( $attendee->ID, 'tix_edit_token', true ) ) ) ); ?>#tix" method="POST">
 				<input type="hidden" name="tix_attendee_save" value="1" />
 
 				<h2><?php _e( 'Attendee Information', 'wordcamporg' ); ?></h2>
@@ -6336,6 +6438,15 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Whether the request is an "Apply Coupon" press with a coupon code filled in.
+	 *
+	 * @return bool
+	 */
+	public function is_coupon_apply_request() {
+		return isset( $_POST['tix_coupon_submit'] ) && ! empty( $_POST['tix_coupon'] );
+	}
+
+	/**
 	 * Return the tickets page URL.
 	 */
 	function get_tickets_url() {
@@ -7027,16 +7138,7 @@ class CampTix_Plugin {
 
 				foreach ( $questions as $question ) {
 					if ( isset( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) ) {
-						$answer = wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] );
-						if ( is_array( $answer ) ) {
-							$answer = array_filter( $answer, 'is_scalar' );
-							$answer = array_map( 'strip_tags', $answer );
-							$answer = array_map( 'trim', $answer );
-						} else {
-							$answer = is_scalar( $answer ) ? trim( strip_tags( $answer ) ) : '';
-						}
-
-						$answers[ $question->ID ] = $answer;
+						$answers[ $question->ID ] = $this->clean_question_answer( $question, wp_unslash( $_POST['tix_attendee_questions'][ $i ][ $question->ID ] ) );
 					}
 
 					if ( $question->tix_required && empty( $answers[ $question->ID ] ) ) {
@@ -7111,6 +7213,19 @@ class CampTix_Plugin {
 		$claimed = false;
 		try {
 			$this->verify_order( $this->order );
+
+			if ( ! $this->error_flags ) {
+				/**
+				 * Fires under the checkout lock, after the order is counted again and before its
+				 * drafts are written. For checks that must see other checkouts' seats; set an error
+				 * flag to refuse the order. Read live, and don't render: the lock is held.
+				 *
+				 * Not do_action(): it would pass a one-attendee order as the bare object.
+				 *
+				 * @param object[] $attendees Attendee objects for the order.
+				 */
+				do_action_ref_array( 'camptix_checkout_locked', array( $attendees ) );
+			}
 
 			// This count, under the lock, is the one that decides; the earlier checks may be stale.
 			if ( ! $this->error_flags ) {
@@ -7886,6 +8001,11 @@ class CampTix_Plugin {
 			die();
 		}
 
+		$attendees = $this->cancel_released_attendees( $attendees, $data );
+		if ( ! $attendees ) {
+			return false;
+		}
+
 		$transaction_id = null;
 		$transaction_details = null;
 		$attendees_status = $attendees[0]->post_status;
@@ -8145,6 +8265,48 @@ class CampTix_Plugin {
 		endswitch;
 	}
 
+	/**
+	 * Cancel an order's released attendees, and return the rest.
+	 *
+	 * `tix_released` marks an attendee that is no longer entitled to its seat, so its order's
+	 * payment results don't apply to it. This has to live here and not in the add-on that sets
+	 * the mark: the Stripe webhook runs on Central, where the site's own add-ons aren't loaded.
+	 *
+	 * @param WP_Post[] $attendees The order's attendees.
+	 * @param array     $data      The payment data.
+	 *
+	 * @return WP_Post[]
+	 */
+	protected function cancel_released_attendees( $attendees, $data ) {
+		$remaining = array();
+
+		foreach ( $attendees as $attendee ) {
+			// The mark may have been set while this request was waiting on the gateway.
+			wp_cache_delete( $attendee->ID, 'post_meta' );
+
+			if ( ! get_post_meta( $attendee->ID, 'tix_released', true ) ) {
+				$remaining[] = $attendee;
+				continue;
+			}
+
+			if ( in_array( $attendee->post_status, array( 'draft', 'pending', 'publish' ), true ) ) {
+				$attendee->post_status = 'cancel';
+				wp_update_post( $attendee );
+			}
+
+			// Refunding the rest of the order can read the transaction from any of its attendees.
+			foreach ( array( 'transaction_id', 'transaction_details' ) as $key ) {
+				if ( ! empty( $data[ $key ] ) ) {
+					update_post_meta( $attendee->ID, "tix_$key", $data[ $key ] );
+				}
+			}
+
+			$this->log( 'Payment result does not apply to a released attendee.', $attendee->ID );
+		}
+
+		return $remaining;
+	}
+
 	function email_tickets( $payment_token = false, $from_status = 'draft', $to_status = 'publish' ) {
 		if ( ! $payment_token )
 			return;
@@ -8159,6 +8321,11 @@ class CampTix_Plugin {
 					'compare' => '=',
 					'value' => $payment_token,
 					'type' => 'CHAR',
+				),
+				// See cancel_released_attendees().
+				array(
+					'key'     => 'tix_released',
+					'compare' => 'NOT EXISTS',
 				),
 			),
 			// Ensure that the buyer is always first in the list.

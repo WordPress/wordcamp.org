@@ -442,6 +442,37 @@ class Test_Groups_Event_Directions extends Groups_TestCase {
 			$message,
 			'The note should follow the venue line; check the marker in GatherPress\'s event-email.php.'
 		);
+		$this->assertStringContainsString( 'View or change your attendance', $message );
+	}
+
+	/**
+	 * The waiting list promotion email says "attending", not "RSVP".
+	 */
+	public function test_promotion_email_does_not_say_rsvp() {
+		$event_id = $this->create_event();
+		$user_id  = $this->add_attendee( $event_id );
+		$comments = get_comments(
+			array(
+				'post_id' => $event_id,
+				'user_id' => $user_id,
+				'type'    => Rsvp::COMMENT_TYPE,
+				'fields'  => 'ids',
+			)
+		);
+
+		$this->run_mail_job(
+			Email::PROMOTION_TYPE,
+			array(
+				'post_id'    => $event_id,
+				'comment_id' => (int) $comments[0],
+			)
+		);
+
+		$mail = $this->mail_to( $user_id );
+
+		$this->assertStringContainsString( 'You are now attending', $mail['subject'] );
+		$this->assertStringContainsString( 'you are now attending', $mail['message'] );
+		$this->assertStringNotContainsString( 'RSVP', wp_strip_all_tags( $mail['subject'] . $mail['message'] ) );
 	}
 
 	/**

@@ -16,6 +16,66 @@ add_shortcode( 'speakers', __NAMESPACE__ . '\shortcode_speakers' );
 add_shortcode( 'sessions', __NAMESPACE__ . '\shortcode_sessions' );
 add_shortcode( 'sponsors', __NAMESPACE__ . '\shortcode_sponsors' );
 add_shortcode( 'organizers', __NAMESPACE__ . '\shortcode_organizers' );
+add_filter( 'pre_do_shortcode_tag', __NAMESPACE__ . '\enter_list_shortcode', 10, 2 );
+add_filter( 'do_shortcode_tag', __NAMESPACE__ . '\leave_list_shortcode', 10, 2 );
+
+/**
+ * The list shortcodes, which show the full content of each listed post.
+ */
+const LIST_SHORTCODES = array( 'speakers', 'sessions', 'sponsors', 'organizers' );
+
+/**
+ * Track how many list shortcodes are being rendered.
+ *
+ * @param int $change 1 when one starts, -1 when it ends.
+ *
+ * @return int The number being rendered.
+ */
+function list_shortcode_depth( $change = 0 ) {
+	static $depth = 0;
+
+	$depth = max( 0, $depth + $change );
+
+	return $depth;
+}
+
+/**
+ * Render a list shortcode only at the top level, not inside a post another list shows.
+ *
+ * @param false|string $output Short-circuit output, or `false` to render the shortcode.
+ * @param string       $tag    The shortcode name.
+ *
+ * @return false|string
+ */
+function enter_list_shortcode( $output, $tag ) {
+	if ( false !== $output || ! in_array( $tag, LIST_SHORTCODES, true ) ) {
+		return $output;
+	}
+
+	if ( list_shortcode_depth() > 0 ) {
+		return '';
+	}
+
+	list_shortcode_depth( 1 );
+
+	return $output;
+}
+
+/**
+ * Mark a list shortcode as rendered.
+ *
+ * @param string $output The shortcode output.
+ * @param string $tag    The shortcode name.
+ *
+ * @return string
+ */
+function leave_list_shortcode( $output, $tag ) {
+	if ( in_array( $tag, LIST_SHORTCODES, true ) ) {
+		list_shortcode_depth( -1 );
+	}
+
+	return $output;
+}
 
 /**
  * The [speakers] shortcode handler.

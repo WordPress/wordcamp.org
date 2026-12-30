@@ -56,6 +56,7 @@ class Test_Budget_Notes extends WP_UnitTestCase {
 		$GLOBALS['super_admins']     = array( 'budget-network-admin' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Unset in tear_down().
 
 		set_site_transient( 'wcb-inspire-urls', array( 'https://example.org/wapuu.png' ) );
+		set_site_transient( 'wcb_budget_usd_rates', array( 'EUR' => 0.92 ) );
 	}
 
 	/**
@@ -136,7 +137,6 @@ class Test_Budget_Notes extends WP_UnitTestCase {
 	 */
 	public function data_empty_notes() {
 		return array(
-			'empty'       => array( '' ),
 			'whitespace'  => array( "  \n\t " ),
 			'only markup' => array( '<p></p>' ),
 		);

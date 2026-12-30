@@ -18,3 +18,25 @@
 .push-to-active-camps .disclaimer {
 	font-style: italic;
 }
+
+.mes-agreement-amounts .mes-agreement-amounts-error {
+	margin: 0;
+	color: #d63638; /* The admin's error red. Qualified to win over core's `.widefat p`. */
+}
+
+/* A row that still counts, but needs a look: the admin's warning amber. */
+.mes-agreement-amounts .mes-agreement-amounts-notice {
+	margin: 0;
+	color: #996800;
+}
+
+/*
+ * A select is as wide as its longest option, and some currency names are long.
+ */
+.mes-agreement-amounts select {
+	max-width: 12em;
+}
+
+.mes-agreement-amounts input[name$="[note]"] {
+	width: 100%;
+}

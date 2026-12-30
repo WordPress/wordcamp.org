@@ -93,7 +93,7 @@ function get_count_parts( int $count, bool $is_attending, bool $is_past = false 
 		);
 	}
 
-	return array( __( 'Be the first to RSVP', 'wordcamporg' ), null );
+	return array( __( 'Be the first to attend', 'wordcamporg' ), null );
 }
 
 /**

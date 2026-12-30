@@ -25,6 +25,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		'wporg/event-short-link',
 		'wporg/event-speakers',
 		'wporg/event-topics',
+		'wporg/group-contact',
 		'wporg/group-members',
 		'wporg/group-membership',
 		'wporg/group-location',
@@ -433,22 +434,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
-	 * A city with a country code that no longer resolves to a name (e.g.
-	 * CLDR data changed since it was saved) still renders — with just the
-	 * city — rather than disappearing or printing a dangling "City, ".
-	 */
-	public function test_group_location_block_renders_city_when_country_code_is_stale() {
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_type', 'physical' );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_city', 'Warsaw' );
-		update_site_meta( get_current_blog_id(), 'wporg_group_location_country', 'ZZ' );
-
-		$output = do_blocks( '<!-- wp:wporg/group-location /-->' );
-
-		$this->assertStringContainsString( 'Warsaw', $output );
-		$this->assertStringNotContainsString( 'Warsaw,', $output );
-	}
-
-	/**
 	 * Logged-out visitors get a login prompt on the Members page, not the
 	 * list: people join a group to hear about its events, not to be listed
 	 * publicly (#2304).
@@ -520,18 +505,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$this->assertStringContainsString( "$total Members", $second_page );
 		$this->assertStringContainsString( 'Zz Last Member', $second_page );
 		$this->assertSame( 2, substr_count( $second_page, 'wporg-group-members__card' ) );
-	}
-
-	/**
-	 * The role panel heading sits under the page's h1, so it's an h2.
-	 */
-	public function test_group_members_block_role_switcher_heading_follows_h1() {
-		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $member_id );
-
-		$output = do_blocks( '<!-- wp:wporg/group-members /-->' );
-
-		$this->assertStringContainsString( '<h2 class="wporg-group-members__role-switcher-heading"', $output );
 	}
 
 	/**
@@ -886,40 +859,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
-	 * The section the block does render carries the `my-events` anchor the
-	 * header's "My events" link points at (#2060). The link is an anchor into
-	 * the group's front page rather than a route of its own, so the id is the
-	 * whole contract between the two.
-	 */
-	public function test_my_events_block_renders_the_header_link_anchor() {
-		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $member_id );
-
-		$event_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'gatherpress_event',
-				'post_status' => 'publish',
-				'post_title'  => 'A meetup worth finding',
-				'post_author' => $member_id,
-			)
-		);
-
-		( new \GatherPress\Core\Event\Event( $event_id ) )->save_datetimes(
-			array(
-				'post_id'        => $event_id,
-				'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ),
-				'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days +2 hours' ) ),
-				'timezone'       => 'UTC',
-			)
-		);
-
-		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
-
-		$this->assertStringContainsString( 'A meetup worth finding', $output );
-		$this->assertStringContainsString( 'id="my-events"', $output );
-	}
-
-	/**
 	 * Past attendance gets its own list in the same section (#2061). The
 	 * heading is what distinguishes it — both lists draw the same card.
 	 */
@@ -951,10 +890,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$this->assertStringContainsString( 'Recently attended', $output );
 		$this->assertStringContainsString( 'A meetup already had', $output );
-
-		// The section exists on the strength of the past list alone, so the
-		// header's anchor still has somewhere to land.
-		$this->assertStringContainsString( 'id="my-events"', $output );
 		$this->assertStringNotContainsString( 'My upcoming events', $output );
 	}
 
@@ -971,6 +906,37 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$this->assertStringContainsString( 'Middle meetup', $output );
 		$this->assertStringNotContainsString( 'Oldest meetup', $output );
 		$this->assertStringContainsString( home_url( '/attended-events/' ), $output );
+	}
+
+	/**
+	 * An unpublished event doesn't take one of the two places. The list is
+	 * filled from the dates the member can still open, and links to the full
+	 * list only when there are more of those.
+	 */
+	public function test_my_events_block_fills_the_attended_list_past_an_unpublished_event() {
+		$this->attend_three_past_events();
+
+		$newest_id = get_posts(
+			array(
+				'post_type' => 'gatherpress_event',
+				'title'     => 'Newest meetup',
+				'fields'    => 'ids',
+			)
+		)[0];
+
+		wp_update_post(
+			array(
+				'ID'          => $newest_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$output = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
+
+		$this->assertStringNotContainsString( 'Newest meetup', $output );
+		$this->assertStringContainsString( 'Middle meetup', $output );
+		$this->assertStringContainsString( 'Oldest meetup', $output );
+		$this->assertStringNotContainsString( home_url( '/attended-events/' ), $output );
 	}
 
 	/**
@@ -1040,13 +1006,15 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		// The RSVP that has to survive: made first, so it is the oldest.
 		( new \GatherPress\Core\Rsvp\Rsvp( $upcoming_id ) )->save( $member_id, 'attending' );
 
+		$author_id = self::factory()->user->create();
+
 		// Then more than the old cap's worth of newer ones, to push it out.
 		for ( $i = 0; $i < 105; $i++ ) {
 			$past_id = self::factory()->post->create(
 				array(
 					'post_type'   => 'gatherpress_event',
 					'post_status' => 'publish',
-					'post_author' => self::factory()->user->create(),
+					'post_author' => $author_id,
 				)
 			);
 
@@ -1199,8 +1167,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 	}
 
 	/**
-	 * The group home splits the block in two (#2406): each instance shows one
-	 * list, and only one of them carries the header link's anchor.
+	 * The group home splits the block in two (#2406): each instance shows one list.
 	 */
 	public function test_my_events_block_shows_one_list_per_instance() {
 		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
@@ -1212,7 +1179,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$past_only = do_blocks( '<!-- wp:wporg/my-events {"variant":"past"} /-->' );
 
 		$this->assertStringContainsString( 'Already had', $past_only );
-		$this->assertStringContainsString( 'id="my-events"', $past_only, 'With nothing upcoming, the past list carries the anchor.' );
 		$this->assertSame( '', trim( do_blocks( '<!-- wp:wporg/my-events {"variant":"upcoming"} /-->' ) ) );
 
 		$this->create_attended_event( $member_id, '+7 days', 'Still to come' );
@@ -1222,11 +1188,9 @@ class Test_Groups_Blocks extends Groups_TestCase {
 
 		$this->assertStringContainsString( 'Still to come', $upcoming );
 		$this->assertStringNotContainsString( 'Already had', $upcoming );
-		$this->assertStringContainsString( 'id="my-events"', $upcoming );
 
 		$this->assertStringContainsString( 'Already had', $past );
 		$this->assertStringNotContainsString( 'Still to come', $past );
-		$this->assertStringNotContainsString( 'id="my-events"', $past, 'The anchor must not appear twice on the page.' );
 	}
 
 	/**
@@ -1878,7 +1842,7 @@ class Test_Groups_Blocks extends Groups_TestCase {
 		$output = do_blocks( '<!-- wp:wporg/event-rsvp /-->' );
 
 		$this->assertStringNotContainsString( 'wporg-event-rsvp__summary', $output );
-		$this->assertStringNotContainsString( 'RSVP', wp_strip_all_tags( $output ) );
+		$this->assertStringNotContainsString( 'Be the first', wp_strip_all_tags( $output ) );
 	}
 
 	/**

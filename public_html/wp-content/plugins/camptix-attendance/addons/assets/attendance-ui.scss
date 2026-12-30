@@ -47,6 +47,54 @@ header h1,
 	color: white;
 }
 
+header h1 {
+	margin-right: 170px;
+}
+
+.attendance-count {
+	float: right;
+	height: 50px;
+	padding: 0 8px;
+	line-height: 50px;
+	font-size: 15px;
+	font-weight: 700;
+	white-space: nowrap;
+
+	// Stay above the search bar, which covers the header.
+	position: relative;
+	z-index: 1;
+}
+
+.attendance-count-bar {
+	z-index: 1;
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 3px;
+	background: rgba(255, 255, 255, 0.2);
+}
+
+.attendance-count-fill {
+	display: block;
+	width: 0;
+	height: 100%;
+	background: #46b450;
+	transition: width 0.3s;
+}
+
+.screen-reader-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
 .menu {
 	float: right;
 	height: 50px;
@@ -219,7 +267,7 @@ li.item {
 .attendee-search-view .wrapper {
 	height: 50px;
 	display: block;
-	margin-right: 50px;
+	margin-right: 140px; // Room for the close button and the check-in count.
 	margin-left: 50px;
 }
 

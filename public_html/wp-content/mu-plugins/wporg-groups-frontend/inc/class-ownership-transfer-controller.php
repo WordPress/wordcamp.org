@@ -26,6 +26,7 @@
 
 namespace WordCamp\Groups\Frontend\Ownership_Transfer;
 
+use WordCamp\Groups\Lead_Organizer;
 use WordCamp\Groups\Ownership_Transfer as Transfer;
 use WP_Error;
 use WP_REST_Controller;
@@ -207,12 +208,12 @@ class Ownership_Transfer_Controller extends WP_REST_Controller {
 		$candidate_id = (int) $request->get_param( 'candidateId' );
 		$from_user_id = (int) $request->get_param( 'fromUserId' );
 		$current_user = wp_get_current_user();
-		$is_owner     = in_array( 'administrator', $current_user->roles, true );
+		$is_owner     = Lead_Organizer\is_lead( $current_user );
 
 		if ( $is_owner ) {
 			// Owners can only ever initiate a transfer of their own ownership;
-			// a mismatched value here would let an owner name someone else's
-			// admin role as the "from" user.
+			// a mismatched value here would let an owner name someone
+			// else as the "from" user.
 			if ( $from_user_id && $from_user_id !== $current_user->ID ) {
 				return new WP_Error(
 					'from_user_mismatch',
@@ -294,7 +295,7 @@ class Ownership_Transfer_Controller extends WP_REST_Controller {
 		return array(
 			'pending'            => $pending ? $this->prepare_pending( $pending ) : null,
 			'history'            => array_map( array( $this, 'prepare_history_entry' ), Transfer\get_transfer_history( $site_id ) ),
-			'currentOwners'      => array_map( array( $this, 'prepare_user' ), Transfer\get_site_administrators( $site_id ) ),
+			'currentOwners'      => array_map( array( $this, 'prepare_user' ), Transfer\get_lead_organizers( $site_id ) ),
 			'eligibleCandidates' => array_map( array( $this, 'prepare_user' ), Transfer\get_eligible_candidates( $site_id ) ),
 			'canInitiate'        => (bool) $can_initiate,
 			'canAccept'          => (bool) $can_accept,
@@ -302,7 +303,7 @@ class Ownership_Transfer_Controller extends WP_REST_Controller {
 			// replaced" selector: an owner initiating their own transfer
 			// never needs it (the server already defaults `fromUserId` to
 			// them), only a super admin acting on someone else's behalf does.
-			'viewerIsOwner'      => in_array( 'administrator', $current_user->roles, true ),
+			'viewerIsOwner'      => Lead_Organizer\is_lead( $current_user ),
 		);
 	}
 

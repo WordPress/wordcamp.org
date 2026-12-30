@@ -101,7 +101,7 @@ function PushToActiveCamps( { adminUrl } ) {
 			{ isDraft ? (
 				<p className="disclaimer">
 					{ __(
-						"This post is a draft. Pushing it also adds it, as a draft, to the active camps in its regions or groups that don't have it yet, so organizers can publish it when the brand is confirmed.",
+						"This post is a draft. Pushing it also adds it, as a draft, to the active camps in its groups that don't have it yet, so organizers can publish it when the brand is confirmed.",
 						'wordcamporg'
 					) }
 				</p>

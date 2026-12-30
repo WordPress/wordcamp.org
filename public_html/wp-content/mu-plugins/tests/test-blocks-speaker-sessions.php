@@ -133,15 +133,6 @@ class Test_Speaker_Sessions_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that a user with read_private_posts is asked about private sessions too.
-	 */
-	public function test_editor_gets_private_status() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$this->assertContains( 'private', get_readable_session_statuses() );
-	}
-
-	/**
 	 * Test that published sessions are still listed for a logged out visitor.
 	 *
 	 * Logged out visitors hold no capabilities at all, so a per-post

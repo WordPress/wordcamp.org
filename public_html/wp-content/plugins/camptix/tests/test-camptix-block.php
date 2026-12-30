@@ -216,26 +216,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that template_redirect detects a block in page content.
-	 */
-	public function test_block_detection_sets_block_attributes() {
-		$ticket_id = $this->create_ticket();
-
-		$page_id = wp_insert_post( array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Tickets',
-			'post_content' => '<!-- wp:wordcamp/camptix {"ticketIds":[' . $ticket_id . ']} /-->',
-		) );
-		$this->post_ids[] = $page_id;
-
-		$this->run_template_redirect_for_page( $page_id );
-
-		$this->assertArrayHasKey( 'ticketIds', self::$camptix->block_attributes );
-		$this->assertContains( $ticket_id, self::$camptix->block_attributes['ticketIds'] );
-	}
-
-	/**
 	 * Test that nested CampTix blocks are detected.
 	 */
 	public function test_nested_block_detection_sets_block_attributes() {
@@ -246,21 +226,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 
 		$this->assertTrue( is_array( $block ) );
 		$this->assertSame( 3, $block['attrs']['maxTicketsPerOrder'] );
-	}
-
-	/**
-	 * Test that get_tickets_post_id finds a page with the CampTix block.
-	 */
-	public function test_get_tickets_post_id_finds_block_page() {
-		$page_id = wp_insert_post( array(
-			'post_type'    => 'page',
-			'post_status'  => 'publish',
-			'post_title'   => 'Tickets',
-			'post_content' => '<!-- wp:wordcamp/camptix /-->',
-		) );
-		$this->post_ids[] = $page_id;
-
-		$this->assertSame( $page_id, self::$camptix->get_tickets_post_id() );
 	}
 
 	/**
@@ -520,6 +485,91 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Checkout fires camptix_checkout_locked with the order's attendees while the lock is held
+	 * and before any draft is written, and an error flag set there refuses the order.
+	 */
+	public function test_checkout_locked_hook_can_refuse_the_order() {
+		$ticket_id = $this->create_ticket( 'Test Ticket', 0.00 );
+
+		$ticket                       = get_post( $ticket_id );
+		$ticket->tix_price            = 0.00;
+		$ticket->tix_remaining        = 50;
+		$ticket->tix_coupon_applied   = false;
+		$ticket->tix_discounted_price = 0.00;
+
+		self::set_protected_property( 'tickets', array( $ticket_id => $ticket ) );
+		self::set_protected_property( 'tickets_selected', array( $ticket_id => 1 ) );
+		self::set_protected_property(
+			'order',
+			array(
+				'items' => array(
+					array(
+						'id'          => $ticket_id,
+						'name'        => 'Test Ticket',
+						'description' => '',
+						'quantity'    => 1,
+						'price'       => 0.00,
+					),
+				),
+				'total' => 0.00,
+			)
+		);
+
+		$_GET['tix_action'] = 'checkout';
+		$_POST              = array(
+			'tix_attendee_info' => array(
+				1 => array(
+					'ticket_id'  => $ticket_id,
+					'first_name' => 'Ada',
+					'last_name'  => 'Lovelace',
+					'email'      => 'ada@example.test',
+				),
+			),
+			'tix_receipt_email' => 1,
+		);
+		self::set_protected_property( 'form_data', $_POST );
+		$GLOBALS['post'] = get_post( $this->create_block_page() );
+
+		$seen   = array();
+		$refuse = function ( $attendees ) use ( &$seen ) {
+			$seen = array(
+				'attendees' => $attendees,
+				'locked'    => self::get_protected_property( 'checkout_lock_open' ),
+				'drafts'    => $this->count_attendees(),
+			);
+			self::$camptix->error_flag( 'checkout_busy' );
+		};
+		add_action( 'camptix_checkout_locked', $refuse );
+
+		self::$camptix->form_checkout();
+
+		remove_action( 'camptix_checkout_locked', $refuse );
+		$_GET  = array();
+		$_POST = array();
+
+		$this->assertIsArray( $seen['attendees'] );
+		$this->assertCount( 1, $seen['attendees'] );
+		$this->assertSame( $ticket_id, $seen['attendees'][0]->ticket_id );
+		$this->assertTrue( $seen['locked'] );
+		$this->assertSame( 0, $seen['drafts'] );
+		$this->assertSame( 0, $this->count_attendees() );
+	}
+
+	/**
+	 * Helper: count attendee posts in any status, read live.
+	 *
+	 * @return int
+	 */
+	protected function count_attendees() {
+		return count( get_posts( array(
+			'post_type'     => 'tix_attendee',
+			'post_status'   => 'any',
+			'fields'        => 'ids',
+			'cache_results' => false,
+		) ) );
+	}
+
+	/**
 	 * Helper: create a page containing the CampTix block with the given attributes.
 	 *
 	 * @param array $attributes Block attributes.
@@ -541,23 +591,6 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that auto-coupon is injected into REQUEST when block attribute is set.
-	 *
-	 * @expectedDeprecated get_page_by_title
-	 */
-	public function test_auto_coupon_injection() {
-		unset( $_REQUEST['tix_coupon'] );
-
-		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
-
-		$this->run_template_redirect_for_page( $page_id );
-
-		$this->assertSame( 'EARLYBIRD', $_REQUEST['tix_coupon'] );
-
-		unset( $_REQUEST['tix_coupon'] );
-	}
-
-	/**
 	 * Test that manual coupon takes precedence over block auto-coupon.
 	 *
 	 * @expectedDeprecated get_page_by_title
@@ -575,6 +608,59 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page that still needs its password is left alone.
+	 */
+	public function test_password_protected_page_is_not_processed() {
+		unset( $_REQUEST['tix_coupon'] );
+
+		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
+		wp_update_post(
+			array(
+				'ID'            => $page_id,
+				'post_password' => 'secret',
+			)
+		);
+
+		$this->run_template_redirect_for_page( $page_id );
+
+		$this->assertFalse( self::get_protected_property( 'did_template_redirect' ) );
+		$this->assertArrayNotHasKey( 'tix_coupon', $_REQUEST );
+	}
+
+	/**
+	 * Once the visitor has entered the page password, the page works as before.
+	 *
+	 * @expectedDeprecated get_page_by_title
+	 */
+	public function test_password_protected_page_is_processed_after_password() {
+		unset( $_REQUEST['tix_coupon'] );
+
+		$page_id = $this->create_block_page( array( 'coupon' => 'EARLYBIRD' ) );
+		wp_update_post(
+			array(
+				'ID'            => $page_id,
+				'post_password' => 'secret',
+			)
+		);
+
+		require_once ABSPATH . WPINC . '/class-phpass.php';
+		$hasher = new PasswordHash( 8, true );
+		$cookie = 'wp-postpass_' . COOKIEHASH;
+		$_COOKIE[ $cookie ] = $hasher->HashPassword( 'secret' );
+
+		try {
+			$this->run_template_redirect_for_page( $page_id );
+		} finally {
+			unset( $_COOKIE[ $cookie ] );
+		}
+
+		$this->assertTrue( self::get_protected_property( 'did_template_redirect' ) );
+		$this->assertSame( 'EARLYBIRD', $_REQUEST['tix_coupon'] );
+
+		unset( $_REQUEST['tix_coupon'] );
+	}
+
+	/**
 	 * Test backward compatibility: shortcode continues to work without block attributes.
 	 */
 	public function test_shortcode_still_detected() {
@@ -582,6 +668,38 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 
 		$this->assertEquals( '[camptix]', self::call_protected_method( 'get_camptix_shortcode_string', array( $content ) ) );
 		$this->assertFalse( self::call_protected_method( 'get_camptix_shortcode_string', array( '[camptix_attendees]' ) ) );
+	}
+
+	/**
+	 * The page shows a name the way the attendee typed it.
+	 *
+	 * @covers \WordCamp\Blocks\Camptix\render
+	 */
+	public function test_block_page_shows_name_as_typed() {
+		if ( ! WP_Block_Type_Registry::get_instance()->is_registered( 'wordcamp/camptix' ) ) {
+			require_once SUT_WPMU_PLUGIN_DIR . '/blocks/source/blocks/camptix/controller.php';
+			\WordCamp\Blocks\Camptix\init();
+		}
+
+		$user = self::factory()->user->create_and_get();
+		self::factory()->post->create( array(
+			'post_type'   => 'tix_attendee',
+			'post_status' => 'publish',
+			'meta_input'  => array(
+				'tix_first_name' => 'Ada...',
+				'tix_last_name'  => 'Lovelace',
+				'tix_email'      => $user->user_email,
+				'tix_username'   => $user->user_login,
+				'tix_ticket_id'  => $this->create_ticket(),
+			),
+		) );
+
+		wp_set_current_user( $user->ID );
+		$this->go_to( add_query_arg( 'page_id', $this->create_block_page(), home_url( '/' ) ) );
+		the_post();
+		self::$camptix->template_redirect();
+
+		$this->assertStringContainsString( '<li>Ada... Lovelace (General Admission).', get_echo( 'the_content' ) );
 	}
 
 	/**

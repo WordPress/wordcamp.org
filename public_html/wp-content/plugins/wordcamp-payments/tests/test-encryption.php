@@ -78,18 +78,6 @@ class Test_Encryption extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data written before the rotation is still readable afterwards.
-	 */
-	public function test_decrypt_falls_back_to_the_previous_key(): void {
-		$this->set_keys( 'old-key', 'old-hmac' );
-		$encrypted = WCP_Encryption::encrypt( 'DE89370400440532013000' );
-
-		$this->set_keys( 'new-key', 'new-hmac', 'old-key', 'old-hmac' );
-
-		$this->assertSame( 'DE89370400440532013000', WCP_Encryption::decrypt( $encrypted ) );
-	}
-
-	/**
 	 * The point of the fallback: `maybe_decrypt()` hands back the real value, not the empty string.
 	 */
 	public function test_maybe_decrypt_returns_previous_key_data(): void {

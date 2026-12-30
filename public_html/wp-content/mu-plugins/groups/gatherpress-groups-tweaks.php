@@ -63,14 +63,15 @@ function get_event_venue_post_id( int $event_id ): int {
 
 /**
  * Enable the "Show Timezone" GatherPress setting, disable anonymous RSVP
- * and Open RSVP, and pin the event permalink base, at the global setting level.
+ * and Open RSVP, and pin the event and topic permalink bases, at the global setting level.
  *
  * GatherPress derives the event permalink base from the site language, so a
  * group switched to Japanese serves its events under `/イベント/`. The
  * occurrence rules in `gatherpress-recurring-events` only match `event/`,
  * which left every recurring event link on such a group a 404, and changing
  * the language would also break every link shared before the switch. Pinning
- * `events_url` keeps event URLs the same whatever language the group runs in.
+ * `events_url` keeps event URLs the same whatever language the group runs in,
+ * and pinning `topics_url` does the same for topic pages.
  *
  * Timezone display used to be forced off here, because an event whose zone is
  * a bare UTC offset renders as "GMT+0000" and a group site is not required to
@@ -102,6 +103,7 @@ $force_gatherpress_settings = static function ( $value ) {
 	$value['enable_anonymous_rsvp'] = 0;
 	$value['enable_open_rsvp']      = 0;
 	$value['events_url']            = 'event';
+	$value['topics_url']            = 'topic';
 	$value['capacity']              = 0;
 
 	return $value;
@@ -168,37 +170,9 @@ add_filter(
 );
 
 /**
- * Grant edit_theme_options to editors so they can use the Site Editor
- * to customize their group site appearance (templates, colors, etc.).
- */
-add_filter(
-	'user_has_cap',
-	static function ( array $allcaps, array $caps, array $args, $user ): array {
-		if ( ! in_array( 'edit_theme_options', $caps, true ) ) {
-			return $allcaps;
-		}
-
-		// Grant to editors (group organizers).
-		if ( ! empty( $allcaps['edit_others_posts'] ) ) {
-			$allcaps['edit_theme_options'] = true;
-		}
-
-		return $allcaps;
-	},
-	10,
-	4
-);
-
-/**
  * The theme every group site runs.
  */
 const GROUP_SITE_THEME = 'groups-site';
-
-/**
- * Template parts every group shares, so each one keeps the same header, local
- * nav, breadcrumbs, and footer (#2368).
- */
-const LOCKED_TEMPLATE_PARTS = array( 'header', 'footer' );
 
 /**
  * Keep theme switching to network admins.
@@ -298,38 +272,6 @@ function keep_locked_blocks_visible( array $parsed_block ): array {
 	return $parsed_block;
 }
 add_filter( 'render_block_data', __NAMESPACE__ . '\keep_locked_blocks_visible' );
-
-/**
- * Reject saves to the shared header and footer parts from anyone but network
- * admins.
- *
- * Other templates and global styles stay editable. Resetting a part to the
- * theme's version is still allowed, since that restores the shared one.
- *
- * @param \stdClass|\WP_Error $changes Template part about to be saved.
- * @param \WP_REST_Request    $request Request saving it.
- * @return \stdClass|\WP_Error
- */
-function protect_locked_template_parts( $changes, $request ) {
-	if ( is_wp_error( $changes ) || current_user_can( 'manage_network' ) ) {
-		return $changes;
-	}
-
-	// A new part only gets its slug from the request, after this filter, and
-	// `wp_insert_post()` sanitizes it then, so `HEADER` would save as `header`.
-	$slug = sanitize_title( $changes->post_name ?? $request['slug'] ?? '' );
-
-	if ( in_array( $slug, LOCKED_TEMPLATE_PARTS, true ) ) {
-		return new \WP_Error(
-			'groups_locked_template_part',
-			__( 'Every group shares this header and footer, so they can\'t be changed here.', 'wordcamporg' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
-	}
-
-	return $changes;
-}
-add_filter( 'rest_pre_insert_wp_template_part', __NAMESPACE__ . '\protect_locked_template_parts', 10, 2 );
 
 /**
  * When searching on the events archive, keep the archive template active
@@ -1186,6 +1128,18 @@ function apply_event_archive_main_query( \WP_Query $query ): void {
 add_action( 'pre_get_posts', __NAMESPACE__ . '\apply_event_archive_main_query', 5 );
 
 /**
+ * Show as many events per topic page as the events archive does, to fill its three-column grid.
+ *
+ * @param \WP_Query $query The query about to run.
+ */
+function set_topic_page_size( \WP_Query $query ): void {
+	if ( ! is_admin() && $query->is_main_query() && ! $query->is_feed() && $query->is_tax( 'gatherpress_topic' ) ) {
+		$query->set( 'posts_per_page', 12 );
+	}
+}
+add_action( 'pre_get_posts', __NAMESPACE__ . '\set_topic_page_size' );
+
+/**
  * Where an old Query Loop page link on the events archive now lives.
  *
  * Before the grid rendered from the main query, its Query Loop paginated with
@@ -1407,85 +1361,41 @@ add_filter(
 );
 
 /**
- * Report the gatherpress_venue post type as viewable.
+ * Let anyone read a published venue.
  *
- * Only ever hooked for the duration of a `gatherpress/venue` block render;
- * see {@see open_venue_block_visibility()}.
+ * GatherPress 0.37.3 asks `is_post_publicly_viewable( $venue ) ||
+ * current_user_can( 'read_post', $venue )` before it shows a venue anywhere:
+ * the Venue and Venue Detail blocks, post classes, venue terms, REST, feeds,
+ * calendar links. The first arm is always false here, since the post type is
+ * not publicly queryable (see above), and core maps the second to `read`,
+ * which logged-out visitors lack. So every venue would vanish for them.
  *
- * @param bool          $viewable  Whether the post type is viewable.
- * @param \WP_Post_Type $post_type The post type being tested.
+ * A published venue is public information on its events, so reading it needs
+ * nothing. Unpublished venues keep core's answer, and passwords are checked
+ * separately. The post type stays non-public, so venues still have no URL.
  *
- * @return bool
+ * @param string[] $caps    Primitive capabilities required.
+ * @param string   $cap     Capability being checked.
+ * @param int      $user_id User ID.
+ * @param array    $args    Context; the post ID is first.
+ *
+ * @return string[]
  */
-function treat_venue_post_type_as_viewable( bool $viewable, \WP_Post_Type $post_type ): bool {
-	return 'gatherpress_venue' === $post_type->name ? true : $viewable;
-}
-
-/**
- * Let the venue block resolve its venue for logged-out visitors.
- *
- * GatherPress 0.35.4 gates the block's source post on
- * `is_post_publicly_viewable( $venue ) || current_user_can( 'read_post', $venue )`
- * (Blocks\Venue::get_viewable_source_post()). For a non-builtin post type
- * `is_post_type_viewable()` reads `publicly_queryable`, which the tweak above
- * deliberately turns off, so the first arm is always false here. Logged-in
- * users pass the second arm, which is why this only ever broke for anonymous
- * visitors: the whole Location section — label, venue name, address, website,
- * map — silently rendered as nothing on every public event page and card.
- *
- * Venues still have no front-end URL of their own: routing keys off the
- * registered `publicly_queryable`/`public` args, which stay false, and no
- * rewrite rules are registered for the type. This only changes the answer
- * `is_post_type_viewable()` gives, and only while the block is rendering, so
- * callers that read it for other purposes are untouched — `WP_Sitemaps_Posts`
- * above all, which would otherwise list venue URLs that 404.
- *
- * @param string|null $pre          Pre-render short-circuit value.
- * @param array       $parsed_block The block about to be rendered.
- *
- * @return string|null Unchanged.
- */
-function open_venue_block_visibility( $pre, array $parsed_block ) {
-	// A non-null $pre means an earlier callback short-circuited the render,
-	// so `render_block_gatherpress/venue` never fires and the override would
-	// have nothing to close it.
-	//
-	// This only makes the venue type viewable so GatherPress will render the
-	// block at all; the post-password gate lives in the render filter below
-	// ({@see hide_venue_block_for_protected_event()}), which blanks the block
-	// for a protected event wherever it appears.
-	if ( is_null( $pre ) && 'gatherpress/venue' === ( $parsed_block['blockName'] ?? '' ) ) {
-		add_filter( 'is_post_type_viewable', __NAMESPACE__ . '\treat_venue_post_type_as_viewable', 10, 2 );
+function let_anyone_read_published_venues( array $caps, string $cap, int $user_id, array $args ): array {
+	if ( 'read_post' !== $cap || empty( $args[0] ) ) {
+		return $caps;
 	}
 
-	return $pre;
+	$post = get_post( $args[0] );
+
+	if ( $post && 'gatherpress_venue' === $post->post_type && 'publish' === $post->post_status ) {
+		return array( 'exist' );
+	}
+
+	return $caps;
 }
 
-add_filter( 'pre_render_block', __NAMESPACE__ . '\open_venue_block_visibility', 10, 2 );
-
-/**
- * Close the window opened by {@see open_venue_block_visibility()}.
- *
- * Priority 1 so the override is gone before any other callback on this filter
- * runs. `render.php` has already resolved the venue by this point, so nothing
- * downstream needs it.
- *
- * Venue blocks do not nest — GatherPress resolves one source post per block —
- * but a venue post whose own content embeds one would re-enter here; removing
- * an already-removed callback is a no-op, and the outer render has finished
- * resolving either way.
- *
- * @param string $content Rendered block content.
- *
- * @return string Unchanged.
- */
-function close_venue_block_visibility( string $content ): string {
-	remove_filter( 'is_post_type_viewable', __NAMESPACE__ . '\treat_venue_post_type_as_viewable', 10 );
-
-	return $content;
-}
-
-add_filter( 'render_block_gatherpress/venue', __NAMESPACE__ . '\close_venue_block_visibility', 1 );
+add_filter( 'map_meta_cap', __NAMESPACE__ . '\let_anyone_read_published_venues', 10, 4 );
 
 /**
  * Require an editing capability to read venues over the REST API.

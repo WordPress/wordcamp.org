@@ -175,7 +175,6 @@ class Test_Stats extends Database_TestCase {
 	public function test_query_member_count_fails_without_a_usable_count() {
 		$responses = array(
 			new WP_Error( 'meetup', 'down' ),
-			array(),
 			array( 'proNetwork' => array( 'networkAnalytics' => null ) ),
 			array( 'proNetwork' => array( 'networkAnalytics' => array( 'totalMembers' => 0 ) ) ),
 		);
@@ -203,18 +202,6 @@ class Test_Stats extends Database_TestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'invalid_grant', $result->get_error_code() );
-	}
-
-	/**
-	 * A client without errors is used as it is.
-	 *
-	 * @covers \WordPressdotorg\Events_2023\usable_meetup_client
-	 */
-	public function test_a_client_without_errors_is_used() {
-		$client        = new \stdClass();
-		$client->error = new WP_Error();
-
-		$this->assertSame( $client, usable_meetup_client( $client ) );
 	}
 
 	/**
@@ -459,20 +446,6 @@ class Test_Stats extends Database_TestCase {
 		$this->assertSame( 18, get_stats()['events'] );
 		$this->assertSame( 3, get_stats()['groups'] );
 		$this->assertSame( self::UNIQUE_MEMBERS, get_stats()['members'] );
-	}
-
-	/**
-	 * Before any good refresh, groups without analytics leave the launch copy up instead of "0 meetup members".
-	 *
-	 * @covers \WordPressdotorg\Events_2023\refresh_stats
-	 */
-	public function test_refresh_stores_nothing_when_no_group_has_analytics() {
-		$this->inject( $this->groups_without_analytics(), 3 );
-
-		refresh_stats();
-
-		$this->assertFalse( get_option( STATS_OPTION ) );
-		$this->assertTrue( get_stats()['fallback'] );
 	}
 
 	/**

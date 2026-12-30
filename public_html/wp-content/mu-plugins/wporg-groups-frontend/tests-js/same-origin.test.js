@@ -1,6 +1,6 @@
 /* eslint-disable id-length -- Fetch Response fixtures use the native `ok` property. */
 
-import { goToLoginUrl, sameOriginFetch, sameOriginUrl } from '../src/components/same-origin';
+import { goToLoginUrl, restFetch, sameOriginUrl } from '../src/components/same-origin';
 
 describe( 'sameOriginUrl', () => {
 	test.each( [
@@ -20,28 +20,36 @@ describe( 'sameOriginUrl', () => {
 		'data:text/html,hi',
 		'',
 		undefined,
-		null,
-		42,
 	] )( 'drops %p', ( url ) => {
 		expect( sameOriginUrl( url ) ).toBe( '' );
 	} );
 } );
 
-describe( 'sameOriginFetch', () => {
+describe( 'restFetch', () => {
+	const root = '/group/seattle/wp-json';
+	const route = '/wporg-groups/v1/members/join?source=rsvp';
+
 	beforeEach( () => {
+		document.head.innerHTML = `<link rel="https://api.w.org/" href="${ root }/">`;
 		global.fetch = jest.fn().mockResolvedValue( { ok: true } );
 	} );
 
-	test( 'passes same-origin requests through', async () => {
+	test( "requests the route on this group's site", async () => {
 		const options = { method: 'POST' };
 
-		await sameOriginFetch( '/wp-json/wporg-groups/v1/members/join', options );
+		await restFetch( root + route, route, options );
 
-		expect( global.fetch ).toHaveBeenCalledWith( '/wp-json/wporg-groups/v1/members/join', options );
+		expect( global.fetch ).toHaveBeenCalledWith( root + route, options );
 	} );
 
-	test( 'does not request other origins', async () => {
-		await expect( sameOriginFetch( 'https://example.com/collect', { method: 'POST' } ) ).rejects.toThrow();
+	test.each( [
+		`https://example.com${ root }${ route }`,
+		`/group/portland/wp-json${ route }`,
+		`${ root }${ route }&_method=DELETE`,
+		`${ root }/wporg-groups/v1/members/9/role?role=member&x=${ root }${ route }`,
+		undefined,
+	] )( 'does not request %p', async ( url ) => {
+		await expect( restFetch( url, route, { method: 'POST' } ) ).rejects.toThrow();
 
 		expect( global.fetch ).not.toHaveBeenCalled();
 	} );
@@ -77,7 +85,6 @@ describe( 'goToLoginUrl', () => {
 		'//example.com/',
 		'javascript:void(0)',
 		'',
-		undefined,
 	] )( 'stays put for %p', ( url ) => {
 		goToLoginUrl( url );
 

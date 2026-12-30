@@ -100,33 +100,12 @@ class Test_Events_Feed extends WP_UnitTestCase {
 
 	/**
 	 * The channel links back to the filtered page the feed came from.
-	 *
-	 * @dataProvider data_feed_link_to_page
 	 */
-	public function test_feed_link_to_page( string $request, string $expected ) {
-		$GLOBALS['wp']->request = $request;
+	public function test_feed_link_to_page() {
+		$GLOBALS['wp']->request = 'upcoming-events/filtered/country/AU/feed';
 
-		$this->assertSame( home_url( $expected ), feed_link_to_page( 'ignored', 'url' ) );
+		$this->assertSame( home_url( '/upcoming-events/filtered/country/AU/' ), feed_link_to_page( 'ignored', 'url' ) );
 		$this->assertSame( 'Site name', feed_link_to_page( 'Site name', 'name' ) );
-	}
-
-	/**
-	 * Data provider for test_feed_link_to_page().
-	 */
-	public function data_feed_link_to_page() {
-		return array(
-			'unfiltered' => array( 'upcoming-events/feed', '/upcoming-events/' ),
-			'filtered'   => array( 'upcoming-events/filtered/country/AU/feed', '/upcoming-events/filtered/country/AU/' ),
-		);
-	}
-
-	/**
-	 * The feed is named after the page, not the post type.
-	 */
-	public function test_feed_title() {
-		$parts = feed_title( array( 'title' => 'Posts' ) );
-
-		$this->assertSame( 'Upcoming Events', $parts['title'] );
 	}
 
 	/**

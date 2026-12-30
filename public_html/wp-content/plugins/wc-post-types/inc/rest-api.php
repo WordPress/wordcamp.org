@@ -26,7 +26,7 @@ add_filter( 'rest_wcb_session_query', __NAMESPACE__ . '\prepare_session_query_ar
 add_filter( 'rest_wcb_session_collection_params', __NAMESPACE__ . '\add_session_collection_params', 10, 2 );
 add_action( 'rest_api_init', __NAMESPACE__ . '\register_fav_sessions_email' );
 add_action( 'rest_api_init', __NAMESPACE__ . '\register_fav_sessions_user_meta_routes' );
-add_filter( 'rest_prepare_wcb_speaker', __NAMESPACE__ . '\link_speaker_to_sessions', 10, 2 );
+add_filter( 'rest_prepare_wcb_speaker', __NAMESPACE__ . '\link_speaker_to_sessions', 10, 3 );
 add_filter( 'rest_prepare_wcb_session', __NAMESPACE__ . '\link_session_to_speakers', 10, 2 );
 add_filter( 'rest_avatar_sizes', __NAMESPACE__ . '\add_larger_avatar_sizes' );
 add_filter( 'rest_pre_insert_wcb_speaker', __NAMESPACE__ . '\guard_user_name_meta', 10, 2 );
@@ -34,6 +34,7 @@ add_filter( 'rest_pre_insert_wcb_organizer', __NAMESPACE__ . '\guard_user_name_m
 add_filter( 'rest_pre_insert_wcb_volunteer', __NAMESPACE__ . '\guard_user_name_meta', 10, 2 );
 add_filter( 'add_post_metadata', __NAMESPACE__ . '\guard_participant_link_meta', 10, 4 );
 add_filter( 'update_post_metadata', __NAMESPACE__ . '\guard_participant_link_meta', 10, 4 );
+add_filter( 'update_post_metadata_by_mid', __NAMESPACE__ . '\guard_participant_link_meta_by_mid', 10, 4 );
 
 /**
  * Registers post meta to the Sponsor post type.
@@ -490,6 +491,26 @@ function guard_participant_link_meta( $check, $object_id, $meta_key, $meta_value
 }
 
 /**
+ * Apply `guard_participant_link_meta()` to a meta update addressed by its meta ID.
+ *
+ * @param mixed        $check      Short-circuit value; `null` to proceed with the write.
+ * @param int          $meta_id    The meta ID.
+ * @param mixed        $meta_value The value being written.
+ * @param string|false $meta_key   The new meta key, or `false` to keep the current one.
+ *
+ * @return mixed `false` to block the write, or `$check` to allow it.
+ */
+function guard_participant_link_meta_by_mid( $check, $meta_id, $meta_value, $meta_key ) {
+	$meta = get_metadata_by_mid( 'post', $meta_id );
+
+	if ( ! $meta ) {
+		return $check;
+	}
+
+	return guard_participant_link_meta( $check, (int) $meta->post_id, false === $meta_key ? $meta->meta_key : $meta_key, $meta_value );
+}
+
+/**
  * Check if the current user can edit the meta values.
  *
  * @param bool   $allowed   Whether the user can add the object meta. Default false.
@@ -934,10 +955,18 @@ function register_fav_sessions_email() {
  *
  * @param \WP_REST_Response $response
  * @param \WP_Post          $post
+ * @param \WP_REST_Request  $request
  *
  * @return \WP_REST_Response
  */
-function link_speaker_to_sessions( $response, $post ) {
+function link_speaker_to_sessions( $response, $post, $request ) {
+	// Finding the sessions takes a query per speaker, so skip it when `_fields` leaves the links out, like Core
+	// does for its own links. `_embed` is built from the links, so it still needs them.
+	$fields = wp_parse_list( $request['_fields'] ?? array() );
+	if ( $fields && ! $request->has_param( '_embed' ) && ! rest_is_field_included( '_links', $fields ) ) {
+		return $response;
+	}
+
 	$query = array(
 		'post_type'      => 'wcb_session',
 		'posts_per_page' => 100,

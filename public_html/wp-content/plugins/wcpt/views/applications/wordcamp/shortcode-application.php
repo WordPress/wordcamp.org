@@ -1553,6 +1553,9 @@ function render_wordcamp_application_form( $countries, $prefilled_fields ) {
 				<div class="PDF_questionDivide" id="pd-divider-33"></div>
 
 				<div class="PDF_question">
+					<p>
+						By clicking 'Submit Application', you understand that your information will be used in accordance with our <a href="https://wordpress.org/about/privacy/">Privacy Policy</a>.
+					</p>
 					<div class="button">
 						<input type="submit" name="submit-application" value="Submit Application"/>
 					</div>

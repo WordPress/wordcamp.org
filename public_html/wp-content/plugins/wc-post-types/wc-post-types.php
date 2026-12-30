@@ -132,7 +132,7 @@ class WordCamp_Post_Types_Plugin {
 	 * Runs during admin_menu
 	 */
 	public function admin_menu() {
-		$page = add_submenu_page( 'edit.php?post_type=wcb_sponsor', __( 'Order Sponsor Levels', 'wordcamporg' ), __( 'Order Sponsor Levels', 'wordcamporg' ), 'edit_posts', 'sponsor_levels', array( $this, 'render_order_sponsor_levels' ) );
+		$page = add_submenu_page( 'edit.php?post_type=wcb_sponsor', __( 'Order Sponsor Levels', 'wordcamporg' ), __( 'Order Sponsor Levels', 'wordcamporg' ), 'manage_options', 'sponsor_levels', array( $this, 'render_order_sponsor_levels' ) );
 
 		add_action( "admin_print_scripts-$page", array( $this, 'enqueue_order_sponsor_levels_scripts' ) );
 	}
@@ -1493,6 +1493,13 @@ class WordCamp_Post_Types_Plugin {
 			$values['first_name'] = ucfirst( $values['first_name'] );
 			$values['last_name']  = ucfirst( $values['last_name'] );
 			$values['agreement']  = absint( $_POST['_wcpt_sponsor_agreement'] ?? 0 );
+
+			$previous_agreement = absint( get_post_meta( $post_id, '_wcpt_sponsor_agreement', true ) );
+			if ( $values['agreement'] && $values['agreement'] !== $previous_agreement
+				&& ( 'attachment' !== get_post_type( $values['agreement'] ) || ! current_user_can( 'edit_post', $values['agreement'] ) )
+			) {
+				$values['agreement'] = $previous_agreement;
+			}
 
 			foreach ( $values as $id => $value ) {
 				$meta_key = in_array($id, $text_values_wcb, true)

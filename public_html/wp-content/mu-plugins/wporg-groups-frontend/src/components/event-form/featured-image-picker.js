@@ -25,15 +25,22 @@ import { getFeaturedImageHelp, getUploadSpaceNotice } from './featured-image-hel
  * displayed inline as a preview.
  *
  * The wording is the featured image's unless the caller passes its own.
+ * Replace and Remove keep their short text on screen, and say which image
+ * they act on to screen readers, since one form can hold several pickers.
+ * Pickers that share a `classPrefix`, like one per sponsor, each pass their
+ * own `idPrefix` so the help text ids stay unique.
  */
 export default function FeaturedImagePicker( {
 	imageId,
 	imageUrl,
 	onChange,
 	classPrefix,
+	idPrefix = classPrefix,
 	label = __( 'Featured image', 'wordcamporg' ),
 	frameTitle = __( 'Select a featured image', 'wordcamporg' ),
 	chooseLabel = __( 'Choose featured image', 'wordcamporg' ),
+	replaceLabel = __( 'Replace featured image', 'wordcamporg' ),
+	removeLabel = __( 'Remove featured image', 'wordcamporg' ),
 	help = getFeaturedImageHelp( window.wporgGroupsEventModal?.maxUploadSize || '' ),
 	disabled = false,
 } ) {
@@ -61,8 +68,8 @@ export default function FeaturedImagePicker( {
 		onChange( 0, '' );
 	};
 
-	const helpId = `${ classPrefix }__featured-help`;
-	const spaceId = `${ classPrefix }__featured-space`;
+	const helpId = `${ idPrefix }__featured-help`;
+	const spaceId = `${ idPrefix }__featured-space`;
 	const uploadSpace = window.wporgGroupsEventModal?.uploadSpace;
 	const spaceNotice = getUploadSpaceNotice( uploadSpace );
 	const describedBy = spaceNotice ? `${ helpId } ${ spaceId }` : helpId;
@@ -88,12 +95,18 @@ export default function FeaturedImagePicker( {
 						{ className: `${ classPrefix }__featured-actions` },
 						h(
 							Button,
-							{ variant: 'secondary', isSmall: true, onClick: openMediaFrame },
+							{ variant: 'secondary', isSmall: true, onClick: openMediaFrame, 'aria-label': replaceLabel },
 							__( 'Replace', 'wordcamporg' )
 						),
 						h(
 							Button,
-							{ variant: 'tertiary', isSmall: true, isDestructive: true, onClick: handleRemove },
+							{
+								variant: 'tertiary',
+								isSmall: true,
+								isDestructive: true,
+								onClick: handleRemove,
+								'aria-label': removeLabel,
+							},
 							__( 'Remove', 'wordcamporg' )
 						)
 					)
@@ -105,13 +118,13 @@ export default function FeaturedImagePicker( {
 				),
 			h(
 				'p',
-				{ id: helpId, className: helpId },
+				{ id: helpId, className: `${ classPrefix }__featured-help` },
 				help
 			),
 			spaceNotice &&
 				h(
 					'p',
-					{ id: spaceId, className: spaceId },
+					{ id: spaceId, className: `${ classPrefix }__featured-space` },
 					createInterpolateElement( spaceNotice, {
 						a: h( 'a', { href: uploadSpace.moreSpaceUrl, target: '_blank', rel: 'noreferrer' } ),
 					} )

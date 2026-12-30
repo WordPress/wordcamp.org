@@ -59,7 +59,8 @@ function get_active_events( $application_type ) {
 				meta_value >= %d
 			GROUP BY post_id
 			",
-			'_status_change_log_' . $post_type . '%',
+			// Unescaped, each `_` is a wildcard, and one at the start stops MySQL from using the `meta_key` index.
+			$wpdb->esc_like( '_status_change_log_' . $post_type ) . '%',
 			$inactive_timestamp
 		)
 	);

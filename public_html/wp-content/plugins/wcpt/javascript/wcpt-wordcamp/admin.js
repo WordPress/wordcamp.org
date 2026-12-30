@@ -17,9 +17,8 @@ window.wordCampPostType.WcptWordCamp = ( function( $ ) {
 			$wcUrlFields = $('input.field-wc-url-input'),
 			$secondarySiteWrap = $( 'input[name*="wcpt_secondary_site"]' ).parent();
 
-		// Sponsor region
-		createSiteCheckboxes.change( self.toggleSponsorRegionRequired );
-		$( '#wcpt_multi-event_sponsor_groups' ).change( self.toggleSponsorRegionRequired );
+		// Sponsor groups
+		createSiteCheckboxes.change( self.toggleSponsorGroupsRequired );
 		createSiteCheckboxes.trigger( 'change' );
 
 		// Contributor day info
@@ -154,19 +153,17 @@ window.wordCampPostType.WcptWordCamp = ( function( $ ) {
 	};
 
 	/**
-	 * Toggle whether the Sponsor Region field is required or not.
+	 * Toggle whether the Sponsor Groups field is required or not.
 	 *
-	 * \WordCamp_New_Site::maybe_create_new_sites() needs a sponsor region or a sponsor group to create a
-	 * new site. The group picker is only on the screen while sponsor groups are switched on.
+	 * \WordCamp_New_Site::maybe_create_new_sites() needs a sponsor group to create a new site, so while
+	 * a "create site" box is ticked, at least one group has to be picked.
 	 *
 	 * @param {object} event
 	 */
-	self.toggleSponsorRegionRequired = function( event ) {
-		var sponsorRegion = $( '#wcpt_multi-event_sponsor_region' ),
-			creatingSite = $( '.create-site-checkbox:checked' ).length > 0,
-			sponsorGroups = $( '#wcpt_multi-event_sponsor_groups' ).val() || [];
+	self.toggleSponsorGroupsRequired = function( event ) {
+		var creatingSite = $( '.create-site-checkbox:checked' ).length > 0;
 
-		sponsorRegion.prop( 'required', creatingSite && 0 === sponsorGroups.length );
+		$( '#wcpt_multi-event_sponsor_groups' ).prop( 'required', creatingSite );
 	};
 
 	/**

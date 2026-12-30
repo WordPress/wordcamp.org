@@ -28,13 +28,9 @@ defined( 'WPINC' ) || die();
  * Cancelling is `wp_delete_comment()` plus a cache flush on the event,
  * which is precisely what GatherPress's own `no_status` path does
  * (`Rsvp\Storage::save()`), rather than a second way of unsaying an RSVP.
- * Note that with a trash configured -- the default -- that call trashes the
- * comment rather than deleting it, so the seat is released (every query
- * that counts an RSVP reads approved comments only) while the row stays
- * recoverable, and the recurring-events extension's `deleted_comment`
- * cleanup of the occurrence mapping runs when the trash is emptied rather
- * than now. A mapping row outliving its comment reads to nothing: the
- * mapping is only ever looked up for comment IDs that are still approved.
+ * The comment is deleted, not trashed: since 0.37.4 GatherPress reads a
+ * trashed RSVP as one a moderator took off the list, and would refuse the
+ * member's RSVP to the same event if they came back to the group.
  *
  * @param int $user_id Member leaving the group.
  * @return int Number of RSVPs cancelled.
@@ -64,7 +60,7 @@ function cancel_future_rsvps( int $user_id ): int {
 			continue;
 		}
 
-		if ( wp_delete_comment( $comment_id ) ) {
+		if ( wp_delete_comment( $comment_id, true ) ) {
 			$touched[ $event_id ][ $recurrence_ids[ $comment_id ] ?? '' ] = true;
 			++$cancelled;
 		}

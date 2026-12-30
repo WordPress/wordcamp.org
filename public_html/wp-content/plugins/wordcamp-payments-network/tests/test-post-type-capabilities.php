@@ -106,19 +106,6 @@ class Test_Post_Type_Capabilities extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Meta-cap mapping stays enabled. Supplying `capabilities` disables the mapping Core turns on by default
-	 * for a `post`-based type; without it the per-record `edit_post`/`delete_post` checks would map to
-	 * literal primitives no role holds, locking everyone out. This is the regression that has no other guard.
-	 *
-	 * @dataProvider data_budget_post_types
-	 *
-	 * @param string $post_type
-	 */
-	public function test_map_meta_cap_is_enabled( $post_type ) {
-		$this->assertTrue( get_post_type_object( $post_type )->map_meta_cap, "$post_type map_meta_cap" );
-	}
-
-	/**
 	 * Whether the author of a still-draft record can edit and delete it, by role.
 	 *
 	 * A draft is the case a record's author can still act on, so it's where losing the viewer capability

@@ -3,7 +3,8 @@
  *
  * Lists group members with role management, removal, search, and pagination,
  * lets organizers message every member (#2409), and ban people and lift bans
- * (#2395).
+ * (#2395). Organizers also see how often each member came and didn't, counted
+ * on dates where attendance was taken (#2468).
  *
  * @package WordCamp\Groups\Frontend
  */
@@ -22,12 +23,42 @@ import {
 	Notice,
 } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 import OwnershipTransferPanel from './ownership-transfer-panel';
 import MessageMembersModal from '../../event-manage/message-members-modal';
 import RemoveMemberModal from './remove-member-modal';
 import BannedList from './banned-list';
+
+/**
+ * How often a member came and didn't, for organizers (#2468).
+ *
+ * Counted only on dates where attendance was taken, so a member with
+ * neither has nothing to show rather than two zeros.
+ *
+ * @param {Object}  props            Component props.
+ * @param {?Object} props.attendance `{ attended, noShows }`, or nothing for someone who can't see it.
+ * @return {?Element} The record, or nothing.
+ */
+export function AttendanceRecord( { attendance } ) {
+	const attended = attendance?.attended || 0;
+	const noShows = attendance?.noShows || 0;
+
+	if ( ! attended && ! noShows ) {
+		return null;
+	}
+
+	return h(
+		'span',
+		{ className: 'wporg-members-tab__attendance' },
+		sprintf(
+			/* translators: 1: events the member was checked in at, 2: events they RSVPed to and missed. */
+			__( 'Attended %1$s, no-shows %2$s', 'wordcamporg' ),
+			attended.toLocaleString(),
+			noShows.toLocaleString()
+		)
+	);
+}
 
 const ROLE_OPTIONS = [
 	{ label: __( 'Member', 'wordcamporg' ), value: 'subscriber' },
@@ -39,7 +70,7 @@ const PER_PAGE = 20;
 const ASSIGNABLE_ROLES = ROLE_OPTIONS.map( ( option ) => option.value );
 
 // Mirrors the PHP `ORGANIZER_ROLES`: these are changed to Member before they can be removed.
-const ORGANIZER_ROLES = [ 'administrator', 'editor' ];
+const ORGANIZER_ROLES = [ 'lead_organizer', 'administrator', 'editor' ];
 
 export default function MembersTab( { canManageRoles = false } ) {
 	const [ members, setMembers ] = useState( [] );
@@ -61,6 +92,8 @@ export default function MembersTab( { canManageRoles = false } ) {
 			const params = new URLSearchParams( {
 				per_page: String( PER_PAGE ),
 				page: String( page ),
+				// Only this list shows the record, so only it asks for it.
+				attendance: '1',
 			} );
 
 			if ( search.trim() ) {
@@ -121,8 +154,10 @@ export default function MembersTab( { canManageRoles = false } ) {
 
 			setMembers( ( prev ) =>
 				prev.map( ( m ) =>
+					// Merged, so what the role response doesn't carry,
+					// such as the attendance record, stays on the row.
 					m.id === userId
-						? updatedMember
+						? { ...m, ...updatedMember }
 						: m
 				)
 			);
@@ -182,7 +217,11 @@ export default function MembersTab( { canManageRoles = false } ) {
 				__nextHasNoMarginBottom: true,
 			} ),
 			h( 'span', { className: 'wporg-members-tab__count' },
-				total.toLocaleString() + ' ' + ( total === 1 ? __( 'member', 'wordcamporg' ) : __( 'members', 'wordcamporg' ) )
+				sprintf(
+					/* translators: %s: number of members. */
+					_n( '%s member', '%s members', total, 'wordcamporg' ),
+					total.toLocaleString()
+				)
 			),
 			loading && h( Spinner ),
 			canManageRoles &&
@@ -225,10 +264,17 @@ export default function MembersTab( { canManageRoles = false } ) {
 						height: 40,
 					} ),
 					h( 'div', { className: 'wporg-members-tab__info' },
-						h( 'span', { className: 'wporg-members-tab__name' }, member.name )
+						h( 'span', { className: 'wporg-members-tab__name' }, member.name ),
+						h( AttendanceRecord, { attendance: member.attendance } )
 					),
 					canEditRole
 						? h( SelectControl, {
+							label: sprintf(
+								/* translators: %s: member name. */
+								__( 'Role for %s', 'wordcamporg' ),
+								member.name
+							),
+							hideLabelFromVision: true,
 							value: member.role,
 							options: ROLE_OPTIONS,
 							onChange: ( val ) => updateRole( member.id, val ),

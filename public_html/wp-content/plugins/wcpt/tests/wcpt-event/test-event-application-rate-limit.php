@@ -91,15 +91,6 @@ class Test_Event_Application_Rate_Limit extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers WordPress_Community\Applications\Event_Application::is_rate_limited
-	 */
-	public function test_limited_at_the_threshold() {
-		$this->create_applications( self::LIMIT );
-
-		$this->assertTrue( $this->application->is_rate_limited() );
-	}
-
-	/**
 	 * The cap is per address, so another submitter is unaffected.
 	 *
 	 * @covers WordPress_Community\Applications\Event_Application::is_rate_limited

@@ -66,13 +66,13 @@ test.describe( 'RSVP lifecycle', () => {
 
 		const rsvpButton = page.locator( '.wp-block-wporg-event-rsvp .wporg-event-rsvp__button' );
 		const status = page.locator( '.wporg-event-rsvp__status' );
-		const cancel = status.getByRole( 'button', { name: 'Cancel RSVP' } );
+		const cancel = status.getByRole( 'button', { name: 'Not attending' } );
 		const count = page.locator( '.wporg-event-rsvp__count' );
 		const avatars = page.locator( '.wporg-event-rsvp__avatar' );
 
 		// Unticked "I'm attending" leaves the organizer without an RSVP.
-		await expect( rsvpButton ).toHaveText( /^RSVP$/ );
-		await expect( count ).toHaveText( 'Be the first to RSVP' );
+		await expect( rsvpButton ).toHaveText( /^Attend$/ );
+		await expect( count ).toHaveText( 'Be the first to attend' );
 
 		// Attend. The count line is person-relative rather than numeric — one
 		// attendee who is you reads "First one in", not "1 going" — so it is
@@ -84,9 +84,9 @@ test.describe( 'RSVP lifecycle', () => {
 
 		// Cancel.
 		await cancel.click();
-		await expect( rsvpButton ).toHaveText( /^RSVP$/ );
+		await expect( rsvpButton ).toHaveText( /^Attend$/ );
 		await expect( cancel ).toBeHidden();
-		await expect( count ).toHaveText( 'Be the first to RSVP' );
+		await expect( count ).toHaveText( 'Be the first to attend' );
 
 		// Attend again. This is the leg that had no coverage: the button has
 		// to submit rather than no-op now that the stored status is
@@ -128,9 +128,9 @@ test.describe( 'RSVP lifecycle', () => {
 
 		const rsvpButton = page.locator( '.wp-block-wporg-event-rsvp .wp-block-button__link' );
 
-		// Not "RSVP": a logged-out visitor isn't a member either, so the
+		// Not "Attend": a logged-out visitor isn't a member either, so the
 		// button states both steps it's about to take.
-		await expect( rsvpButton ).toHaveText( /Join & RSVP/ );
+		await expect( rsvpButton ).toHaveText( /Join & attend/ );
 		await expect( page.locator( '.wporg-event-rsvp__cancel' ) ).toHaveCount( 0 );
 
 		await rsvpButton.click();

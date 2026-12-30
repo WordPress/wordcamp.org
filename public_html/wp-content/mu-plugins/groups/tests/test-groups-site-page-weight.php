@@ -97,8 +97,17 @@ class Test_Groups_Site_Page_Weight extends Groups_TestCase {
 
 		set_post_thumbnail( $event_id, $attachment_id );
 
-		// `WP_UnitTestCase` drops the hooks `functions.php` added after each test.
+		// The home hero shows the group's cover, not an event's image, and prints nothing without one.
+		if ( 'groups-site-home-hero-image' === $class_name ) {
+			update_option( \WordCamp\Groups\Frontend\REST\COVER_IMAGE_OPTION, $attachment_id );
+		}
+
+		/*
+		 * `WP_UnitTestCase` drops the hooks `functions.php` added after each test, unless this
+		 * class runs first, so add back the ones this render goes through either way.
+		 */
 		add_filter( 'wp_calculate_image_sizes', 'WordCamp\\Groups\\Site\\hero_image_sizes' );
+		add_filter( 'render_block_core/post-featured-image', 'WordCamp\\Groups\\Site\\render_home_hero_image', 10, 2 );
 
 		$block = new \WP_Block(
 			parse_blocks( sprintf( '<!-- wp:post-featured-image {"aspectRatio":"16/9","className":"%s"} /-->', $class_name ) )[0],

@@ -79,7 +79,7 @@ test.describe( 'event manage — message attendees', () => {
 
 		await expect(
 			modal.getByText(
-				'This message will be emailed to the opted-in attendees in the RSVP groups you choose.'
+				'This message will be emailed to the opted-in people on the lists you choose.'
 			)
 		).toBeVisible();
 
@@ -92,7 +92,7 @@ test.describe( 'event manage — message attendees', () => {
 		// disables sending, even with a non-empty message.
 		await attending.uncheck();
 		await modal.getByLabel( 'Message' ).fill( 'This should not be sendable.' );
-		await expect( modal.getByText( 'Select at least one RSVP group.' ) ).toBeVisible();
+		await expect( modal.getByText( 'Select at least one list.' ) ).toBeVisible();
 		await expect( sendButton ).toBeDisabled();
 
 		// Waiting list and Not attending can both be checked at once,
@@ -103,7 +103,7 @@ test.describe( 'event manage — message attendees', () => {
 		await expect( waitingList ).toBeChecked();
 		await expect( notAttending ).toBeChecked();
 		await expect( attending ).not.toBeChecked();
-		await expect( modal.getByText( 'Select at least one RSVP group.' ) ).toBeHidden();
+		await expect( modal.getByText( 'Select at least one list.' ) ).toBeHidden();
 
 		// Reset to "Attending" only, matching the PR's own test plan, and send.
 		await waitingList.uncheck();

@@ -409,6 +409,20 @@ tr#row-payment-method label {
 	color: red;
 }
 
+.wcb-budget-tool .wcb-usd {
+	display: none;
+}
+
+.wcb-budget-tool.wcb-show-usd .wcb-usd {
+	display: table-cell;
+}
+
+.wcb-budget-summary .wcb-usd-rate {
+	font-weight: normal;
+	color: #50575e;
+	white-space: normal;
+}
+
 .wcb-budget-summary .inspire {
 	color: #aaa;
 	font-weight: normal;

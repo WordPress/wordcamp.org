@@ -64,7 +64,7 @@ export default function BannedList( { refreshKey, onNotice } ) {
 		h(
 			'p',
 			{ className: 'wporg-members-tab__banned-help' },
-			__( "Banned people can't join this group or RSVP to its events. Lifting a ban doesn't add them back.", 'wordcamporg' )
+			__( "Banned people can't join this group or attend its events. Lifting a ban doesn't add them back.", 'wordcamporg' )
 		),
 		h(
 			'div',

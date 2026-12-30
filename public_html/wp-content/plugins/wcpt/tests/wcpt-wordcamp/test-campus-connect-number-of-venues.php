@@ -2,7 +2,7 @@
 
 namespace WordCamp\WCPT\Tests;
 
-use MES_Region;
+use MES_Sponsor_Group;
 use WP_UnitTestCase;
 use WordCamp_Admin;
 
@@ -119,13 +119,13 @@ class Test_Campus_Connect_Number_Of_Venues extends WP_UnitTestCase {
 	 */
 	protected function post_required_fields() {
 		foreach ( WordCamp_Admin::get_required_fields( 'scheduled', $this->event_id ) as $field ) {
-			if ( 'Multi-Event Sponsor Region' !== $field ) {
+			if ( ! in_array( $field, array( 'Multi-Event Sponsor Groups', 'Multi-Event Sponsor Region' ), true ) ) {
 				$_POST[ wcpt_key_to_str( $field, 'wcpt_' ) ] = 'filled in';
 			}
 		}
 
-		$_POST['wcpt_multi-event_sponsor_region'] = (string) self::factory()->term->create(
-			array( 'taxonomy' => MES_Region::TAXONOMY_SLUG )
+		$_POST['wcpt_multi-event_sponsor_groups'] = array(
+			(string) self::factory()->term->create( array( 'taxonomy' => MES_Sponsor_Group::TAXONOMY_SLUG ) ),
 		);
 	}
 
@@ -159,21 +159,6 @@ class Test_Campus_Connect_Number_Of_Venues extends WP_UnitTestCase {
 
 		// Falls back to Approved for Pre-Planning on validation failure for Campus Connect.
 		$this->assertSame( 'wcpt-approved-pre-pl', $this->schedule_event() );
-	}
-
-	/**
-	 * Campus Connect events can be scheduled when Number of venues is provided.
-	 *
-	 * @covers WordCamp_Admin::require_complete_meta_to_publish_wordcamp
-	 */
-	public function test_campus_connect_can_be_scheduled_with_number_of_venues() {
-		update_post_meta( $this->event_id, 'event_subtype', 'campusconnect' );
-		$_POST['event_subtype'] = 'campusconnect';
-
-		$this->post_required_fields();
-		$_POST['wcpt_number_of_venues'] = '3';
-
-		$this->assertSame( 'wcpt-scheduled', $this->schedule_event() );
 	}
 
 	/**

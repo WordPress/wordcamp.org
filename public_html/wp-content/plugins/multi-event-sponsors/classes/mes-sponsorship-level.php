@@ -3,8 +3,7 @@
 /*
  * Register the Sponsorship Levels custom post type and manage all of its functionality
  *
- * See note in MES_Sponsor class documentation on the use of custom post types and taxonomies for regions and
- * sponsorship levels.
+ * See the note in the MES_Sponsor class documentation on why sponsorship levels are a custom post type.
  */
 
 class MES_Sponsorship_Level {
@@ -56,7 +55,6 @@ class MES_Sponsorship_Level {
 			'rewrite'         => array( 'slug' => 'sponsorship-level', 'with_front' => false ),
 			'query_var'       => true,
 			'supports'        => array( 'title', 'editor', 'author', 'excerpt', 'revisions' ),
-			'taxonomies'      => array( MES_Region::TAXONOMY_SLUG ),
 		);
 
 		register_post_type( self::POST_TYPE_SLUG, $post_type_params );

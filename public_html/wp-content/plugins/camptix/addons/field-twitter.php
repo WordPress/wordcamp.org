@@ -41,7 +41,7 @@ class CampTix_Addon_Twitter_Field extends CampTix_Addon {
 			}
 
 			$answers = (array) get_post_meta( $attendee_id, 'tix_questions', true );
-			if ( ! isset( $answers[ $question->ID ] ) ) {
+			if ( ! isset( $answers[ $question->ID ] ) || ! is_scalar( $answers[ $question->ID ] ) ) {
 				continue;
 			}
 

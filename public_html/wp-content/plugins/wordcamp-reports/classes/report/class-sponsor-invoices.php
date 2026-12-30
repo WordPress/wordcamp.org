@@ -366,11 +366,10 @@ class Sponsor_Invoices extends Date_Range {
 		$indexed_invoice_ids = array_keys( $indexed_invoices );
 
 		// Isolate the ID of the invoice each payment is for.
+		$payment_invoice_ids = array();
 		array_walk(
 			$payments,
-			function( &$payment ) use ( $indexed_invoice_ids ) {
-				$payment->invoice_id = 0;
-
+			function ( &$payment, $key ) use ( $indexed_invoice_ids, &$payment_invoice_ids ) {
 				if ( isset( $payment->Line ) ) {
 					if ( ! is_array( $payment->Line ) ) {
 						$payment->Line = array( $payment->Line );
@@ -387,7 +386,7 @@ class Sponsor_Invoices extends Date_Range {
 
 						foreach ( $line->LinkedTxn as $txn ) {
 							if ( 'Invoice' === $txn->TxnType && in_array( absint( $txn->TxnId ), $indexed_invoice_ids, true ) ) {
-								$payment->invoice_id = absint( $txn->TxnId );
+								$payment_invoice_ids[ $key ] = absint( $txn->TxnId );
 								break 2;
 							}
 						}
@@ -397,28 +396,21 @@ class Sponsor_Invoices extends Date_Range {
 		);
 
 		// Filter out payments that aren't for relevant invoices.
-		$payments = array_filter(
-			$payments,
-			function ( $payment ) {
-				if ( 0 !== $payment->invoice_id ) {
-					return true;
-				}
-
-				return false;
-			}
-		);
+		$payments = array_intersect_key( $payments, $payment_invoice_ids );
 
 		// Normalize data keys.
 		$normalized_payments = array();
 
-		foreach ( $payments as $payment ) {
+		foreach ( $payments as $key => $payment ) {
+			$invoice_id = $payment_invoice_ids[ $key ];
+
 			$normalized_payments[] = array(
 				'date'          => $payment->TxnDate,
 				'type'          => 'Payment',
-				'invoice_id'    => $payment->invoice_id,
-				'wordcamp_name' => $indexed_invoices[ $payment->invoice_id ]['wordcamp_name'],
-				'sponsor_name'  => $indexed_invoices[ $payment->invoice_id ]['sponsor_name'],
-				'invoice_title' => $indexed_invoices[ $payment->invoice_id ]['invoice_title'],
+				'invoice_id'    => $invoice_id,
+				'wordcamp_name' => $indexed_invoices[ $invoice_id ]['wordcamp_name'],
+				'sponsor_name'  => $indexed_invoices[ $invoice_id ]['sponsor_name'],
+				'invoice_title' => $indexed_invoices[ $invoice_id ]['invoice_title'],
 				'currency'      => ( isset( $payment->CurrencyRef->value ) ) ? $payment->CurrencyRef->value : $payment->CurrencyRef,
 				'amount'        => $payment->TotalAmt,
 			);
@@ -701,7 +693,7 @@ class Sponsor_Invoices extends Date_Range {
 				'earliest_start' => new \DateTime( '2016-01-01' ), // No invoices in QBO before 2016.
 			);
 
-			$report = new self( $range['start_date'], $range['end_date'], $wordcamp_id, $options );
+			$report = self::get_public_report( $range['start_date'], $range['end_date'], $wordcamp_id, $options );
 		}
 
 		include Reports\get_views_dir_path() . 'public/sponsor-invoices.php';

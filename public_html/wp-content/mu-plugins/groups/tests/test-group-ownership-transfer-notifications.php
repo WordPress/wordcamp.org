@@ -123,7 +123,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * Initiating only emails the nominated candidate.
 	 */
 	public function test_initiate_notifies_candidate_only() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -146,7 +146,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 		update_option( 'blogname', "Tom's Builders & Co" );
 		$this->assertSame( 'Tom&#039;s Builders &amp; Co', get_option( 'blogname' ), 'Fixture precondition: the stored title is encoded.' );
 
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->create_network_admin();
 
@@ -193,7 +193,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * Accepting only emails network admins, not the owner or the candidate.
 	 */
 	public function test_accept_notifies_network_admins_only() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		$GLOBALS['super_admins'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -223,7 +223,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * Declining only emails whoever initiated the transfer.
 	 */
 	public function test_decline_notifies_initiator_only() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -242,7 +242,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * Cancelling only emails the nominated candidate.
 	 */
 	public function test_cancel_notifies_candidate_only() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );
@@ -264,7 +264,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * Executing (approval) emails both the old and new owner, and no one else.
 	 */
 	public function test_execute_notifies_both_parties() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -288,7 +288,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * Rejecting emails both parties, and the reason is included in the body.
 	 */
 	public function test_reject_notifies_both_parties_with_reason() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$admin_id     = $this->create_network_admin();
 
@@ -318,7 +318,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * precedent (`test-notifications.php`).
 	 */
 	public function test_mail_failure_triggers_warning() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		remove_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10 );
@@ -381,7 +381,7 @@ class Test_Group_Ownership_Transfer_Notifications extends Groups_TestCase {
 	 * accepted transfer sits waiting for an approval nobody was told about.
 	 */
 	public function test_an_acceptance_with_no_network_admins_triggers_a_warning() {
-		$owner_id     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$owner_id     = self::factory()->user->create( array( 'role' => 'lead_organizer' ) );
 		$candidate_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		initiate_transfer( $this->group_site_id, $owner_id, $candidate_id, $owner_id );

@@ -52,112 +52,64 @@ class Test_Groups_Site_Navigation extends Groups_TestCase {
 	}
 
 	/**
-	 * A visitor who isn't logged in is offered no "My events": the section it
-	 * points at renders for members only, and these are the views served from
-	 * the page cache, so the bar has to be the same for all of them.
-	 */
-	public function test_logged_out_visitor_gets_no_my_events() {
-		$this->assertSame( array( 'All Events', 'Log in' ), $this->get_labels() );
-	}
-
-	/**
-	 * A logged-in visitor who hasn't joined this group is in the same
-	 * position: an account alone gives the block nothing to list.
-	 */
-	public function test_non_member_gets_no_my_events() {
-		$user_id = self::factory()->user->create();
-
-		// The factory joins new users to the current blog, which is the
-		// opposite of what this test is about.
-		remove_user_from_blog( $user_id, get_current_blog_id() );
-		wp_set_current_user( $user_id );
-
-		$this->assertSame( array( 'All Events', 'Log out' ), $this->get_labels() );
-	}
-
-	/**
-	 * A member gets the link, between "All Events" and the account item.
-	 */
-	public function test_member_gets_my_events() {
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		add_user_to_blog( get_current_blog_id(), $user_id, 'subscriber' );
-		wp_set_current_user( $user_id );
-
-		$this->assertSame( array( 'All Events', 'My events', 'Log out' ), $this->get_labels() );
-	}
-
-	/**
-	 * The link is an anchor into the group's front page, where the
-	 * `wporg/my-events` section renders under that same id.
-	 */
-	public function test_my_events_links_to_the_front_page_section() {
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		add_user_to_blog( get_current_blog_id(), $user_id, 'subscriber' );
-		wp_set_current_user( $user_id );
-
-		$menus = \WordCamp\Groups\Site\add_local_navigation_menus( array() );
-		$item  = $menus['local-navigation'][1];
-
-		$this->assertSame( 'My events', $item['label'] );
-		$this->assertSame( home_url( '/#my-events' ), $item['url'] );
-	}
-
-	/**
-	 * Publish the group's `members` page, as provisioning does.
+	 * Publish one of the pages provisioning gives a group.
 	 *
+	 * @param string $slug   Page slug.
 	 * @param string $status Post status to create it with.
 	 * @return int Page ID.
 	 */
-	protected function create_members_page( string $status = 'publish' ): int {
+	protected function create_group_page( string $slug, string $status = 'publish' ): int {
 		return self::factory()->post->create(
 			array(
 				'post_type'   => 'page',
-				'post_title'  => 'Members',
-				'post_name'   => 'members',
+				'post_name'   => $slug,
 				'post_status' => $status,
 			)
 		);
 	}
 
 	/**
-	 * Every visitor gets "Members" once the page exists, logged out included:
-	 * the list is public, so the cached bar can carry it.
-	 *
-	 * The URL is relative because that's what the navigation extension
-	 * resolves through `get_page_by_path()` to mark the item current; an
-	 * absolute URL renders the link but never highlights it.
+	 * Every visitor gets the group's pages, since the bar is served from the
+	 * page cache. Only the account item depends on who's looking.
 	 */
-	public function test_logged_out_visitor_gets_members() {
-		$page_id = $this->create_members_page();
+	public function test_everyone_gets_the_groups_pages() {
+		$this->create_group_page( 'members' );
+		$this->create_group_page( 'contact' );
+
+		$this->assertSame( array( 'All Events', 'Members', 'Contact', 'Log in' ), $this->get_labels() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$this->assertSame( array( 'All Events', 'Members', 'Contact', 'Log out' ), $this->get_labels() );
+	}
+
+	/**
+	 * The URLs are relative because the navigation extension resolves them
+	 * through `get_page_by_path()` to mark the item current; an absolute URL
+	 * renders the link but never highlights it.
+	 */
+	public function test_page_links_can_be_marked_current() {
+		$page_ids = array( $this->create_group_page( 'members' ), $this->create_group_page( 'contact' ) );
 
 		$menus = \WordCamp\Groups\Site\add_local_navigation_menus( array() );
-		$item  = $menus['local-navigation'][1];
 
-		$this->assertSame( array( 'All Events', 'Members', 'Log in' ), $this->get_labels() );
-		$this->assertStringStartsWith( '/', $item['url'] );
-		$this->assertSame( $page_id, get_page_by_path( $item['url'] )->ID );
-		$this->assertSame( get_permalink( $page_id ), home_url( $item['url'] ) );
+		foreach ( $page_ids as $index => $page_id ) {
+			$url = $menus['local-navigation'][ $index + 1 ]['url'];
+
+			$this->assertStringStartsWith( '/', $url );
+			$this->assertSame( $page_id, get_page_by_path( $url )->ID );
+			$this->assertSame( get_permalink( $page_id ), home_url( $url ) );
+		}
 	}
 
 	/**
-	 * For a member it sits between "All Events" and "My events".
+	 * A missing or unpublished page would 404 for visitors, so it isn't linked.
 	 */
-	public function test_member_gets_members_before_my_events() {
-		$this->create_members_page();
+	public function test_missing_and_unpublished_pages_are_not_linked() {
+		$this->assertSame( array( 'All Events', 'Log in' ), $this->get_labels() );
 
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		add_user_to_blog( get_current_blog_id(), $user_id, 'subscriber' );
-		wp_set_current_user( $user_id );
-
-		$this->assertSame( array( 'All Events', 'Members', 'My events', 'Log out' ), $this->get_labels() );
-	}
-
-	/**
-	 * An unpublished `members` page would 404 for visitors, so it is not
-	 * linked. (The missing-page case is every other test in this class.)
-	 */
-	public function test_unpublished_members_page_is_not_linked() {
-		$this->create_members_page( 'draft' );
+		$this->create_group_page( 'members', 'draft' );
+		$this->create_group_page( 'contact', 'draft' );
 
 		$this->assertSame( array( 'All Events', 'Log in' ), $this->get_labels() );
 	}

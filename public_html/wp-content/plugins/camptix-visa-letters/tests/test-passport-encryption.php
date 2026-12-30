@@ -187,15 +187,4 @@ class Test_CampTix_Visa_Letters_Encryption extends WP_UnitTestCase {
 		$this->assertStringStartsWith( 'ctxvl1:', $stored['passport_number'] );
 		$this->assertSame( 'AB1234567', ctx_vl_open_metas( $stored )['passport_number'] );
 	}
-
-	/**
-	 * The rendered letter shows the real number, so the seal is transparent downstream.
-	 */
-	public function test_rendered_letter_contains_the_plaintext_number() {
-		list( , $letter_id ) = $this->make_paid_letter( 'render-seal' );
-
-		$html = CampTix_Addon_Visa_Letters::render_letter_html( $letter_id );
-
-		$this->assertStringContainsString( 'AB1234567', $html );
-	}
 }

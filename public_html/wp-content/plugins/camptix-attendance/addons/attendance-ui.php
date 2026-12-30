@@ -70,7 +70,7 @@ $camptix_options = $camptix->get_options();
 			 <# } #>
 		</div>
 
-		<a href="#" class="close dashicons dashicons-no"></a>
+		<a href="#" class="close dashicons dashicons-no" aria-label="<?php esc_attr_e( 'Close', 'wordcamporg' ); ?>"></a>
 	</script>
 
 	<script id="tmpl-application" type="text/template">
@@ -88,6 +88,11 @@ $camptix_options = $camptix->get_options();
 					<?php endif; ?>
 				</div>
 			</div>
+			<div class="attendance-count">
+				<span class="attendance-count-text" aria-hidden="true">&ndash;</span>
+				<span class="attendance-count-sr screen-reader-text"></span>
+			</div>
+			<span class="attendance-count-bar"><span class="attendance-count-fill"></span></span>
 			<h1>{{ data.eventName }}</h1>
 		</header>
 
@@ -165,6 +170,6 @@ $camptix_options = $camptix->get_options();
 			<a href="#" class="no"><?php esc_html_e( 'Cancel', 'wordcamporg' ); ?></a>
 		</div>
 
-		<a href="#" class="close dashicons dashicons-no"></a>
+		<a href="#" class="close dashicons dashicons-no" aria-label="<?php esc_attr_e( 'Close', 'wordcamporg' ); ?>"></a>
 	</script>
 </body>

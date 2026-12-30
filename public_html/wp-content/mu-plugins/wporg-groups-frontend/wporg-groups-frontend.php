@@ -26,6 +26,7 @@ require_once __DIR__ . '/inc/event-directions.php';
 require_once __DIR__ . '/inc/event-resources.php';
 require_once __DIR__ . '/inc/event-flyer.php';
 require_once __DIR__ . '/inc/event-share.php';
+require_once __DIR__ . '/inc/share-image.php';
 require_once __DIR__ . '/inc/event-topics.php';
 require_once __DIR__ . '/inc/event-hosts.php';
 require_once __DIR__ . '/inc/event-speakers.php';
@@ -44,6 +45,7 @@ require_once __DIR__ . '/inc/event-email.php';
 require_once __DIR__ . '/inc/my-events.php';
 require_once __DIR__ . '/inc/attended-events.php';
 require_once __DIR__ . '/inc/check-in.php';
+require_once __DIR__ . '/inc/attendance-record.php';
 require_once __DIR__ . '/inc/leave-cleanup.php';
 require_once __DIR__ . '/inc/member-joined.php';
 require_once __DIR__ . '/inc/member-bans.php';
@@ -51,7 +53,10 @@ require_once __DIR__ . '/inc/class-members-controller.php';
 require_once __DIR__ . '/inc/class-ownership-transfer-controller.php';
 require_once __DIR__ . '/inc/notifications.php';
 require_once __DIR__ . '/inc/group-message.php';
+require_once __DIR__ . '/inc/contact.php';
+require_once __DIR__ . '/inc/contact-admin.php';
 require_once __DIR__ . '/inc/sponsors.php';
+require_once __DIR__ . '/inc/local-sponsors.php';
 require_once __DIR__ . '/inc/upload-space.php';
 
 /**
@@ -84,6 +89,7 @@ function bootstrap(): void {
 	Blocks\bootstrap();
 	Block_Directives\bootstrap();
 	REST\bootstrap();
+	Local_Sponsors\bootstrap();
 	Post_Titles\bootstrap();
 	Export\bootstrap();
 	RSVP_Questions\bootstrap();
@@ -95,6 +101,7 @@ function bootstrap(): void {
 	Event_Resources\bootstrap();
 	Event_Flyer\bootstrap();
 	Event_Share\bootstrap();
+	Share_Image\bootstrap();
 	Attended_Events\bootstrap();
 	RSVP_Confirmation\bootstrap();
 	Organizer_RSVP\bootstrap();
@@ -102,6 +109,8 @@ function bootstrap(): void {
 	Notifications\bootstrap();
 	Event_Email\bootstrap();
 	Group_Message\bootstrap();
+	Contact\bootstrap();
+	Contact\Admin\bootstrap();
 
 	add_action(
 		'rest_api_init',

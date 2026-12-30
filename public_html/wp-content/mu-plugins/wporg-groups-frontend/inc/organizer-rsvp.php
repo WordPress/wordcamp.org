@@ -35,6 +35,14 @@ const PARAM = 'rsvp_organizer';
  */
 const CONFIRMATION_CALLBACK = 'WordCamp\Groups\Frontend\RSVP_Confirmation\send_confirmation';
 
+/**
+ * Comment meta on the RSVP made here.
+ *
+ * The organizer ran the event, so this RSVP is never counted as a no-show
+ * (`Attendance_Record`), whoever published it.
+ */
+const AUTO_RSVP_META = '_wporg_groups_organizer_rsvp';
+
 /** Registers the hooks. */
 function bootstrap(): void {
 	add_filter( 'wporg_groups_frontend_event_args_schema', __NAMESPACE__ . '\add_arg' );
@@ -109,7 +117,11 @@ function maybe_rsvp_organizer( int $event_id, WP_REST_Request $request, bool $sc
 	// event is published, and two for a single click is noise.
 	$confirms = remove_action( 'set_object_terms', CONFIRMATION_CALLBACK, 10 );
 
-	$rsvp->save( $user_id, 'attending' );
+	$saved = $rsvp->save( $user_id, 'attending' );
+
+	if ( ! empty( $saved['comment_id'] ) ) {
+		update_comment_meta( (int) $saved['comment_id'], AUTO_RSVP_META, 1 );
+	}
 
 	if ( $confirms ) {
 		add_action( 'set_object_terms', CONFIRMATION_CALLBACK, 10, 6 );

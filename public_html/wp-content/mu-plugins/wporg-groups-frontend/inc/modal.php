@@ -18,6 +18,7 @@ namespace WordCamp\Groups\Frontend\Modal;
 defined( 'WPINC' ) || die();
 
 use GatherPress\Core\Event\Event;
+use WordCamp\Groups\Frontend\Contact;
 use WordCamp\Groups\Frontend\Upload_Space;
 use WP_Admin_Bar;
 
@@ -104,7 +105,6 @@ function localize_block_script( string $content, array $block ): string {
 
 	$config = array(
 		'restNamespace'   => 'wporg-groups/v1',
-		'siteEditorUrl'   => admin_url( 'site-editor.php' ),
 		'minimumEventDate' => wp_date( 'Y-m-d' ),
 		'createEventFragment' => CREATE_EVENT_FRAGMENT,
 		// Shown under the featured image picker (#2257). The media library
@@ -113,6 +113,7 @@ function localize_block_script( string $content, array $block ): string {
 		// so it would say 0 B, and the upload space notice says why.
 		'maxUploadSize'       => 'full' === $upload_space['status'] ? '' : size_format( wp_max_upload_size() ),
 		'uploadSpace'         => $upload_space,
+		'contactAdminUrl'     => Contact\Admin\get_url(),
 	);
 
 	wp_localize_script( $handle, 'wporgGroupsEventModal', $config );

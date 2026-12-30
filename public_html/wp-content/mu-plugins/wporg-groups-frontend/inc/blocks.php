@@ -33,6 +33,7 @@ function register_blocks(): void {
 		'event-rsvp',
 		'event-manage',
 		'group-settings',
+		'group-contact',
 		'group-location',
 		'group-membership',
 		'group-news',

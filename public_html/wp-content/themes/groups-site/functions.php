@@ -70,6 +70,16 @@ function enqueue_assets() {
 		);
 	}
 
+	if ( is_front_page() || is_post_type_archive( 'gatherpress_event' ) ) {
+		wp_enqueue_script(
+			'groups-site-calendar-subscribe',
+			get_theme_file_uri( 'assets/js/calendar-subscribe.js' ),
+			array(),
+			filemtime( get_theme_file_path( 'assets/js/calendar-subscribe.js' ) ),
+			true
+		);
+	}
+
 	if ( is_singular( 'gatherpress_event' ) ) {
 		wp_enqueue_script(
 			'groups-site-online-event-link',
@@ -234,7 +244,7 @@ add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\filter_ev
  * @param int $post_id The post whose featured image is being rendered.
  */
 function start_archive_event_card_image( $post_id ): void {
-	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
+	if ( ( is_post_type_archive( 'gatherpress_event' ) || is_tax( 'gatherpress_topic' ) || is_attended_events() ) && 'gatherpress_event' === get_post_type( $post_id ) ) {
 		add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\archive_event_card_image_sizes' );
 	}
 }
@@ -298,6 +308,113 @@ function hero_image_sizes( $sizes ) {
 	return $sizes;
 }
 add_filter( 'wp_calculate_image_sizes', __NAMESPACE__ . '\hero_image_sizes' );
+
+/**
+ * Give the front page hero's image block its class, wherever the template was saved.
+ *
+ * Front-page templates saved in the Site Editor before #2350 have the hero's
+ * featured image block without `groups-site-home-hero-image`. From #1957 on,
+ * the block sits in the `groups-site-hero-card` group; in the layout before
+ * that (#1915) it had `groups-site-hero-media` itself. The class is added
+ * here, so `render_home_hero_image()` and `hero_image_sizes()` find the hero
+ * in all of them.
+ *
+ * Matched by the parent, not by being outside a query loop: core's post
+ * template doesn't pass `queryId` to its inner blocks, so the event cards'
+ * images look the same as the hero's from inside the block.
+ *
+ * @param array          $parsed_block The block being rendered.
+ * @param array          $source_block The block before any filter changed it.
+ * @param \WP_Block|null $parent_block The block it's inside, if any.
+ * @return array
+ */
+function name_the_home_hero_image( array $parsed_block, array $source_block, $parent_block = null ): array {
+	if ( 'core/post-featured-image' !== ( $parsed_block['blockName'] ?? '' ) ) {
+		return $parsed_block;
+	}
+
+	$classes = array_filter( explode( ' ', $parsed_block['attrs']['className'] ?? '' ) );
+
+	if ( in_array( 'groups-site-home-hero-image', $classes, true ) ) {
+		return $parsed_block;
+	}
+
+	$parent_classes = $parent_block instanceof \WP_Block
+		? explode( ' ', $parent_block->parsed_block['attrs']['className'] ?? '' )
+		: array();
+
+	$is_hero = in_array( 'groups-site-hero-card', $parent_classes, true )
+		|| ( in_array( 'groups-site-hero-media', $classes, true ) && is_front_page() );
+
+	if ( $is_hero ) {
+		$classes[]                          = 'groups-site-home-hero-image';
+		$parsed_block['attrs']['className'] = implode( ' ', $classes );
+	}
+
+	return $parsed_block;
+}
+add_filter( 'render_block_data', __NAMESPACE__ . '\name_the_home_hero_image', 10, 3 );
+
+/**
+ * Draw the group's cover image in the front page hero.
+ *
+ * The hero's `core/post-featured-image` block would show the featured image
+ * of whatever post is current, but group sites have no static Home page:
+ * the front page lists posts, so that's the latest news post's image. The
+ * cover is set on the settings screen instead, and
+ * `WordCamp\Groups\Frontend\REST\get_cover_image_id()` says which image
+ * it is. Without one the block prints nothing, and the stylesheet drops the
+ * media column.
+ *
+ * The hero is the block with the `groups-site-home-hero-image` class, which
+ * `name_the_home_hero_image()` adds in templates saved without it.
+ *
+ * @param string $content The rendered block.
+ * @param array  $block   The parsed block.
+ * @return string
+ */
+function render_home_hero_image( string $content, array $block ): string {
+	$classes = explode( ' ', $block['attrs']['className'] ?? '' );
+	$is_hero = in_array( 'groups-site-home-hero-image', $classes, true );
+
+	if ( ! $is_hero || ! function_exists( 'WordCamp\Groups\Frontend\REST\get_cover_image_id' ) ) {
+		return $content;
+	}
+
+	$attributes = array(
+		// Set here: `hero_image_sizes()` only sees the block while core renders it.
+		'sizes' => HERO_IMAGE_SIZES['groups-site-home-hero-image'],
+		'style' => 'width:100%;height:100%;object-fit:cover;',
+	);
+
+	/*
+	 * Core has already rendered the block's own image, and spent the page's
+	 * `fetchpriority="high"` on it when it's the first large image. Keep its
+	 * loading hints on the image drawn instead, so the hero isn't left without them.
+	 */
+	$processor = new \WP_HTML_Tag_Processor( $content );
+
+	if ( $processor->next_tag( 'img' ) ) {
+		$fetchpriority = $processor->get_attribute( 'fetchpriority' );
+		$loading       = $processor->get_attribute( 'loading' );
+
+		$attributes['fetchpriority'] = is_string( $fetchpriority ) ? $fetchpriority : false;
+		$attributes['loading']       = is_string( $loading ) ? $loading : false;
+	}
+
+	$cover_id = \WordCamp\Groups\Frontend\REST\get_cover_image_id();
+	$image    = $cover_id ? wp_get_attachment_image( $cover_id, 'large', false, $attributes ) : '';
+
+	if ( ! $image ) {
+		return '';
+	}
+
+	return sprintf(
+		'<figure class="wp-block-post-featured-image groups-site-home-hero-image" style="aspect-ratio:16/9;">%s</figure>',
+		$image
+	);
+}
+add_filter( 'render_block_core/post-featured-image', __NAMESPACE__ . '\render_home_hero_image', 10, 2 );
 
 /**
  * Prime the featured-image cache for the theme's event card grids.
@@ -649,10 +766,10 @@ add_filter( 'get_pages', __NAMESPACE__ . '\filter_nav_page_list' );
  * resolves through this filter — hardcoded items, no per-site nav menu to
  * provision.
  *
- * Built at render time, so the member-facing items can react to the visitor:
+ * Built at render time, so the account item can react to the visitor:
  * logged-out visitors — the ones served from the page cache — all get the
- * same "Log in" link and no "My events", while logged-in views bypass the
- * cache, so the per-user nonce in the logout URL is safe.
+ * same "Log in" link, while logged-in views bypass the cache, so the per-user
+ * nonce in the logout URL is safe.
  *
  * @param array $menus Menus keyed by slug, each an array of label/url items.
  * @return array
@@ -703,17 +820,12 @@ function add_local_navigation_menus( $menus ) {
 		);
 	}
 
-	/*
-	 * A direct route to the member's own events (#2060), which otherwise have
-	 * to be found by scrolling the group's front page. The destination is the
-	 * `wporg/my-events` section on that page rather than a page of its own,
-	 * and the item is offered on the same terms the block renders on: members
-	 * of this group, since that's who the block has anything to show.
-	 */
-	if ( is_user_member_of_blog() ) {
+	// Like "Members": only when the page is published, with a relative URL so it can be marked current.
+	$contact_page = get_page_by_path( 'contact' );
+	if ( $contact_page && 'publish' === $contact_page->post_status ) {
 		$items[] = array(
-			'label' => __( 'My events', 'wordcamporg' ),
-			'url'   => home_url( '/#my-events' ),
+			'label' => __( 'Contact', 'wordcamporg' ),
+			'url'   => '/contact/',
 		);
 	}
 
@@ -785,6 +897,23 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 		);
 	}
 
+	if ( is_tax( 'gatherpress_topic' ) ) {
+		return array(
+			array(
+				'url'   => home_url( '/' ),
+				'title' => get_bloginfo( 'name', 'display' ),
+			),
+			array(
+				'url'   => get_post_type_archive_link( 'gatherpress_event' ) ?: home_url( '/event/' ),
+				'title' => __( 'Events', 'wordcamporg' ),
+			),
+			array(
+				'url'   => false,
+				'title' => html_entity_decode( single_term_title( '', false ) ),
+			),
+		);
+	}
+
 	$title = '';
 
 	if ( is_post_type_archive( 'gatherpress_event' ) ) {
@@ -804,6 +933,20 @@ function filter_site_breadcrumbs( $breadcrumbs ) {
 	return $breadcrumbs;
 }
 add_filter( 'wporg_block_site_breadcrumbs', __NAMESPACE__ . '\filter_site_breadcrumbs' );
+
+/**
+ * Link plain URLs in a topic's description, which organizers type into a plain text field.
+ *
+ * Runs before `wptexturize()`, which changes characters inside unlinked URLs.
+ *
+ * @param string $description The topic's description.
+ * @param int    $term_id     Term ID.
+ * @param string $taxonomy    Taxonomy name.
+ */
+function link_topic_description_urls( $description, $term_id, $taxonomy ) {
+	return 'gatherpress_topic' === $taxonomy ? make_clickable( $description ) : $description;
+}
+add_filter( 'term_description', __NAMESPACE__ . '\link_topic_description_urls', 9, 3 );
 
 /**
  * Inject the theme's custom GatherPress templates into the template hierarchy.

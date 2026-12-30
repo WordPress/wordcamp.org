@@ -839,8 +839,9 @@ function collect_site_rows( int $site_id ) {
 					'group_url'           => $group_url,
 					'event_id'            => $event_id,
 					// Raw title: texturizing and entity-encoding belong to
-					// HTML output, not to a data export.
-					'event_title'         => $event->post_title,
+					// HTML output, not to a data export. It's stored encoded
+					// (see `wcorg_sanitize_plain_text()`), so decode it.
+					'event_title'         => html_entity_decode( $event->post_title ),
 					'event_start_gmt'     => $occurrence['start_gmt'] ?? $dates[ $event_id ]['start_gmt'] ?? '',
 					'event_end_gmt'       => $occurrence['end_gmt'] ?? $dates[ $event_id ]['end_gmt'] ?? '',
 					'recurrence_id'       => (string) $key,

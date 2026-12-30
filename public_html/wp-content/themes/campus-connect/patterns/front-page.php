@@ -58,11 +58,11 @@
 
 <!-- wp:buttons {"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|30","left":"var:preset|spacing|30"}}},"layout":{"type":"flex","justifyContent":"center"}} -->
 <div class="wp-block-buttons"><!-- wp:button {"backgroundColor":"custom-blueberry","className":"is-style-fill","style":{"border":{"radius":{"topLeft":"8px","topRight":"8px","bottomLeft":"8px","bottomRight":"8px"}}}} -->
-<div class="wp-block-button is-style-fill"><a class="wp-block-button__link has-custom-blueberry-background-color has-background wp-element-button" style="border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px">Get involved</a></div>
+<div class="wp-block-button is-style-fill"><a class="wp-block-button__link has-custom-blueberry-background-color has-background wp-element-button" href="<?php echo esc_url( home_url( '/contact/' ) ); ?>" style="border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px">Get involved</a></div>
 <!-- /wp:button -->
 
 <!-- wp:button {"className":"is-style-outline","style":{"border":{"width":"0px","style":"none"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button" style="border-style:none;border-width:0px">Check our activities</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( home_url( '/activities/' ) ); ?>" style="border-style:none;border-width:0px">Check our activities</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group -->
@@ -274,7 +274,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"textColor":"custom-blueberry-2-1","className":"is-style-outline","style":{"border":{"width":"0px","style":"none"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-2-1"}}},"spacing":{"padding":{"left":"0px","right":"0px"}},"typography":{"fontSize":"16px"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" style="border-style:none;border-width:0px;padding-right:0px;padding-left:0px;font-size:16px">See full schedule</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" href="<?php echo esc_url( home_url( '/activities/' ) ); ?>" style="border-style:none;border-width:0px;padding-right:0px;padding-left:0px;font-size:16px">See full schedule</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group -->
@@ -435,7 +435,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"backgroundColor":"custom-blueberry-4","textColor":"custom-blueberry-0","className":"is-style-fill","style":{"border":{"width":"0px","style":"none","radius":{"topLeft":"8px","topRight":"8px","bottomLeft":"8px","bottomRight":"8px"}},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-0"}}}}} -->
-<div class="wp-block-button is-style-fill"><a class="wp-block-button__link has-custom-blueberry-0-color has-custom-blueberry-4-background-color has-text-color has-background has-link-color wp-element-button" style="border-style:none;border-width:0px;border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px">Contact us</a></div>
+<div class="wp-block-button is-style-fill"><a class="wp-block-button__link has-custom-blueberry-0-color has-custom-blueberry-4-background-color has-text-color has-background has-link-color wp-element-button" href="<?php echo esc_url( home_url( '/contact/' ) ); ?>" style="border-style:none;border-width:0px;border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px">Contact us</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group --></div></div>
@@ -469,7 +469,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}},"layout":{"type":"flex","justifyContent":"center"}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"textColor":"custom-blueberry-2-1","className":"is-style-outline","style":{"border":{"width":"0px","style":"none"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-2-1"}}},"typography":{"fontSize":"16px"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" style="border-style:none;border-width:0px;font-size:16px">Partner With Us</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" href="<?php echo esc_url( home_url( '/contact/' ) ); ?>" style="border-style:none;border-width:0px;font-size:16px">Partner With Us</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group --></div>
@@ -495,7 +495,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}},"layout":{"type":"flex","justifyContent":"center"}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"textColor":"custom-blueberry-2-1","className":"is-style-outline","style":{"border":{"width":"0px","style":"none"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-2-1"}}},"typography":{"fontSize":"16px"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" style="border-style:none;border-width:0px;font-size:16px">Apply as a Facilitator</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" href="<?php echo esc_url( home_url( '/contact/' ) ); ?>" style="border-style:none;border-width:0px;font-size:16px">Apply as a Facilitator</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group --></div>
@@ -521,7 +521,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}},"layout":{"type":"flex","justifyContent":"center"}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"textColor":"custom-blueberry-2-1","className":"is-style-outline","style":{"border":{"width":"0px","style":"none"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-2-1"}}},"typography":{"fontSize":"16px"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" style="border-style:none;border-width:0px;font-size:16px">Explore Sponsorship</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" href="<?php echo esc_url( home_url( '/sponsors/' ) ); ?>" style="border-style:none;border-width:0px;font-size:16px">Explore Sponsorship</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group --></div>
@@ -540,7 +540,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"textColor":"custom-blueberry-2-1","className":"is-style-outline","style":{"border":{"width":"0px","style":"none"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-2-1"}}},"spacing":{"padding":{"left":"0px","right":"0px"}},"typography":{"fontSize":"16px"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" style="border-style:none;border-width:0px;padding-right:0px;padding-left:0px;font-size:16px">View all sponsors</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" href="<?php echo esc_url( home_url( '/sponsors/' ) ); ?>" style="border-style:none;border-width:0px;padding-right:0px;padding-left:0px;font-size:16px">View all sponsors</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group -->
@@ -597,7 +597,7 @@
 
 <!-- wp:buttons {"style":{"border":{"width":"0px","style":"none"}}} -->
 <div class="wp-block-buttons" style="border-style:none;border-width:0px"><!-- wp:button {"textColor":"custom-blueberry-2-1","className":"is-style-outline","style":{"border":{"width":"0px","style":"none"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-2-1"}}},"spacing":{"padding":{"left":"0px","right":"0px"}},"typography":{"fontSize":"16px"}}} -->
-<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" style="border-style:none;border-width:0px;padding-right:0px;padding-left:0px;font-size:16px">View all news</a></div>
+<div class="wp-block-button is-style-outline"><a class="wp-block-button__link has-custom-blueberry-2-1-color has-text-color has-link-color has-custom-font-size wp-element-button" href="<?php echo esc_url( home_url( '/news/' ) ); ?>" style="border-style:none;border-width:0px;padding-right:0px;padding-left:0px;font-size:16px">View all news</a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:group -->

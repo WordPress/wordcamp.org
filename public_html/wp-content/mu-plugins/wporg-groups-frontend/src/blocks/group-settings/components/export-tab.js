@@ -24,6 +24,7 @@ import {
 	TextControl,
 } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
+import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 
 // Keys mirror the endpoint's CSV_COLUMNS; labels are what the picker shows.
@@ -87,7 +88,7 @@ export default function ExportTab() {
 				} );
 				const batch = await response.json();
 				collected.push(
-					...batch.map( ( e ) => ( { id: e.id, title: e.title.rendered } ) )
+					...batch.map( ( e ) => ( { id: e.id, title: decodeEntities( e.title.rendered ) } ) )
 				);
 				totalPages = Number( response.headers.get( 'X-WP-TotalPages' ) ) || 1;
 				page++;

@@ -23,6 +23,7 @@ import {
 	Notice,
 } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
+import { decodeEntities } from '@wordpress/html-entities';
 import { __, _x } from '@wordpress/i18n';
 import 'leaflet/dist/leaflet.css';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -88,7 +89,11 @@ export default function VenueEditor( { venueId, onSave, onCancel, inline, hideHe
 		}
 		apiFetch( { path: `/wp/v2/gatherpress_venues/${ venueId }` } )
 			.then( ( venue ) => {
-				setName( venue.title.raw || venue.title.rendered || '' );
+				setName(
+					decodeEntities(
+						venue.title?.raw || venue.title?.rendered || ''
+					)
+				);
 				setDescription( venue.content?.raw || '' );
 				const meta = venue.meta || {};
 				setFullAddress( meta.gatherpress_address || '' );
@@ -267,7 +272,9 @@ export default function VenueEditor( { venueId, onSave, onCancel, inline, hideHe
 
 			onSave( {
 				id: result.id,
-				name: result.title.raw || result.title.rendered || name,
+				name: decodeEntities(
+					result.title?.raw || result.title?.rendered || name
+				),
 			} );
 		} catch ( err ) {
 			setError(

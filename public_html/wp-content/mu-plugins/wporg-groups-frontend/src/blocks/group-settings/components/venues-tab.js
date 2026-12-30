@@ -13,6 +13,7 @@ import {
 } from '@wordpress/element';
 import { Button, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
+import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 import VenueEditor from '../../event-manage/venue-editor';
 
@@ -26,7 +27,7 @@ export default function VenuesTab() {
 			.then( ( data ) => {
 				setVenues( data.map( ( v ) => ( {
 					id: v.id,
-					name: v.title.rendered,
+					name: decodeEntities( v.title.rendered ),
 					address: v.meta?.gatherpress_address || '',
 				} ) ) );
 				setLoading( false );

@@ -1681,14 +1681,15 @@ function save_draft( WP_REST_Request $request ): WP_REST_Response {
 		'post_status'  => 'draft',
 		// `sanitize_text_field()` is not enough on its own here. See `wcorg_sanitize_plain_text()`.
 		'post_title'   => '' === $title ? __( '(Untitled draft)', 'wordcamporg' ) : wcorg_sanitize_plain_text( $title ),
-		'post_content' => wp_kses_post( wp_unslash( $description ) ),
+		'post_content' => wp_kses_post( $description ),
 	);
 
+	// Both unslash what they're given, which would eat a typed backslash.
 	if ( $draft_id > 0 ) {
 		$post_args['ID'] = $draft_id;
-		$saved_id        = wp_update_post( $post_args, true );
+		$saved_id        = wp_update_post( wp_slash( $post_args ), true );
 	} else {
-		$saved_id = wp_insert_post( $post_args, true );
+		$saved_id = wp_insert_post( wp_slash( $post_args ), true );
 	}
 
 	if ( is_wp_error( $saved_id ) || ! $saved_id ) {
@@ -1979,11 +1980,12 @@ function persist_event( int $event_id, WP_REST_Request $request ) {
 		'post_content' => build_post_content( $event_id, $fields['description'] ),
 	);
 
+	// Both unslash what they're given, which would eat a typed backslash.
 	if ( $event_id > 0 ) {
 		$post_args['ID'] = $event_id;
-		$saved_id        = wp_update_post( $post_args, true );
+		$saved_id        = wp_update_post( wp_slash( $post_args ), true );
 	} else {
-		$saved_id = wp_insert_post( $post_args, true );
+		$saved_id = wp_insert_post( wp_slash( $post_args ), true );
 	}
 
 	if ( is_wp_error( $saved_id ) ) {
@@ -2084,7 +2086,7 @@ function build_post_content( int $event_id, string $description ): string {
 	 * what the server accepts is exactly what the editor can show.
 	 */
 	$description = serialize_blocks(
-		filter_to_description_blocks( parse_blocks( wp_kses_post( wp_unslash( $description ) ) ) )
+		filter_to_description_blocks( parse_blocks( wp_kses_post( $description ) ) )
 	);
 
 	if ( $event_id <= 0 ) {
@@ -2128,7 +2130,7 @@ function resolve_venue_id( array $fields ): int {
 			'post_type'   => Venue::POST_TYPE,
 			'post_status' => 'publish',
 			// `sanitize_text_field()` is not enough on its own here. See `wcorg_sanitize_plain_text()`.
-			'post_title'  => wcorg_sanitize_plain_text( $fields['new_venue_name'] ),
+			'post_title'  => wp_slash( wcorg_sanitize_plain_text( $fields['new_venue_name'] ) ),
 		),
 		true
 	);
@@ -2138,7 +2140,7 @@ function resolve_venue_id( array $fields ): int {
 	}
 
 	if ( '' !== $fields['new_venue_address'] ) {
-		update_post_meta( $venue_post_id, 'gatherpress_address', $fields['new_venue_address'] );
+		update_post_meta( $venue_post_id, 'gatherpress_address', wp_slash( $fields['new_venue_address'] ) );
 	}
 
 	return (int) $venue_post_id;

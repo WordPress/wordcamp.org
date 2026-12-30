@@ -7,21 +7,17 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies
  */
 import Edit from './edit';
+import metadata from './block.json';
 
-export const NAME = 'wordcamp/organizers';
+export const NAME = metadata.name;
 export const LABEL = __( 'Organizers', 'wordcamporg' );
 export const ICON = 'groups';
 
-const supports = {
-	align: [ 'wide', 'full' ],
-};
-
 export const SETTINGS = {
+	...metadata,
 	title: __( 'Organizers', 'wordcamporg' ),
 	description: __( 'Add a list of organizers.', 'wordcamporg' ),
 	icon: ICON,
-	category: 'wordcamp',
-	supports,
 	edit: Edit,
 	save: () => null,
 };

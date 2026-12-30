@@ -27,16 +27,7 @@ function get_shared_definitions( $keys, $type ) {
 					'type'    => 'boolean',
 					'default' => true,
 				),
-				'string_empty'      => array(
-					'type'    => 'string',
-					'default' => '',
-				),
 				// Specific attributes.
-				'align_block'       => array(
-					'type'    => 'string',
-					'enum'    => wp_list_pluck( get_shared_definition( 'align_block', 'option' ), 'value' ),
-					'default' => '',
-				),
 				'align_content'     => array(
 					'type'    => 'string',
 					'enum'    => wp_list_pluck( get_shared_definition( 'align_content', 'option' ), 'value' ),
@@ -87,16 +78,6 @@ function get_shared_definitions( $keys, $type ) {
 
 		case 'option':
 			$definitions = array(
-				'align_block'   => array(
-					array(
-						'label' => _x( 'Wide', 'alignment option', 'wordcamporg' ),
-						'value' => 'wide',
-					),
-					array(
-						'label' => _x( 'Full', 'alignment option', 'wordcamporg' ),
-						'value' => 'full',
-					),
-				),
 				'align_content' => array(
 					array(
 						'label' => _x( 'Left', 'alignment option', 'wordcamporg' ),

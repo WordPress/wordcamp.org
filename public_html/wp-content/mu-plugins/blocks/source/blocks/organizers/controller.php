@@ -13,14 +13,11 @@ defined( 'WPINC' ) || die();
  * @return void
  */
 function init() {
-	register_block_type(
-		'wordcamp/organizers',
+	register_block_type_from_metadata(
+		__DIR__,
 		array(
 			'attributes'      => get_attributes_schema(),
 			'render_callback' => __NAMESPACE__ . '\render',
-			'editor_script'   => 'wordcamp-blocks',
-			'editor_style'    => 'wordcamp-blocks',
-			'style'           => 'wordcamp-blocks',
 		)
 	);
 }
@@ -47,16 +44,7 @@ function render( $attributes ) {
 		$rendered_organizer_posts[] = ob_get_clean();
 	}
 
-	$container_classes = array(
-		'wordcamp-organizers',
-		$attributes['className'],
-	);
-
-	if ( ! empty( $attributes['align'] ) ) {
-		$container_classes[] = 'align' . sanitize_html_class( $attributes['align'] );
-	}
-
-	return render_post_list( $rendered_organizer_posts, $attributes['layout'], $attributes['grid_columns'], $container_classes );
+	return render_post_list( $rendered_organizer_posts, $attributes['layout'], $attributes['grid_columns'], array( 'wordcamp-organizers' ) );
 }
 
 /**
@@ -138,10 +126,8 @@ function get_attributes_schema() {
 			'attribute'
 		),
 		array(
-			'align'        => get_shared_definition( 'align_block', 'attribute' ),
 			'avatar_align' => get_shared_definition( 'align_image', 'attribute' ),
 			'avatar_size'  => get_shared_definition( 'image_size_avatar', 'attribute' ),
-			'className'    => get_shared_definition( 'string_empty', 'attribute' ),
 			'headingAlign' => get_shared_definition( 'align_content', 'attribute' ),
 			'mode'         => array(
 				'type'    => 'string',
@@ -171,7 +157,6 @@ function get_options( $type = '' ) {
 	$options = array_merge(
 		get_shared_definitions(
 			array(
-				'align_block',
 				'align_image',
 				'content',
 				'layout',

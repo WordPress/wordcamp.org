@@ -2,6 +2,7 @@
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
+import { useBlockProps } from '@wordpress/block-editor';
 import { Button, Placeholder } from '@wordpress/components';
 import { Component, Fragment } from '@wordpress/element';
 import { withSelect } from '@wordpress/data';
@@ -162,4 +163,12 @@ const speakersSelect = ( select ) => {
 	};
 };
 
-export default withSelect( speakersSelect )( Edit );
+const EditWithEntities = withSelect( speakersSelect )( Edit );
+
+export default function ( props ) {
+	return (
+		<div { ...useBlockProps() }>
+			<EditWithEntities { ...props } />
+		</div>
+	);
+}

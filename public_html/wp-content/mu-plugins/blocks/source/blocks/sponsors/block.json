@@ -1,0 +1,14 @@
+{
+	"apiVersion": 2,
+	"name": "wordcamp/sponsors",
+	"title": "Sponsors",
+	"category": "wordcamp",
+	"description": "We wouldn't have WordCamp without their support.",
+	"textdomain": "wordcamporg",
+	"supports": {
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "wordcamp-blocks",
+	"editorStyle": "wordcamp-blocks",
+	"style": "wordcamp-blocks"
+}

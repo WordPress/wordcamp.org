@@ -8,21 +8,17 @@ import { __ } from '@wordpress/i18n';
  */
 import './edit.scss';
 import Edit from './edit';
+import metadata from './block.json';
 
-export const NAME = 'wordcamp/sessions';
+export const NAME = metadata.name;
 export const LABEL = __( 'Sessions', 'wordcamporg' );
 export const ICON = 'list-view';
 
-const supports = {
-	align: [ 'wide', 'full' ],
-};
-
 export const SETTINGS = {
+	...metadata,
 	title: __( 'Sessions', 'wordcamporg' ),
 	description: __( 'Add a list of sessions.', 'wordcamporg' ),
 	icon: ICON,
-	category: 'wordcamp',
-	supports,
 	edit: Edit,
 	save: () => null,
 };

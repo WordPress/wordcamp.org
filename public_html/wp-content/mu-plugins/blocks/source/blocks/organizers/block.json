@@ -1,0 +1,14 @@
+{
+	"apiVersion": 2,
+	"name": "wordcamp/organizers",
+	"title": "Organizers",
+	"category": "wordcamp",
+	"description": "Add a list of organizers.",
+	"textdomain": "wordcamporg",
+	"supports": {
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "wordcamp-blocks",
+	"editorStyle": "wordcamp-blocks",
+	"style": "wordcamp-blocks"
+}

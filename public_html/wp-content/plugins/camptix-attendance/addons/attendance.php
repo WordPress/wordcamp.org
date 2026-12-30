@@ -383,6 +383,10 @@ class CampTix_Attendance extends CampTix_Addon {
 			</ul>
 
 			<p>
+				<a class="button" download="attendance-template.csv" href="data:text/csv;charset=utf-8,<?php echo esc_attr( rawurlencode( "id,email,attended\n" ) ); ?>"><?php esc_html_e( 'Download CSV Template', 'wordcamporg' ); ?></a>
+			</p>
+
+			<p>
 				<input type="file" name="tix_attendance_import_file" accept=".csv,text/csv" required />
 			</p>
 

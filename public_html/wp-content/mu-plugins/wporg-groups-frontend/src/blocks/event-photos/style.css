@@ -1,0 +1,44 @@
+/*
+ * Photos on a past event's page (#2469): a heading like "Details" below it,
+ * and a grid of square thumbnails.
+ */
+
+.wporg-event-photos__heading {
+	margin: 0 0 var(--wp--preset--spacing--20);
+}
+
+.wporg-event-photos__grid {
+	display: grid;
+	gap: var(--wp--preset--spacing--10);
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wporg-event-photos__grid li {
+	margin: 0;
+}
+
+.wporg-event-photos__link {
+	border-radius: 4px;
+	display: block;
+}
+
+.wporg-event-photos__link:hover {
+	opacity: 0.85;
+}
+
+.wporg-event-photos__link:focus-visible {
+	outline: 2px solid var(--wp--preset--color--blueberry-1);
+	outline-offset: 2px;
+}
+
+.wporg-event-photos__image {
+	aspect-ratio: 1;
+	border-radius: 4px;
+	display: block;
+	height: auto;
+	object-fit: cover;
+	width: 100%;
+}

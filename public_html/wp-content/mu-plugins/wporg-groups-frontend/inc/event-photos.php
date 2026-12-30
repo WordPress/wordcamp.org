@@ -203,6 +203,46 @@ function get_past_date( int $event_id, string $recurrence_id ) {
 }
 
 /**
+ * The photos to show on an event's page, oldest upload first.
+ *
+ * Only once the event has ended, and not behind its password. On a series,
+ * both the photos and whether it has ended are those of the date being viewed.
+ *
+ * @param int $event_id Event post ID.
+ * @return int[] Attachment IDs.
+ */
+function get_photos_to_show( int $event_id ): array {
+	if ( ! $event_id || Event::POST_TYPE !== get_post_type( $event_id ) || post_password_required( $event_id ) ) {
+		return array();
+	}
+
+	$date = resolve_date( $event_id, (string) apply_filters( 'wporg_groups_frontend_current_recurrence_id', '', $event_id ) );
+
+	if ( null === $date || ! ( new Event( $event_id ) )->has_event_past() ) {
+		return array();
+	}
+
+	return get_posts(
+		array(
+			'post_type'      => 'attachment',
+			'post_status'    => 'inherit',
+			'post_mime_type' => 'image',
+			'post_parent'    => $event_id,
+			'posts_per_page' => -1,
+			'orderby'        => 'ID',
+			'order'          => 'ASC',
+			'fields'         => 'ids',
+			'meta_query'     => array(
+				array(
+					'key'   => DATE_META_KEY,
+					'value' => $date,
+				),
+			),
+		)
+	);
+}
+
+/**
  * Check an uploaded file's size and type, and that the group has room for it.
  *
  * Core only hooks its upload space check up in wp-admin, so it's repeated here.

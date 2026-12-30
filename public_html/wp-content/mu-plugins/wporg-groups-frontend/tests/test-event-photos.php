@@ -3,6 +3,7 @@
 namespace WordCamp\Groups\Tests;
 
 use GatherPress\Core\Event\Event;
+use WordPressdotorg\GatherPress_Recurring_Events\Context;
 use WordPressdotorg\GatherPress_Recurring_Events\Database as Recurring_Events_Database;
 use WordPressdotorg\GatherPress_Recurring_Events\Occurrences;
 use WordPressdotorg\GatherPress_Recurring_Events\Plugin;
@@ -10,6 +11,7 @@ use WordPressdotorg\GatherPress_Recurring_Events\Rule;
 use WP_REST_Request;
 
 use function WordCamp\Groups\Frontend\Event_Hosts\set_event_hosts;
+use function WordCamp\Groups\Frontend\Event_Photos\get_photos_to_show;
 use function WordCamp\Groups\Frontend\Event_Photos\strip_with_gd;
 use function WordCamp\Groups\Frontend\Event_Photos\strip_with_imagick;
 
@@ -180,6 +182,101 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 	}
 
 	/**
+	 * Turn the past event into a weekly series that started three weeks ago.
+	 *
+	 * @return array{0: string[], 1: string} Its past dates, and its next one.
+	 */
+	private function make_series(): array {
+		Recurring_Events_Database::maybe_install();
+		Plugin::with_schedule_unlocked(
+			$this->event_id,
+			function () {
+				$this->set_start( $this->event_id, '-22 days' );
+				update_post_meta( $this->event_id, Rule::META_PREFIX . 'interval', 1 );
+				update_post_meta( $this->event_id, Rule::META_PREFIX . 'weekdays', array( strtoupper( substr( gmdate( 'D', strtotime( '-22 days' ) ), 0, 2 ) ) ) );
+				update_post_meta( $this->event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
+			}
+		);
+		Occurrences::project( $this->event_id );
+
+		return array(
+			wp_list_pluck( Occurrences::all( $this->event_id, 'past' ), 'recurrence_id' ),
+			Occurrences::select_for_series( $this->event_id )->recurrence_id,
+		);
+	}
+
+	/**
+	 * Render the block on the event's own page, logged out.
+	 */
+	private function render_block(): string {
+		wp_set_current_user( 0 );
+		$this->go_to( home_url( "?p={$this->event_id}&post_type=gatherpress_event" ) );
+
+		return do_blocks( '<!-- wp:wporg/event-photos /-->' );
+	}
+
+	/**
+	 * A past event shows its photos, each with a name, and no other images.
+	 */
+	public function test_block_shows_the_events_photos() {
+		$this->assertSame( '', $this->render_block(), 'Nothing without photos.' );
+
+		$photo_id = $this->upload( $this->editor_id )->get_data()['id'];
+		// An image attached to the event some other way, like a featured image.
+		self::factory()->post->create(
+			array(
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_parent'    => $this->event_id,
+				'post_status'    => 'inherit',
+			)
+		);
+
+		$html = $this->render_block();
+
+		$this->assertStringContainsString( 'href="' . wp_get_attachment_url( $photo_id ) . '"', $html );
+		$this->assertStringContainsString( 'alt="Photo 1 of 1 from ', $html );
+		$this->assertSame( 1, substr_count( $html, '<img' ) );
+	}
+
+	/**
+	 * Photos are hidden while the event is to come, and behind its password.
+	 */
+	public function test_block_is_hidden_before_the_end_and_behind_a_password() {
+		$this->upload( $this->editor_id );
+
+		$this->set_start( $this->event_id, '+7 days' );
+		$this->assertSame( '', $this->render_block() );
+
+		$this->set_start( $this->event_id, '-7 days' );
+		wp_update_post(
+			array(
+				'ID'            => $this->event_id,
+				'post_password' => 'secret-pass',
+			)
+		);
+		$this->assertStringNotContainsString( '<img', $this->render_block() );
+	}
+
+	/**
+	 * Each date of a series shows its own photos.
+	 */
+	public function test_series_shows_photos_per_date() {
+		list( $past ) = $this->make_series();
+		$this->upload( $this->editor_id, '', 0, $past[0] );
+		wp_set_current_user( 0 );
+
+		$counts = array();
+		foreach ( array( $past[0], $past[1] ) as $date ) {
+			Context::set( Occurrences::get( $this->event_id, $date ) );
+			$counts[] = count( get_photos_to_show( $this->event_id ) );
+		}
+		Context::set( null );
+
+		$this->assertSame( array( 1, 0 ), $counts );
+	}
+
+	/**
 	 * An organizer's photo is attached to the event and marked as its photo.
 	 */
 	public function test_organizer_uploads_a_photo() {
@@ -224,19 +321,7 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 	 * A series takes photos for its past dates only, and records which.
 	 */
 	public function test_series_takes_photos_per_past_date() {
-		Recurring_Events_Database::maybe_install();
-		Plugin::with_schedule_unlocked(
-			$this->event_id,
-			function () {
-				$this->set_start( $this->event_id, '-22 days' );
-				update_post_meta( $this->event_id, Rule::META_PREFIX . 'interval', 1 );
-				update_post_meta( $this->event_id, Rule::META_PREFIX . 'weekdays', array( strtoupper( substr( gmdate( 'D', strtotime( '-22 days' ) ), 0, 2 ) ) ) );
-				update_post_meta( $this->event_id, Rule::META_PREFIX . 'frequency', 'weekly' );
-			}
-		);
-		Occurrences::project( $this->event_id );
-		$past = wp_list_pluck( Occurrences::all( $this->event_id, 'past' ), 'recurrence_id' );
-		$next = Occurrences::select_for_series( $this->event_id )->recurrence_id;
+		list( $past, $next ) = $this->make_series();
 
 		$response = $this->upload( $this->editor_id, '', 0, $past[0] );
 

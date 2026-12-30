@@ -57,8 +57,8 @@ $wporg_wrapper = get_block_wrapper_attributes( array( 'class' => 'wporg-group-co
 						$wporg_id    = 'wporg-group-contact-' . $wporg_field;
 						$wporg_error = $wporg_errors->get_error_message( $wporg_field );
 						$wporg_value = 'textarea' === $wporg_type ? esc_textarea( $wporg_values[ $wporg_field ] ) : esc_attr( $wporg_values[ $wporg_field ] );
-						// Zero-padded, because core turns `&#91;` back into a bracket.
-						$wporg_value = str_replace( array( '[', ']' ), array( '&#091;', '&#093;' ), $wporg_value );
+						// Core's content filters change these. Zero-padded, because core turns `&#91;` back into a bracket.
+						$wporg_value = str_replace( array( '[', ']', 'Wordpress' ), array( '&#091;', '&#093;', '&#087;ordpress' ), $wporg_value );
 						$wporg_attrs = sprintf(
 							'id="%1$s" name="contact_%2$s" autocomplete="%3$s" maxlength="%4$d" required%5$s',
 							esc_attr( $wporg_id ),

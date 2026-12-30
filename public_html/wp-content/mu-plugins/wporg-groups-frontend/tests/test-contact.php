@@ -209,9 +209,9 @@ class Test_Groups_Contact extends Groups_TestCase {
 	 */
 	public function test_refused_message_is_shown_as_typed() {
 		$typed = array(
-			'name'    => 'Ada [note]she/her[/note]',
+			'name'    => 'Ada Wordpress [note]she/her[/note]',
 			'email'   => '[note]ada[/note]@',
-			'message' => "Is [note]parking[/note] free?\nSee [1] & <b>[/note] -- a 2x4 room...",
+			'message' => "Is [note]parking[/note] free?\nSee [1] & <b>[/note] -- a 2x4 room... for Wordpress",
 		);
 
 		add_shortcode( 'note', static fn( $atts, $content ) => "<p>$content</p>" );

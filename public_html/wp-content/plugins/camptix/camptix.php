@@ -2657,7 +2657,11 @@ class CampTix_Plugin {
 		);
 
 		foreach ( $conditions as $condition ) {
-			if ( empty( $condition['field'] ) || empty( $condition['op'] ) || ! isset( $condition['value'] ) )
+			if ( empty( $condition['field'] ) || empty( $condition['op'] ) )
+				continue;
+
+			// "is empty" is the one operator that has nothing to compare against.
+			if ( ! isset( $condition['value'] ) && 'is empty' !== $condition['op'] )
 				continue;
 
 			// Purchased ticket.
@@ -2756,6 +2760,9 @@ class CampTix_Plugin {
 		unset( $conditions );
 		unset( $query );
 
+		// The question IDs each ticket asks, looked up once per ticket.
+		$ticket_questions = array();
+
 		foreach ( $post_query_segment as $key => $attendee_id ) {
 			$include = empty( $post_query_conditions );
 
@@ -2777,14 +2784,32 @@ class CampTix_Plugin {
 						$answers[ $question->ID ] = array(-1);
 					}
 
-					// If the attendee was not asked this question, then they're not part of the segment.
-					if ( ! isset( $answers[ $question->ID ] ) )
-						continue 2;
+					// "is empty" is about attendees whose ticket asks the question, the other operators need an answer.
+					if ( 'is empty' === $condition['op'] ) {
+						$ticket_id = (int) get_post_meta( $attendee_id, 'tix_ticket_id', true );
 
-					$answer = $answers[ $question->ID ];
+						$ticket_questions[ $ticket_id ] ??= wp_list_pluck( $this->get_sorted_questions( $ticket_id ), 'ID' );
+
+						$applies = in_array( $question->ID, $ticket_questions[ $ticket_id ], true );
+					} else {
+						$applies = isset( $answers[ $question->ID ] );
+					}
+
+					// With an "or" relation another condition still might match.
+					if ( ! $applies ) {
+						if ( 'or' === $relation ) {
+							continue;
+						}
+
+						continue 2;
+					}
+
+					$answer = $answers[ $question->ID ] ?? '';
 					$maybe_include = false;
 
-					if ( in_array( $question_type, array( 'select', 'checkbox', 'radio' ) ) ) {
+					if ( 'is empty' === $condition['op'] ) {
+						$maybe_include = '' === $answer || array() === $answer;
+					} elseif ( in_array( $question_type, array( 'select', 'checkbox', 'radio' ) ) ) {
 						if ( ! is_array( $answer ) )
 							$answer = array( $answer );
 

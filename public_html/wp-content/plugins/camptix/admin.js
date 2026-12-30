@@ -31,6 +31,11 @@ window.camptix = window.camptix || { models: {}, views: {}, collections: {} };
 				var selectedField = camptix.collections.segmentFields.findWhere({ option_value: this.get( 'field' ) }),
 					values;
 
+				// The field may have changed to one which doesn't offer the selected operator.
+				if ( ! _.contains( selectedField.get( 'ops' ), this.get( 'op' ) ) ) {
+					this.set( 'op', _.first( selectedField.get( 'ops' ) ), { silent: true } );
+				}
+
 				// Make sure the value is a valid one for select types.
 				if ( selectedField.get( 'type' ) == 'select' ) {
 					values = _.pluck( selectedField.get( 'values' ), 'value' );

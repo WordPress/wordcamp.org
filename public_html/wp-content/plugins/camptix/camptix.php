@@ -2760,6 +2760,9 @@ class CampTix_Plugin {
 		unset( $conditions );
 		unset( $query );
 
+		// The question IDs each ticket asks, looked up once per ticket.
+		$ticket_questions = array();
+
 		foreach ( $post_query_segment as $key => $attendee_id ) {
 			$include = empty( $post_query_conditions );
 
@@ -2781,8 +2784,19 @@ class CampTix_Plugin {
 						$answers[ $question->ID ] = array(-1);
 					}
 
-					// Without an answer only "is empty" can match. With an "or" relation another condition still might.
-					if ( ! isset( $answers[ $question->ID ] ) && 'is empty' !== $condition['op'] ) {
+					// "is empty" is about attendees whose ticket asks the question, the other operators need an answer.
+					if ( 'is empty' === $condition['op'] ) {
+						$ticket_id = (int) get_post_meta( $attendee_id, 'tix_ticket_id', true );
+
+						$ticket_questions[ $ticket_id ] ??= wp_list_pluck( $this->get_sorted_questions( $ticket_id ), 'ID' );
+
+						$applies = in_array( $question->ID, $ticket_questions[ $ticket_id ], true );
+					} else {
+						$applies = isset( $answers[ $question->ID ] );
+					}
+
+					// With an "or" relation another condition still might match.
+					if ( ! $applies ) {
 						if ( 'or' === $relation ) {
 							continue;
 						}

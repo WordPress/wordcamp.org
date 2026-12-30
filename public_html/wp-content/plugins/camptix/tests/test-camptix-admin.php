@@ -2351,7 +2351,7 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * "is empty" matches attendees without an answer, on its own or next to another answer.
+	 * "is empty" matches attendees who were asked and didn't answer, on its own or next to another answer.
 	 *
 	 * @dataProvider data_empty_answer_question_types
 	 *
@@ -2369,6 +2369,12 @@ class Test_CampTix_Admin extends WP_UnitTestCase {
 		$no        = $this->create_attendee( $ticket_id );
 		$blank     = $this->create_attendee( $ticket_id );
 		$missing   = $this->create_attendee( $ticket_id );
+
+		add_post_meta( $ticket_id, 'tix_question_id', $question_id );
+		update_post_meta( $ticket_id, 'tix_questions_order', array( $question_id ) );
+
+		// A ticket which never asks the question, so this attendee isn't part of the segment.
+		$this->create_attendee( $this->create_ticket() );
 
 		update_post_meta( $yes, 'tix_questions', array( $question_id => 'Yes' ) );
 		update_post_meta( $no, 'tix_questions', array( $question_id => 'No' ) );

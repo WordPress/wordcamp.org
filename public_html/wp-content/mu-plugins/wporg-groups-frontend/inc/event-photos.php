@@ -244,7 +244,8 @@ function validate_file( array $file ) {
 	}
 
 	// Read from the file's contents: its name and declared type can say anything.
-	$mime = (string) wp_get_image_mime( $path );
+	// Under 12 bytes, core's check logs a notice instead of just saying no.
+	$mime = $size < 12 ? '' : (string) wp_get_image_mime( $path );
 
 	if ( ! isset( MIME_TYPES[ $mime ] ) ) {
 		return new WP_Error(

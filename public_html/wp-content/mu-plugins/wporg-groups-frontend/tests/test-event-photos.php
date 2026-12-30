@@ -70,6 +70,30 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 			)
 		);
 		$this->set_start( $this->event_id, '-7 days' );
+
+		// Tests reach the group site with `switch_to_blog()`, where core's
+		// upload path is relative and can't be written to. A real request
+		// runs on the group's own site.
+		add_filter( 'upload_dir', array( $this, 'use_temp_upload_dir' ) );
+	}
+
+	/**
+	 * Save uploads under the system's temporary folder.
+	 *
+	 * @param array $uploads From `wp_upload_dir()`.
+	 * @return array
+	 */
+	public function use_temp_upload_dir( array $uploads ): array {
+		$basedir = get_temp_dir() . 'event-photo-uploads';
+
+		return array_merge(
+			$uploads,
+			array(
+				'basedir' => $basedir,
+				'path'    => $basedir . $uploads['subdir'],
+				'error'   => false,
+			)
+		);
 	}
 
 	/**
@@ -261,8 +285,12 @@ class Test_Groups_Event_Photos extends Groups_TestCase {
 	public function test_bad_files_are_refused() {
 		$text          = wp_tempnam( 'notes.jpg' );
 		$this->files[] = $text;
-		file_put_contents( $text, 'Not a photo' );
-		$this->assertSame( 415, $this->upload( $this->editor_id, $text )->get_status() );
+		// Shorter and longer than the 12 bytes a type check reads.
+		foreach ( array( 'Not a photo', str_repeat( 'Not a photo. ', 10 ) ) as $contents ) {
+			file_put_contents( $text, $contents );
+			clearstatcache();
+			$this->assertSame( 415, $this->upload( $this->editor_id, $text )->get_status() );
+		}
 
 		$large = $this->jpeg_with_gps();
 		file_put_contents( $large, str_repeat( "\0", MAX_FILE_SIZE ), FILE_APPEND );

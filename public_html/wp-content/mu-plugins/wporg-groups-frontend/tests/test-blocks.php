@@ -1058,7 +1058,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 				'post_type'   => 'gatherpress_event',
 				'post_status' => 'publish',
 				'post_title'  => 'A meetup in Brisbane',
-				'post_author' => $member_id,
 			)
 		);
 
@@ -1071,6 +1070,8 @@ class Test_Groups_Blocks extends Groups_TestCase {
 				'timezone'       => 'Australia/Brisbane',
 			)
 		);
+
+		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $member_id, 'attending' );
 
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 
@@ -1098,7 +1099,6 @@ class Test_Groups_Blocks extends Groups_TestCase {
 				'post_type'   => 'gatherpress_event',
 				'post_status' => 'publish',
 				'post_title'  => 'A meetup with no chosen format',
-				'post_author' => $member_id,
 			)
 		);
 
@@ -1110,6 +1110,8 @@ class Test_Groups_Blocks extends Groups_TestCase {
 				'timezone'       => 'Australia/Brisbane',
 			)
 		);
+
+		( new \GatherPress\Core\Rsvp\Rsvp( $event_id ) )->save( $member_id, 'attending' );
 
 		$output = do_blocks( '<!-- wp:wporg/my-events /-->' );
 

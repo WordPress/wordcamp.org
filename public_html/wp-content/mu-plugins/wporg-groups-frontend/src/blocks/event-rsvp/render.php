@@ -105,12 +105,12 @@ if ( $waiting_count && $can_view_roster ) {
 
 $listed_records = array_merge( $records, $waiting_records );
 
-// Prime the usermeta cache for every attendee in one query — the modal
+// Prime the user and usermeta caches for every attendee at once — the modal
 // below lists all of them (not just the visible avatars), so without this
-// each attendee's bio is otherwise a separate DB round trip.
+// each attendee's name and bio is otherwise a separate DB round trip.
 $attendee_user_ids = array_filter( wp_list_pluck( $listed_records, 'userId' ) );
 if ( $attendee_user_ids ) {
-	update_meta_cache( 'user', $attendee_user_ids );
+	cache_users( $attendee_user_ids );
 }
 
 // Custom registration questions. Answers hold things attendees wouldn't post

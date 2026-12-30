@@ -587,11 +587,16 @@ class Test_Groups_Site_Event_Cards extends Groups_TestCase {
 
 			$this->assertNotFalse( $markup, "Could not read {$template}." );
 
-			$post_template = $this->find_block( parse_blocks( $markup ), 'core/post-template' );
+			// The front page's first loop is the "Next event" card's. The grids set their columns.
+			$grids = array_filter(
+				$this->flatten_blocks( parse_blocks( $markup ) ),
+				static fn( array $block ): bool => 'core/post-template' === $block['blockName'] && isset( $block['attrs']['layout'] )
+			);
 
-			$this->assertNotNull( $post_template, "{$template} no longer holds a core/post-template." );
+			$this->assertCount( 1, $grids, "{$template} no longer holds one card grid." );
 
-			$inner_names = wp_list_pluck( $post_template['innerBlocks'], 'blockName' );
+			$post_template = reset( $grids );
+			$inner_names   = wp_list_pluck( $post_template['innerBlocks'], 'blockName' );
 
 			$this->assertSame(
 				array( 'core/pattern' ),

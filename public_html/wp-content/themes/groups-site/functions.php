@@ -484,6 +484,103 @@ function exclude_current_event_from_query( array $query_vars, \WP_Block $block )
 add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\exclude_current_event_from_query', 10, 2 );
 
 /**
+ * Get or replace the upcoming dates the page's event lists have shown so far.
+ *
+ * @param \WP_Post[]|null $posts The dates to remember, or null to only read. One date of a series has its `gpre_occurrence`.
+ *
+ * @return \WP_Post[] The dates.
+ */
+function listed_events( ?array $posts = null ): array {
+	static $listed_events = array();
+
+	$listed_events = $posts ?? $listed_events;
+
+	return $listed_events;
+}
+
+/**
+ * Pick the event for the wide card in "Upcoming events", and leave it out of the grid below.
+ *
+ * The card skips canceled events, canceled dates of a series, and events behind
+ * a password, none of which can be attended from it. The grid leaves out every
+ * date of a featured series, as "More events from this group" does.
+ *
+ * @param array     $query_vars The query variables built from the block.
+ * @param \WP_Block $block      The block running the query.
+ *
+ * @return array The query variables.
+ */
+function filter_next_event_queries( array $query_vars, \WP_Block $block ): array {
+	$block_query = $block->context['query'] ?? array();
+
+	if ( ! empty( $block_query['groups_site_next_event'] ) ) {
+		listed_events( array() );
+
+		$query_vars['gpre_skip_cancelled'] = true;
+		$query_vars['has_password']        = false;
+		$query_vars['no_found_rows']       = true;
+
+		// Looked up separately, since a `tax_query` on this query would group a series' dates into one row.
+		$canceled = get_posts(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'tax_query'   => array(
+					array(
+						'taxonomy' => '_gatherpress_event_status',
+						'field'    => 'slug',
+						'terms'    => 'canceled',
+					),
+				),
+			)
+		);
+
+		$query_vars['post__not_in'] = array_merge( $query_vars['post__not_in'] ?? array(), $canceled );
+	}
+
+	if ( ! empty( $block_query['groups_site_exclude_next_event'] ) ) {
+		$query_vars['no_found_rows'] = true;
+
+		// Only for the grid. The "No upcoming events" message runs this query too, and has to see the wide card's event.
+		if ( 'core/post-template' === $block->name ) {
+			$query_vars['post__not_in'] = array_merge( $query_vars['post__not_in'] ?? array(), wp_list_pluck( listed_events(), 'ID' ) );
+		}
+	}
+
+	return $query_vars;
+}
+add_filter( 'query_loop_block_query_vars', __NAMESPACE__ . '\filter_next_event_queries', 10, 2 );
+
+/**
+ * Remember the dates a list of upcoming events is about to show.
+ *
+ * @param \WP_Query $query The query starting its loop.
+ */
+function remember_listed_events( $query ): void {
+	if ( $query instanceof \WP_Query && 'upcoming' === $query->get( 'gatherpress_event_query' ) ) {
+		listed_events( array_merge( listed_events(), $query->posts ) );
+	}
+}
+add_action( 'loop_start', __NAMESPACE__ . '\remember_listed_events' );
+
+/**
+ * Leave the dates "Upcoming events" shows out of "My upcoming events", since their cards show the member's status.
+ *
+ * Only those dates: a member's other dates of the same series stay listed.
+ *
+ * @param array $entries The member's upcoming dates.
+ *
+ * @return array The dates to list.
+ */
+function exclude_listed_events_from_my_events( array $entries ): array {
+	$listed = array_map( static fn( \WP_Post $post ): string => $post->ID . '|' . ( $post->gpre_occurrence ?? '' ), listed_events() );
+
+	return array_filter( $entries, static fn( array $entry ): bool => ! in_array( $entry['event_id'] . '|' . $entry['recurrence_id'], $listed, true ) );
+}
+add_filter( 'wporg_groups_frontend_my_upcoming_events', __NAMESPACE__ . '\exclude_listed_events_from_my_events' );
+
+/**
  * Lazy-load other events' images on an event page.
  *
  * A block theme renders the whole single template inside the main query's
@@ -531,10 +628,10 @@ function lazy_load_other_event_thumbnail( $loading_attrs ): array {
 }
 
 /**
- * Drop the "More events from this group" section when it has nothing to show.
+ * Drop the "More events from this group" section, or the "Next event" card's block, when it has nothing to show.
  *
  * The Post Template renders nothing for an empty query, but the section's
- * heading and "View all events" link would still render around it.
+ * heading and links would still render around it.
  *
  * @param string $block_content The rendered Query Loop block.
  * @param array  $parsed_block  The block that produced it.
@@ -544,7 +641,7 @@ function lazy_load_other_event_thumbnail( $loading_attrs ): array {
 function hide_empty_more_events_section( $block_content, $parsed_block ) {
 	$class_name = $parsed_block['attrs']['className'] ?? '';
 
-	if ( ! in_array( 'groups-site-more-events', explode( ' ', $class_name ), true ) ) {
+	if ( ! array_intersect( array( 'groups-site-more-events', 'groups-site-next-event' ), explode( ' ', $class_name ) ) ) {
 		return $block_content;
 	}
 
@@ -1600,4 +1697,84 @@ add_action( 'init', __NAMESPACE__ . '\register_event_format_block' );
 
 if ( did_action( 'init' ) ) {
 	register_event_format_block();
+}
+
+/**
+ * Get the current user's status for an upcoming event date.
+ *
+ * @param int    $event_id      The event.
+ * @param string $recurrence_id The date of a series, or an empty string.
+ *
+ * @return string `attending`, `waiting_list`, or an empty string.
+ */
+function get_my_event_status( int $event_id, string $recurrence_id ): string {
+	static $entries = array();
+
+	if ( ! function_exists( '\WordCamp\Groups\Frontend\My_Events\get_upcoming_events' ) ) {
+		return '';
+	}
+
+	// Once per page, not once per card.
+	$user_id               = get_current_user_id();
+	$entries[ $user_id ] ??= \WordCamp\Groups\Frontend\My_Events\get_upcoming_events( $user_id );
+
+	foreach ( $entries[ $user_id ] as $entry ) {
+		if ( $entry['event_id'] === $event_id && $entry['recurrence_id'] === $recurrence_id ) {
+			return $entry['status'];
+		}
+	}
+
+	return '';
+}
+
+/**
+ * Render callback for the `groups-site/event-my-status` block.
+ *
+ * @return string Rendered HTML.
+ */
+function render_event_my_status_block(): string {
+	$post   = get_post();
+	$labels = array(
+		'attending'    => __( "You're attending", 'wordcamporg' ),
+		'waiting_list' => __( "You're on the waiting list", 'wordcamporg' ),
+	);
+	$status = $post ? get_my_event_status( $post->ID, $post->gpre_occurrence ?? '' ) : '';
+
+	if ( ! isset( $labels[ $status ] ) || has_term( 'canceled', '_gatherpress_event_status', $post ) ) {
+		return '';
+	}
+
+	return sprintf(
+		'<div class="wp-block-groups-site-event-my-status groups-site-event-my-status%1$s"><span class="groups-site-event-my-status__badge">%2$s</span></div>',
+		'waiting_list' === $status ? ' is-waiting' : '',
+		esc_html( $labels[ $status ] )
+	);
+}
+
+/**
+ * Register the event-my-status block for event card grids.
+ */
+function register_event_my_status_block(): void {
+	if ( \WP_Block_Type_Registry::get_instance()->is_registered( 'groups-site/event-my-status' ) ) {
+		return;
+	}
+
+	register_block_type(
+		'groups-site/event-my-status',
+		array(
+			'api_version'     => 3,
+			'title'           => __( 'My Event Status', 'wordcamporg' ),
+			'category'        => 'groups-site',
+			'description'     => __( 'Marks an event card the current member is attending or on the waiting list for.', 'wordcamporg' ),
+			'supports'        => array(
+				'html' => false,
+			),
+			'render_callback' => __NAMESPACE__ . '\render_event_my_status_block',
+		)
+	);
+}
+add_action( 'init', __NAMESPACE__ . '\register_event_my_status_block' );
+
+if ( did_action( 'init' ) ) {
+	register_event_my_status_block();
 }

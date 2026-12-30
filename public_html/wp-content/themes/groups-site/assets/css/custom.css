@@ -705,7 +705,7 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 /* The pattern's 25-word excerpt still wraps to five or six lines in a narrow
    column, which would stretch the whole grid row. */
 
-.gatherpress-event-query .wp-block-post-excerpt__excerpt {
+:is(.gatherpress-event-query, .groups-site-next-event) .wp-block-post-excerpt__excerpt {
 	display: -webkit-box;
 	-webkit-line-clamp: 3;
 	-webkit-box-orient: vertical;
@@ -745,7 +745,7 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
    when there's nothing to say, which leaves this wrapper as an empty div
    with padding — an event with neither would get a mystery gap. */
 
-.gatherpress-event-query .groups-site-card-meta:not(:has(*)) {
+:is(.gatherpress-event-query, .groups-site-next-event) .groups-site-card-meta:not(:has(*)) {
 	display: none;
 }
 
@@ -756,12 +756,14 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
  * card to discover whether an event is in person, virtual, or both (#2031).
  */
 
-.groups-site-event-format {
+.groups-site-event-format,
+.groups-site-event-my-status {
 	margin: 0;
 	line-height: 1.4;
 }
 
-.groups-site-event-format__badge {
+.groups-site-event-format__badge,
+.groups-site-event-my-status__badge {
 	display: inline-block;
 	font-family: var(--wp--preset--font-family--inter);
 	font-size: var(--wp--preset--font-size--extra-small);
@@ -824,6 +826,17 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 	border: 1px solid #d63638;
 }
 
+/* The member's own status on a card, in the colors of the RSVP block's status panel. */
+
+.groups-site-event-my-status__badge {
+	background-color: var(--wp--preset--color--acid-green-3);
+	color: var(--wp--preset--color--charcoal-0);
+}
+
+.groups-site-event-my-status.is-waiting .groups-site-event-my-status__badge {
+	background-color: var(--wp--preset--color--light-grey-2);
+}
+
 
 /*
  * Past events (the `?event_time=past` view - class set in `functions.php`)
@@ -839,6 +852,74 @@ body.error404 :is(.wp-block-wporg-site-breadcrumbs, .groups-site-callout-links) 
 .groups-site-events-view-past .gatherpress-event-query .wp-block-post-featured-image img {
 	filter: saturate(0.7);
 	opacity: 0.92;
+}
+
+/* ==========================================================================
+   Next event — the wide card that opens the front page's "Upcoming events"
+   ========================================================================== */
+
+/* Holds no grid when the wide card shows the only event. */
+
+.groups-site-other-events:not(:has(*)) {
+	display: none;
+}
+
+.groups-site-next-event-card {
+	overflow: hidden;
+	border: 1px solid var(--wp--preset--color--light-grey-1);
+	border-radius: 4px;
+}
+
+.groups-site-next-event-card > .groups-site-next-event-card__body {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+}
+
+/* The grid cards' title link covers the whole card. Here it would cover the
+   RSVP controls too. */
+
+.groups-site-next-event .wp-block-post-title a::after {
+	content: none;
+}
+
+.groups-site-next-event-card .wp-block-wporg-event-rsvp {
+	margin-block-start: var(--wp--preset--spacing--20);
+}
+
+@media (min-width: 782px) {
+	.groups-site-next-event-card {
+		display: flex;
+	}
+
+	/* The image fills its side of the card, however tall the text gets. */
+	.groups-site-next-event-card > .wp-block-post-featured-image {
+		flex: 0 0 45%;
+	}
+
+	.groups-site-next-event-card > .wp-block-post-featured-image img {
+		position: absolute;
+		inset: 0;
+		height: 100%;
+	}
+
+	.groups-site-next-event-card .wp-block-wporg-event-rsvp .wp-block-button {
+		max-width: 280px;
+	}
+
+	/* Without an image, the RSVP controls take the free side instead. */
+	.groups-site-next-event-card:has(> .groups-site-featured-placeholder) .groups-site-next-event-card__body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 280px;
+		column-gap: var(--wp--preset--spacing--40);
+	}
+
+	.groups-site-next-event-card:has(> .groups-site-featured-placeholder) .wp-block-wporg-event-rsvp {
+		grid-column: 2;
+		grid-row: 1 / span 4;
+		align-self: center;
+		margin-block-start: 0;
+	}
 }
 
 /* ==========================================================================

@@ -237,7 +237,7 @@
 		<tr>
 			<th scope="row">
 				<label for="_wcpt_sponsor_twitter_handle">
-					<?php esc_html_e( 'Twitter Handle', 'wordcamporg' ); ?>
+					<?php esc_html_e( 'X Handle', 'wordcamporg' ); ?>
 					<span class="description"><?php esc_html_e( '(optional)', 'wordcamporg' ); ?></span>
 				</label>
 			</th>

@@ -398,8 +398,8 @@ class WCOR_Mailer {
 			empty( $wordcamp_meta['URL'][0] ) ? '' : esc_url( $wordcamp_meta['URL'][0] ),
 			esc_url( admin_url( 'post.php?post=' . $wordcamp->ID . '&action=edit' ) ),
 			$wordcamp_meta['E-mail Address'][0] ?? '', // Group address for entire team.
-			empty( $wordcamp_meta['Twitter'][0] ) ? 'N/A' : esc_url( 'https://twitter.com/' . $wordcamp_meta['Twitter'][0] ),
-			empty( $wordcamp_meta['WordCamp Hashtag'][0] ) ? 'N/A' : esc_url( 'https://twitter.com/hashtag/' . $wordcamp_meta['WordCamp Hashtag'][0] ),
+			$this->get_x_url( $wordcamp_meta['Twitter'][0] ?? '' ),
+			$this->get_x_url( $wordcamp_meta['WordCamp Hashtag'][0] ?? '', 'hashtag/' ),
 			empty( $wordcamp_meta['Number of Anticipated Attendees'][0] ) ? '' : absint( $wordcamp_meta['Number of Anticipated Attendees'][0] ),
 			$this->get_mes_audience_label( $wordcamp->ID ),
 			$event_subtype_name,
@@ -504,6 +504,24 @@ class WCOR_Mailer {
 		}
 
 		return trim( str_replace( "\t", '', ob_get_clean() ) );
+	}
+
+	/**
+	 * Build an X URL from a WordCamp's handle or hashtag field.
+	 *
+	 * The fields are free text: they may hold `@name`, `#tag`, a bare name, or a full profile URL.
+	 *
+	 * @param string $value The stored field value.
+	 * @param string $path  Path to put before the name, such as `hashtag/`.
+	 *
+	 * @return string The URL, or `N/A` when the field has no usable value.
+	 */
+	protected function get_x_url( $value, $path = '' ) {
+		$value = preg_replace( '~^(https?://)?(www\.)?(twitter|x)\.com/(hashtag/)?~i', '', trim( $value ) );
+		$value = ltrim( $value, '@#' );
+		$value = preg_split( '~[/?#\s]~', $value )[0];
+
+		return '' === $value ? 'N/A' : esc_url( 'https://x.com/' . $path . $value );
 	}
 
 	/**

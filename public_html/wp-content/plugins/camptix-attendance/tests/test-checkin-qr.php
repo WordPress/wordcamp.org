@@ -234,4 +234,124 @@ class Test_Checkin_QR extends WP_UnitTestCase {
 
 		$this->assertSame( '', ob_get_clean() );
 	}
+
+	/**
+	 * Run camptix_init() with QR code scanning on or off.
+	 *
+	 * @param bool $enabled
+	 */
+	protected function init_addon_with_qr_scanning( $enabled ) {
+		global $camptix;
+
+		$property = new ReflectionProperty( 'CampTix_Plugin', 'options' );
+		$original = $property->getValue( $camptix );
+
+		$property->setValue( $camptix, array_merge( $camptix->get_options(), array( 'attendance-qr-enabled' => $enabled ) ) );
+
+		try {
+			( new CampTix_Attendance() )->camptix_init();
+		} finally {
+			$property->setValue( $camptix, $original );
+		}
+	}
+
+	/**
+	 * Fill in a Notify message for an attendee, like CampTix does when it sends or previews one.
+	 *
+	 * @param string $message
+	 * @param int    $attendee_id
+	 *
+	 * @return string
+	 */
+	protected function render_notify_message( $message, $attendee_id ) {
+		global $camptix, $shortcode_tags;
+
+		$original_shortcodes = $shortcode_tags;
+		remove_all_shortcodes();
+		do_action( 'camptix_init_notify_shortcodes' );
+		$camptix->tmp( 'attendee_id', $attendee_id );
+
+		$content = do_shortcode( $message );
+
+		$camptix->tmp( 'attendee_id', false );
+		$shortcode_tags = $original_shortcodes; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Puts back what was there.
+
+		return $content;
+	}
+
+	/**
+	 * Each recipient gets the link to their own QR code.
+	 *
+	 * @covers CampTix_Attendance::add_notify_shortcode
+	 * @covers CampTix_Attendance::notify_shortcode_checkin_url
+	 */
+	public function test_notify_shortcode_links_to_own_qr_code() {
+		$this->init_addon_with_qr_scanning( true );
+
+		$first  = $this->make_attendee();
+		$second = $this->make_attendee();
+		update_post_meta( $second->ID, 'tix_edit_token', 'edit-token-456' );
+
+		$tokens = array(
+			$first->ID  => 'edit-token-123',
+			$second->ID => 'edit-token-456',
+		);
+
+		foreach ( $tokens as $attendee_id => $token ) {
+			$link = $this->render_notify_message( '[checkin_url]', $attendee_id );
+
+			wp_parse_str( wp_parse_url( $link, PHP_URL_QUERY ), $args );
+
+			$this->assertSame( 'edit_attendee', $args['tix_action'] );
+			$this->assertSame( (string) $attendee_id, $args['tix_attendee_id'] );
+			$this->assertSame( $token, $args['tix_edit_token'] );
+			$this->assertSame( 'tix-checkin-qr', wp_parse_url( $link, PHP_URL_FRAGMENT ) );
+			$this->assertSame( 1, substr_count( $link, '#' ) );
+		}
+
+		// The ticket page has the element the link points to.
+		ob_start();
+		$this->addon->render_checkin_qr_row( $first );
+		$this->assertStringContainsString( 'id="tix-checkin-qr"', ob_get_clean() );
+	}
+
+	/**
+	 * A pending ticket has no QR code yet, so the link is the normal ticket link.
+	 *
+	 * @covers CampTix_Attendance::notify_shortcode_checkin_url
+	 */
+	public function test_notify_shortcode_is_ticket_link_for_pending_attendee() {
+		global $camptix;
+
+		$this->init_addon_with_qr_scanning( true );
+
+		$attendee = $this->make_attendee( 'pending' );
+
+		$this->assertSame(
+			$camptix->get_edit_attendee_link( $attendee->ID, 'edit-token-123' ),
+			$this->render_notify_message( '[checkin_url]', $attendee->ID )
+		);
+	}
+
+	/**
+	 * With QR code scanning off there's no code to link to, so the shortcode isn't offered.
+	 *
+	 * @covers CampTix_Attendance::camptix_init
+	 */
+	public function test_notify_shortcode_not_offered_when_scanning_is_off() {
+		$this->init_addon_with_qr_scanning( false );
+
+		$this->assertSame( '[checkin_url]', $this->render_notify_message( '[checkin_url]', $this->make_attendee()->ID ) );
+	}
+
+	/**
+	 * The Notify preview has no attendee to fill in before any tickets are sold.
+	 *
+	 * @covers CampTix_Attendance::notify_shortcode_checkin_url
+	 */
+	public function test_notify_shortcode_empty_without_attendee() {
+		$this->init_addon_with_qr_scanning( true );
+
+		$this->assertSame( '', $this->render_notify_message( '[checkin_url]', false ) );
+	}
 }

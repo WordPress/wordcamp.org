@@ -106,10 +106,12 @@ function fav_session_share_form() {
 
 					<form id="fav-sessions-form">
 						<input
-							type="text"
+							type="email"
 							name="email_address"
 							id="fav-sessions-email-address"
-							placeholder="me@protonmail.com"
+							aria-label="<?php esc_attr_e( 'Email address', 'wordcamporg' ); ?>"
+							placeholder="<?php esc_attr_e( 'Your email address', 'wordcamporg' ); ?>"
+							required
 						/>
 						<input type="submit" value="<?php esc_attr_e( 'Send', 'wordcamporg' ); ?>" />
 					</form>

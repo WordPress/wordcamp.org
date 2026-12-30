@@ -29,7 +29,7 @@ defined( 'WPINC' ) || die();
  *   DELETE /wporg-groups/v1/members/{id}  — remove a member, optionally banning them (organizers)
  *   GET    /wporg-groups/v1/members/banned      — people banned from the group (organizers)
  *   DELETE /wporg-groups/v1/members/banned/{id} — lift a ban (organizers)
- *   POST   /wporg-groups/v1/members/me/role — step down to Member; any role change on beta groups
+ *   POST   /wporg-groups/v1/members/me/role — step down from Organizer to Member
  *   POST   /wporg-groups/v1/members/join  — join group
  *   DELETE /wporg-groups/v1/members/leave — leave group
  *   POST   /wporg-groups/v1/members/notification-preference — update event email preference
@@ -215,7 +215,7 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			)
 		);
 
-		// Self-serve role change: POST /members/me/role.
+		// Step down to Member: POST /members/me/role.
 		//
 		// Distinct from `/members/{id}/role` rather than a relaxation of it:
 		// that endpoint is the organizer-facing member manager and explicitly
@@ -770,7 +770,8 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	}
 
 	/**
-	 * Check permissions for changing the current user's own role.
+	 * Check permissions for stepping down to Member, the only change people can
+	 * make to their own role.
 	 *
 	 * @param \WP_REST_Request $request Full details about the request.
 	 * @return true|\WP_Error
@@ -784,43 +785,11 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
-		// Stepping down to Member works on every group: the lowest tier can't
-		// grant anything, and `update_own_role()` still refuses the last
-		// organizer. Everything else is the beta's self-serve switching.
-		$is_step_down = 'subscriber' === $request->get_param( 'role' )
-			&& \WordCamp\Groups\Frontend\Capabilities\current_user_can_step_down();
-
-		if ( $is_step_down ) {
-			return true;
-		}
-
-		if ( ! \WordCamp\Groups\Frontend\Capabilities\self_serve_roles_enabled() ) {
-			return new \WP_Error(
-				'rest_self_serve_roles_disabled',
-				__( 'Changing your own role is not available on this group.', 'wordcamporg' ),
-				array( 'status' => 403 )
-			);
-		}
-
-		if ( ! is_user_member_of_blog() ) {
-			return new \WP_Error(
-				'not_a_member',
-				__( 'You are not a member of this group.', 'wordcamporg' ),
-				array( 'status' => 403 )
-			);
-		}
-
-		if ( Lead_Organizer\is_protected( wp_get_current_user() ) ) {
-			return $this->protected_member_error( wp_get_current_user() );
-		}
-
-		// Catch-all, so the endpoint can never be more permissive than the
-		// check that decides whether to render the button in the first place.
-		if ( ! \WordCamp\Groups\Frontend\Capabilities\current_user_can_switch_own_role() ) {
+		if ( 'subscriber' !== $request->get_param( 'role' ) || ! \WordCamp\Groups\Frontend\Capabilities\current_user_can_step_down() ) {
 			return new \WP_Error(
 				'rest_cannot_change_own_role',
 				__( 'Sorry, you are not allowed to change your role on this group.', 'wordcamporg' ),
-				array( 'status' => rest_authorization_required_code() )
+				array( 'status' => 403 )
 			);
 		}
 
@@ -828,31 +797,14 @@ class Members_Controller extends \WP_REST_Users_Controller {
 	}
 
 	/**
-	 * Change the current user's own role within this group.
+	 * Step the current user down from Organizer to Member.
 	 *
-	 * Organizers can step down to Member on any group. Any other change is
-	 * only reachable on the beta groups listed in `SELF_SERVE_ROLE_GROUPS`;
-	 * see that constant for why this isn't a general capability.
-	 *
-	 * @param \WP_REST_Request $request Full details about the request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function update_own_role( $request ) {
-		$role = (string) $request->get_param( 'role' );
+	public function update_own_role() {
 		$user = wp_get_current_user();
 
-		if ( ! $this->validate_assignable_role( $role ) ) {
-			return new \WP_Error(
-				'invalid_role',
-				__( 'Invalid role.', 'wordcamporg' ),
-				array( 'status' => 400 )
-			);
-		}
-
-		// The same floor `update_member_role()` enforces: the last organizer
-		// can't step down and leave the group unmanageable, whether another
-		// organizer demotes them or they demote themselves.
-		if ( ! $this->can_demote_organizer( $user, $role ) ) {
+		if ( ! $this->can_demote_organizer( $user, 'subscriber' ) ) {
 			return new \WP_Error(
 				'cannot_remove_last_organizer',
 				__( 'A group must have at least one organizer. Promote someone else first.', 'wordcamporg' ),
@@ -860,7 +812,7 @@ class Members_Controller extends \WP_REST_Users_Controller {
 			);
 		}
 
-		$user->set_role( $role );
+		$user->set_role( 'subscriber' );
 
 		return rest_ensure_response( $this->prepare_member( get_userdata( $user->ID ) ) );
 	}

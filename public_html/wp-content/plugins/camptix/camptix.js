@@ -72,6 +72,23 @@ var docCookies={getItem:function(e){return decodeURIComponent(document.cookie.re
 		}
 	} );
 
+	/**
+	 * Require at least one box in a required checkbox group.
+	 *
+	 * The `required` attribute would demand every box, so the message is set on
+	 * the first one until any box of the group is checked.
+	 */
+	tix.find( 'fieldset.tix-require-one' ).each( function() {
+		var boxes = $( this ).find( 'input[type=checkbox]' );
+
+		function validate() {
+			boxes[0].setCustomValidity( boxes.is( ':checked' ) ? '' : camptix_l10n.selectOne );
+		}
+
+		boxes.on( 'change', validate );
+		validate();
+	} );
+
 	// Get a cookie object
 	function tixGetCookie( name ) {
 		var cookie = docCookies.getItem( name );

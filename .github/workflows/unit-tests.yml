@@ -80,7 +80,7 @@ jobs:
         bash .github/bin/background.sh start wordpress \
           bash .docker/bin/install-wp-tests.sh wcorg_test root root 127.0.0.1:13306 latest true
         bash .github/bin/background.sh start gatherpress bash -c '
-          curl -fsSL --retry 5 --retry-all-errors https://github.com/GatherPress/gatherpress/releases/download/0.37.3/gatherpress.0.37.3.zip -o /tmp/gatherpress.zip &&
+          curl -fsSL --retry 5 --retry-all-errors https://github.com/GatherPress/gatherpress/releases/download/0.37.4/gatherpress.0.37.4.zip -o /tmp/gatherpress.zip &&
           unzip -q -o /tmp/gatherpress.zip -d public_html/wp-content/plugins/
         '
 

@@ -514,6 +514,7 @@ class CampTix_Plugin {
 		wp_localize_script( 'camptix', 'camptix_l10n', array(
 			'enterEmail' => __( 'Please enter the e-mail addresses in the forms above.', 'wordcamporg' ),
 			'ajaxURL'    => admin_url( 'admin-ajax.php' ),
+			'selectOne'  => __( 'Please select at least one option.', 'wordcamporg' ),
 		) );
 	}
 
@@ -3453,17 +3454,19 @@ class CampTix_Plugin {
 		$a11y_label     = $question->a11y_label ?? strip_tags( apply_filters( 'the_title', $question->post_title ) );
 
 		/*
-		 * HTML doesn't support setting the required attribute on a group of checkboxes.
-		 * Rely upon serverside form validation instead if there are multiple.
+		 * HTML doesn't support setting the required attribute on a group of checkboxes,
+		 * so groups are validated by script, with server-side validation as the fallback.
 		 *
 		 * @see https://www.w3.org/Bugs/Public/show_bug.cgi?id=9160#c1
 		 */
-		if ( $required && count( $values ) > 1 ) {
+		$require_one = $required && count( $values ) > 1;
+		if ( $require_one ) {
+			// camptix.js requires at least one box of the group to be checked.
 			$required = false;
 		}
 		?>
 		<fieldset
-			class="tix-screen-reader-fieldset"
+			class="tix-screen-reader-fieldset<?php echo $require_one ? ' tix-require-one' : ''; ?>"
 			aria-label="<?php echo esc_attr( $a11y_label ); ?>"
 		>
 		<?php if ( $values ) : ?>
@@ -7038,6 +7041,21 @@ class CampTix_Plugin {
 	}
 
 	/**
+	 * Before a new checkout counts seats and coupons, ask the gateways about the buyer's own
+	 * abandoned drafts, as the timeout sweep does. Drafts that aren't over yet count again.
+	 */
+	protected function reconcile_abandoned_drafts() {
+		$looked_up   = array();
+		$unreachable = array();
+
+		foreach ( $this->get_abandoned_draft_attendee_ids() as $attendee_id ) {
+			$this->reconcile_draft_before_timeout( $attendee_id, $looked_up, $unreachable );
+		}
+
+		$this->abandoned_draft_attendee_ids = null;
+	}
+
+	/**
 	 * The payment couldn't be looked up: keep the order's drafts for the next sweep, but not past
 	 * the 24 hours (plus grace) a draft with no recorded expiry gets, plus DRAFT_LOOKUP_RETRY, so
 	 * a broken lookup can't hold seats forever. The retry window matters for gateways that record
@@ -7193,6 +7211,9 @@ class CampTix_Plugin {
 		if ( $this->error_flags ) {
 			return $this->form_attendee_info();
 		}
+
+		// Before the lock, since it can wait on a gateway.
+		$this->reconcile_abandoned_drafts();
 
 		// Hold a lock per ticket and coupon in the order while we count and insert, so two
 		// checkouts for the same seat run one after the other instead of both counting it free.

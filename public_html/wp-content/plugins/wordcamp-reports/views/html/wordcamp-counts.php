@@ -14,7 +14,7 @@ use DateTime;
 /** @var DateTime $end_date */
 /** @var string $statuses */
 
-$gender_legend     = '<span class="description small">Gender: F / M / ?</span>';
+$gender_legend     = '<span class="description small">Gender: W / M / ?</span>';
 $first_time_legend = '<span class="description small">Y / N / ?</span>';
 
 ?>
@@ -111,8 +111,8 @@ $first_time_legend = '<span class="description small">Y / N / ?</span>';
 			<tr>
 				<td>Type</td>
 				<td>Total</td>
-				<td>Female</td>
-				<td>Male</td>
+				<td>Women</td>
+				<td>Men</td>
 				<td>Unknown</td>
 			</tr>
 			<tr>

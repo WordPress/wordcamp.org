@@ -32,6 +32,7 @@ class WordCamp_Loader extends Event_Loader {
 		add_action( 'init',                            array( $this, 'register_post_capabilities' ) );
 		// `save_post` fires after `save_post_wordcamp`, where the metabox saves the fields and creates the site.
 		add_action( 'save_post',                       array( $this, 'refresh_city_landing_pages' ) );
+		add_filter( 'update_post_metadata',            array( $this, 'limit_featured_image' ), 10, 4 );
 
 		// Registered here rather than from a loader method, because callers reach this file
 		// directly: the Jetpack form bridge requires it from a form handler.
@@ -67,6 +68,37 @@ class WordCamp_Loader extends Event_Loader {
 		switch_to_blog( get_main_site_id( EVENTS_NETWORK_ID ) );
 		wp_schedule_single_event( time(), 'events_landing_prime_query_cache', array( (int) $site->blog_id ) );
 		restore_current_blog();
+	}
+
+	/**
+	 * Let organizers choose a WordCamp's featured image from the images they can edit.
+	 *
+	 * Wranglers can choose any image, and an image that's already set can stay.
+	 *
+	 * @param bool|null $check      Null to let the value be saved.
+	 * @param int       $post_id    The post the value is for.
+	 * @param string    $meta_key   The meta key.
+	 * @param mixed     $meta_value The new value.
+	 *
+	 * @return bool|null
+	 */
+	public function limit_featured_image( $check, $post_id, $meta_key, $meta_value ) {
+		if ( '_thumbnail_id' !== $meta_key || WCPT_POST_TYPE_ID !== get_post_type( $post_id ) ) {
+			return $check;
+		}
+
+		$image_id = (int) $meta_value;
+
+		// Code that runs without a user, like cron and WP-CLI, isn't limited.
+		if ( ! get_current_user_id() || get_post_thumbnail_id( $post_id ) === $image_id ) {
+			return $check;
+		}
+
+		if ( current_user_can( 'wordcamp_wrangle_wordcamps' ) || current_user_can( 'edit_post', $image_id ) ) {
+			return $check;
+		}
+
+		return false;
 	}
 
 	/**

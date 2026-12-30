@@ -26,7 +26,7 @@ add_filter( 'rest_wcb_session_query', __NAMESPACE__ . '\prepare_session_query_ar
 add_filter( 'rest_wcb_session_collection_params', __NAMESPACE__ . '\add_session_collection_params', 10, 2 );
 add_action( 'rest_api_init', __NAMESPACE__ . '\register_fav_sessions_email' );
 add_action( 'rest_api_init', __NAMESPACE__ . '\register_fav_sessions_user_meta_routes' );
-add_filter( 'rest_prepare_wcb_speaker', __NAMESPACE__ . '\link_speaker_to_sessions', 10, 2 );
+add_filter( 'rest_prepare_wcb_speaker', __NAMESPACE__ . '\link_speaker_to_sessions', 10, 3 );
 add_filter( 'rest_prepare_wcb_session', __NAMESPACE__ . '\link_session_to_speakers', 10, 2 );
 add_filter( 'rest_avatar_sizes', __NAMESPACE__ . '\add_larger_avatar_sizes' );
 add_filter( 'rest_pre_insert_wcb_speaker', __NAMESPACE__ . '\guard_user_name_meta', 10, 2 );
@@ -955,10 +955,18 @@ function register_fav_sessions_email() {
  *
  * @param \WP_REST_Response $response
  * @param \WP_Post          $post
+ * @param \WP_REST_Request  $request
  *
  * @return \WP_REST_Response
  */
-function link_speaker_to_sessions( $response, $post ) {
+function link_speaker_to_sessions( $response, $post, $request ) {
+	// Finding the sessions takes a query per speaker, so skip it when `_fields` leaves the links out, like Core
+	// does for its own links. `_embed` is built from the links, so it still needs them.
+	$fields = wp_parse_list( $request['_fields'] ?? array() );
+	if ( $fields && ! $request->has_param( '_embed' ) && ! rest_is_field_included( '_links', $fields ) ) {
+		return $response;
+	}
+
 	$query = array(
 		'post_type'      => 'wcb_session',
 		'posts_per_page' => 100,

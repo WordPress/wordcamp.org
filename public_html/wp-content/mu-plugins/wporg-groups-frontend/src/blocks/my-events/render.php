@@ -34,8 +34,7 @@ $wporg_member_id = get_current_user_id();
 
 /*
  * `variant` lets the group home show the two lists in different places
- * (#2406). The past variant still loads the upcoming list, to know whether it
- * has to carry the header link's anchor.
+ * (#2406).
  */
 $wporg_variant = $attributes['variant'] ?? 'combined';
 if ( ! in_array( $wporg_variant, array( 'combined', 'upcoming', 'past' ), true ) ) {
@@ -45,30 +44,24 @@ if ( ! in_array( $wporg_variant, array( 'combined', 'upcoming', 'past' ), true )
 $wporg_shows_upcoming = 'past' !== $wporg_variant;
 $wporg_shows_past     = 'upcoming' !== $wporg_variant;
 
+$wporg_upcoming = $wporg_shows_upcoming ? get_upcoming_events( $wporg_member_id ) : array();
+$wporg_past     = $wporg_shows_past ? get_past_events( $wporg_member_id ) : array();
+
 /**
  * Filters the upcoming dates "My upcoming events" lists, for a page that already shows some of them.
  *
  * @param array $entries The dates, as `get_upcoming_events()` returns them.
  */
-$wporg_upcoming = apply_filters( 'wporg_groups_frontend_my_upcoming_events', get_upcoming_events( $wporg_member_id ) );
-$wporg_past     = $wporg_shows_past ? get_past_events( $wporg_member_id ) : array();
+$wporg_upcoming = apply_filters( 'wporg_groups_frontend_my_upcoming_events', $wporg_upcoming );
 
 if ( empty( $wporg_upcoming ) && empty( $wporg_past ) ) {
 	return;
 }
 
 /*
- * Two past dates here, so a long history doesn't push the rest of the front
- * page down; the full list has its own page (#2489). Cut before the posts
- * query so a long history adds no posts to load here.
- */
-$wporg_has_more_past = count( $wporg_past ) > 2;
-$wporg_past          = array_slice( $wporg_past, 0, 2 );
-
-/*
  * Uncapped on purpose, for the upcoming list: the block exists so a member
  * can confirm their event is listed (#1810), and truncating could hide the one
- * they came to check. The past list is cut above.
+ * they came to check. The past list is cut below.
  *
  * One query for the posts behind both lists, rather than one per card: a
  * recurring series is several dates on the same post (#2056), and a member who
@@ -116,11 +109,20 @@ $wporg_resolved = static function ( array $entries ) use ( $wporg_events_by_id )
 
 $wporg_upcoming = $wporg_resolved( $wporg_upcoming );
 $wporg_past     = $wporg_resolved( $wporg_past );
+
+/*
+ * Two past dates here, so a long history doesn't push the rest of the front
+ * page down; the full list has its own page (#2489). Cut after unpublished
+ * events drop out, so they don't take one of the two places.
+ */
+$wporg_has_more_past = count( $wporg_past ) > 2;
+$wporg_past          = array_slice( $wporg_past, 0, 2 );
+
 $wporg_sections = array();
 
 // Upcoming first: what the member still has to turn up to outranks what
 // they have already done.
-if ( $wporg_shows_upcoming && $wporg_upcoming ) {
+if ( $wporg_upcoming ) {
 	$wporg_sections[] = array(
 		'heading' => __( 'My upcoming events', 'wordcamporg' ),
 		'entries' => $wporg_upcoming,
@@ -139,23 +141,7 @@ if ( empty( $wporg_sections ) ) {
 	return;
 }
 
-/*
- * The `id` is the header's "My events" link target (#2060): the section only
- * exists on the group's front page, so the link is an anchor into it rather
- * than a route of its own. A member with nothing to show has no section to
- * jump to and lands at the top of the front page, which is the same trade the
- * block already makes by rendering nothing.
- *
- * A past-only instance takes the anchor only when the member has nothing
- * upcoming, since otherwise the upcoming instance above already has it.
- */
-$wporg_wrapper_args = array( 'class' => 'wporg-my-events' );
-
-if ( $wporg_shows_upcoming || ! $wporg_upcoming ) {
-	$wporg_wrapper_args['id'] = 'my-events';
-}
-
-$wporg_wrapper_attributes = get_block_wrapper_attributes( $wporg_wrapper_args );
+$wporg_wrapper_attributes = get_block_wrapper_attributes( array( 'class' => 'wporg-my-events' ) );
 
 /*
  * The group's own choice of how its dates are written (#2033), with the

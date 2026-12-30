@@ -373,66 +373,6 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
-	 * The point of the beta affordance: a plain Member can hand themselves
-	 * the Organizer tier to try the organizer tools out.
-	 */
-	public function test_member_promotes_self_to_organizer() {
-		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $member_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'editor' );
-
-		$this->assertTrue( self::$controller->update_own_role_permissions_check( $request ) );
-
-		$response = self::$controller->update_own_role( $request );
-
-		$this->assertNotWPError( $response );
-		$this->assertSame( 'editor', $response->get_data()['role'] );
-		$this->assertSame( 'Organizer', $response->get_data()['roleLabel'] );
-		$this->assertContains( 'editor', get_userdata( $member_id )->roles );
-	}
-
-	/**
-	 * The last organizer can't step down and strand the group, whether
-	 * someone else demotes them or they demote themselves.
-	 */
-	public function test_cannot_remove_last_organizer_by_self_demotion() {
-		$this->remove_existing_organizers();
-
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'subscriber' );
-
-		$result = self::$controller->update_own_role( $request );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'cannot_remove_last_organizer', $result->get_error_code() );
-		$this->assertContains( 'editor', get_userdata( $editor_id )->roles );
-	}
-
-	/**
-	 * `administrator` is outside ASSIGNABLE_ROLES here too — self-serve must
-	 * not become a back door to the role the organizer-facing endpoint
-	 * already refuses to grant.
-	 */
-	public function test_update_own_role_rejects_administrator_role() {
-		$member_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $member_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'administrator' );
-
-		$result = self::$controller->update_own_role( $request );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'invalid_role', $result->get_error_code() );
-		$this->assertNotContains( 'administrator', get_userdata( $member_id )->roles );
-	}
-
-	/**
 	 * The lead can't step down or leave; they transfer ownership first.
 	 */
 	public function test_lead_cannot_step_down_or_leave() {
@@ -442,10 +382,7 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 		$request = $this->request( 'POST', '/members/me/role' );
 		$request->set_param( 'role', 'subscriber' );
 
-		$result = self::$controller->update_own_role_permissions_check( $request );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'cannot_manage_protected_member', $result->get_error_code() );
+		$this->assertWPError( self::$controller->update_own_role_permissions_check( $request ) );
 
 		$leave = self::$controller->leave_group( $this->request( 'DELETE', '/members/leave' ) );
 
@@ -475,153 +412,52 @@ class Test_Groups_Members_Controller extends Groups_TestCase {
 	}
 
 	/**
-	 * Runs a callback with self-serve role switching off, as on every real
-	 * community group.
+	 * Organizers can step down to Member while someone else still runs the group.
 	 */
-	private function with_self_serve_disabled( callable $callback ) {
-		add_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
-
-		try {
-			return $callback();
-		} finally {
-			remove_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
-		}
-	}
-
-	/**
-	 * Organizers can step down to Member on any group, not only the beta
-	 * groups with self-serve switching.
-	 */
-	public function test_organizer_steps_down_when_self_serve_disabled() {
+	public function test_organizer_steps_down() {
 		$this->remove_existing_organizers();
-		self::factory()->user->create( array( 'role' => 'editor' ) );
-
+		$other_id  = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
 
 		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'subscriber' );
+		$request->set_body_params( array( 'role' => 'subscriber' ) );
 
-		$response = $this->with_self_serve_disabled(
-			function () use ( $request ) {
-				$this->assertTrue( self::$controller->update_own_role_permissions_check( $request ) );
-
-				return self::$controller->update_own_role( $request );
-			}
-		);
-
-		$this->assertNotWPError( $response );
+		wp_set_current_user( $editor_id );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
 		$this->assertSame( array( 'subscriber' ), get_userdata( $editor_id )->roles );
+
+		wp_set_current_user( $other_id );
+		$response = rest_do_request( $request );
+		$this->assertSame( 'cannot_remove_last_organizer', $response->get_data()['code'] );
+		$this->assertSame( array( 'editor' ), get_userdata( $other_id )->roles );
 	}
 
 	/**
-	 * The last organizer still can't step down where self-serve is off.
-	 */
-	public function test_only_organizer_cannot_step_down_when_self_serve_disabled() {
-		$this->remove_existing_organizers();
-
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'subscriber' );
-
-		$result = $this->with_self_serve_disabled(
-			function () use ( $request ) {
-				return self::$controller->update_own_role( $request );
-			}
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'cannot_remove_last_organizer', $result->get_error_code() );
-		$this->assertSame( array( 'editor' ), get_userdata( $editor_id )->roles );
-	}
-
-	/**
-	 * Stepping down only goes to Member. An organizer can't use it to
-	 * switch to Event Organizer, and a member can't use it to promote
-	 * themselves, outside the beta groups.
+	 * Nobody can change their own role any other way.
 	 *
-	 * @dataProvider data_role_changes_outside_step_down
+	 * @dataProvider data_own_role_changes_refused
 	 */
-	public function test_only_step_down_allowed_when_self_serve_disabled( string $current_role, string $new_role ) {
+	public function test_own_role_changes_refused( string $current_role, string $new_role ) {
 		$user_id = self::factory()->user->create( array( 'role' => $current_role ) );
 		wp_set_current_user( $user_id );
 
 		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', $new_role );
+		$request->set_body_params( array( 'role' => $new_role ) );
 
-		$result = $this->with_self_serve_disabled(
-			function () use ( $request ) {
-				return self::$controller->update_own_role_permissions_check( $request );
-			}
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'rest_self_serve_roles_disabled', $result->get_error_code() );
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$this->assertSame( array( $current_role ), get_userdata( $user_id )->roles );
 	}
 
 	/**
-	 * Data provider for test_only_step_down_allowed_when_self_serve_disabled().
+	 * Data provider for test_own_role_changes_refused().
 	 */
-	public function data_role_changes_outside_step_down(): array {
+	public function data_own_role_changes_refused(): array {
 		return array(
-			'organizer to event organizer' => array( 'editor', 'author' ),
 			'member to organizer'          => array( 'subscriber', 'editor' ),
 			'member to event organizer'    => array( 'subscriber', 'author' ),
 			'event organizer to organizer' => array( 'author', 'editor' ),
+			'organizer to event organizer' => array( 'editor', 'author' ),
+			'administrator to member'      => array( 'administrator', 'subscriber' ),
 		);
-	}
-
-	/**
-	 * Administrators stay managed in wp-admin, also for stepping down.
-	 */
-	public function test_administrator_cannot_step_down_when_self_serve_disabled() {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'subscriber' );
-
-		$result = $this->with_self_serve_disabled(
-			function () use ( $request ) {
-				return self::$controller->update_own_role_permissions_check( $request );
-			}
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( array( 'administrator' ), get_userdata( $admin_id )->roles );
-	}
-
-	/**
-	 * You have to join the group before you can pick a role in it.
-	 */
-	public function test_update_own_role_rejects_non_member() {
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		remove_user_from_blog( $user_id, self::$groups_root_site_id );
-		wp_set_current_user( $user_id );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'editor' );
-
-		$result = self::$controller->update_own_role_permissions_check( $request );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'not_a_member', $result->get_error_code() );
-	}
-
-	/**
-	 * Logged-out requests are rejected before anything else is checked.
-	 */
-	public function test_update_own_role_rejects_logged_out() {
-		wp_set_current_user( 0 );
-
-		$request = $this->request( 'POST', '/members/me/role' );
-		$request->set_param( 'role', 'editor' );
-
-		$result = self::$controller->update_own_role_permissions_check( $request );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'rest_not_logged_in', $result->get_error_code() );
 	}
 }

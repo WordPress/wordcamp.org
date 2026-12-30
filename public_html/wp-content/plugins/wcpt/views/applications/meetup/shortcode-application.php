@@ -164,6 +164,9 @@ function render_meetup_application_form( $countries, $prefilled_fields ) {
 			</div>
 			<div class="PDF_questionDivide"></div>
 			<div class="PDF_question">
+				<p>
+					By clicking 'Submit Application', you understand that your information will be used in accordance with our <a href="https://wordpress.org/about/privacy/">Privacy Policy</a>.
+				</p>
 				<div class="submit-button">
 					<?php submit_button( 'Submit Application', 'primary', 'submit-application', false ); ?>
 				</div>

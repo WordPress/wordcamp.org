@@ -54,7 +54,7 @@ function render( $attributes ) {
 
 	$container_classes = array(
 		'wordcamp-speakers',
-		sanitize_html_class( $attributes['className'] ),
+		$attributes['className'],
 	);
 
 	if ( ! empty( $attributes['align'] ) ) {

@@ -335,6 +335,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 			'two-letter group with subpage' => array( 'https://www.meetup.com/wp/events/123/', 'wp' ),
 			'two-letter group bare'         => array( 'https://www.meetup.com/wp/', 'wp' ),
 			'two-letter group in localized' => array( 'https://www.meetup.com/pl-PL/wp/events/123/', 'wp' ),
+			'locale-like group bare'        => array( 'https://www.meetup.com/wp-rio/', 'wp-rio' ),
+			'locale-like group no slash'    => array( 'meetup.com/pdx-wp', 'pdx-wp' ),
+			'locale-like group with event'  => array( 'https://www.meetup.com/wp-mtl/events/248123456/', 'wp-mtl' ),
+			'locale-like group mixed case'  => array( 'https://www.meetup.com/WP-Aba/', 'WP-Aba' ),
+			'locale-like group localized'   => array( 'https://www.meetup.com/fr-FR/wp-mtl/events/248123456/', 'wp-mtl' ),
+			'localized meetup page events'  => array( 'https://www.meetup.com/pl-PL/events/123/', '' ),
+			'localized meetup page members' => array( 'https://www.meetup.com/pl-PL/members/123/', '' ),
+			'localized root only'           => array( 'https://www.meetup.com/pl-PL/', '' ),
 			'meetup page url events'        => array( 'https://www.meetup.com/events/123/', '' ),
 			'bare meetup page name'         => array( 'events', '' ),
 		);
@@ -1651,11 +1659,14 @@ class Test_Meetup_Import extends Groups_TestCase {
 		$this->watch_publish_notifications();
 
 		try {
-			Meetup_Import\import_events( $this->site_id, $events );
+			$results = Meetup_Import\import_events( $this->site_id, $events );
 		} finally {
 			$queued = $this->stop_watching_publish_notifications();
 		}
 
+		// Reported as the preview said, not as a refreshed draft.
+		$this->assertSame( 'created', $results[0]['status'] );
+		$this->assertSame( 'Published as a past event', Meetup_Import\describe_status( $results[0]['status'], true ) );
 		$this->assertSame( 1, $this->count_posts( Event::POST_TYPE ) );
 		$this->assertSame( array(), $queued );
 
@@ -2997,7 +3008,7 @@ class Test_Meetup_Import extends Groups_TestCase {
 		);
 		$results = Meetup_Import\import_events( $this->site_id, $events, true );
 
-		$this->assertSame( 'updated', $results[0]['status'] );
+		$this->assertSame( 'created', $results[0]['status'] );
 		$this->assertSame( 3, $results[0]['rsvps']['saved'] );
 		$this->assertSame( 'publish', $this->find_event( '300000001' )->post_status );
 		$this->assertSame( array(), $this->sent_mail );

@@ -29,13 +29,12 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	protected $status = 200;
 
 	/**
-	 * Answer Profiles requests locally, on a group that isn't a testing group.
+	 * Answer Profiles requests locally.
 	 */
 	protected function setUp(): void {
 		parent::setUp();
 
 		add_filter( 'pre_http_request', array( $this, 'answer_profiles' ), 10, 3 );
-		add_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
 	}
 
 	/**
@@ -290,10 +289,17 @@ class Test_Groups_Profile_Activity extends Groups_TestCase {
 	}
 
 	/**
-	 * Testing groups, where anyone can become an organizer, send nothing.
+	 * The public testing group sends nothing: its events aren't real.
 	 */
-	public function test_testing_groups_send_nothing() {
-		remove_filter( 'wporg_groups_frontend_self_serve_roles_enabled', '__return_false' );
+	public function test_testing_group_sends_nothing() {
+		add_filter(
+			'get_site',
+			static function ( $site ) {
+				$site       = clone $site;
+				$site->path = '/group/internal-testing-group/';
+				return $site;
+			}
+		);
 
 		$speaker = self::factory()->user->create();
 		$this->create_event( array( $speaker ) );

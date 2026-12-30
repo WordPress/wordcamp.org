@@ -56,6 +56,9 @@ $wporg_wrapper = get_block_wrapper_attributes( array( 'class' => 'wporg-group-co
 					foreach ( $wporg_fields as $wporg_field => list( $wporg_label, $wporg_type, $wporg_autocomplete, $wporg_max_length ) ) :
 						$wporg_id    = 'wporg-group-contact-' . $wporg_field;
 						$wporg_error = $wporg_errors->get_error_message( $wporg_field );
+						$wporg_value = 'textarea' === $wporg_type ? esc_textarea( $wporg_values[ $wporg_field ] ) : esc_attr( $wporg_values[ $wporg_field ] );
+						// Zero-padded, because core turns `&#91;` back into a bracket.
+						$wporg_value = str_replace( array( '[', ']' ), array( '&#091;', '&#093;' ), $wporg_value );
 						$wporg_attrs = sprintf(
 							'id="%1$s" name="contact_%2$s" autocomplete="%3$s" maxlength="%4$d" required%5$s',
 							esc_attr( $wporg_id ),
@@ -68,9 +71,9 @@ $wporg_wrapper = get_block_wrapper_attributes( array( 'class' => 'wporg-group-co
 						<div class="wporg-group-contact__field">
 							<label for="<?php echo esc_attr( $wporg_id ); ?>"><?php echo esc_html( $wporg_label ); ?></label>
 							<?php if ( 'textarea' === $wporg_type ) : ?>
-								<textarea rows="7" <?php echo $wporg_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?>><?php echo esc_textarea( $wporg_values[ $wporg_field ] ); ?></textarea>
+								<textarea rows="7" <?php echo $wporg_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?>><?php echo $wporg_value; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></textarea>
 							<?php else : ?>
-								<input type="<?php echo esc_attr( $wporg_type ); ?>" value="<?php echo esc_attr( $wporg_values[ $wporg_field ] ); ?>" <?php echo $wporg_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?>>
+								<input type="<?php echo esc_attr( $wporg_type ); ?>" value="<?php echo $wporg_value; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?>" <?php echo $wporg_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?>>
 							<?php endif; ?>
 							<?php if ( $wporg_error ) : ?>
 								<p class="wporg-group-contact__error" id="<?php echo esc_attr( $wporg_id ); ?>-error"><?php echo esc_html( $wporg_error ); ?></p>

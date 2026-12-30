@@ -205,6 +205,36 @@ class Test_Groups_Contact extends Groups_TestCase {
 	}
 
 	/**
+	 * Text in square brackets is shown again as typed.
+	 */
+	public function test_refused_message_keeps_square_brackets() {
+		$typed = array(
+			'name'    => 'Ada [note]she/her[/note]',
+			'email'   => '[note]ada[/note]@',
+			'message' => "Is [note]parking[/note] free?\nSee [1] & <b>[/note]",
+		);
+
+		add_shortcode( 'note', static fn( $atts, $content ) => "<p>$content</p>" );
+		$this->post_form( array_combine( array( 'contact_name', 'contact_email', 'contact_message' ), $typed ) );
+		$html = apply_filters( 'the_content', get_queried_object()->post_content );
+		remove_shortcode( 'note' );
+
+		$shown = array();
+		$tags  = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $tags->next_tag() ) {
+			$field = str_replace( 'contact_', '', (string) $tags->get_attribute( 'name' ) );
+
+			if ( isset( $typed[ $field ] ) ) {
+				$shown[ $field ] = 'TEXTAREA' === $tags->get_tag() ? $tags->get_modifiable_text() : $tags->get_attribute( 'value' );
+			}
+		}
+
+		$this->assertSame( $typed, $shown );
+		$this->assertStringNotContainsString( '[note]', $html );
+	}
+
+	/**
 	 * Spam is kept for organizers to check, without an email.
 	 */
 	public function test_spam_is_saved_without_an_email() {

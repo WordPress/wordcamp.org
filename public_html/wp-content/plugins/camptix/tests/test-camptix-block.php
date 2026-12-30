@@ -671,6 +671,38 @@ class Test_CampTix_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The page shows a name the way the attendee typed it.
+	 *
+	 * @covers \WordCamp\Blocks\Camptix\render
+	 */
+	public function test_block_page_shows_name_as_typed() {
+		if ( ! WP_Block_Type_Registry::get_instance()->is_registered( 'wordcamp/camptix' ) ) {
+			require_once SUT_WPMU_PLUGIN_DIR . '/blocks/source/blocks/camptix/controller.php';
+			\WordCamp\Blocks\Camptix\init();
+		}
+
+		$user = self::factory()->user->create_and_get();
+		self::factory()->post->create( array(
+			'post_type'   => 'tix_attendee',
+			'post_status' => 'publish',
+			'meta_input'  => array(
+				'tix_first_name' => 'Ada...',
+				'tix_last_name'  => 'Lovelace',
+				'tix_email'      => $user->user_email,
+				'tix_username'   => $user->user_login,
+				'tix_ticket_id'  => $this->create_ticket(),
+			),
+		) );
+
+		wp_set_current_user( $user->ID );
+		$this->go_to( add_query_arg( 'page_id', $this->create_block_page(), home_url( '/' ) ) );
+		the_post();
+		self::$camptix->template_redirect();
+
+		$this->assertStringContainsString( '<li>Ada... Lovelace (General Admission).', get_echo( 'the_content' ) );
+	}
+
+	/**
 	 * End the request where CampTix redirects, before it calls die().
 	 *
 	 * @throws WPDieException Always.

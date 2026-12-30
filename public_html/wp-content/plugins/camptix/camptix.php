@@ -514,6 +514,7 @@ class CampTix_Plugin {
 		wp_localize_script( 'camptix', 'camptix_l10n', array(
 			'enterEmail' => __( 'Please enter the e-mail addresses in the forms above.', 'wordcamporg' ),
 			'ajaxURL'    => admin_url( 'admin-ajax.php' ),
+			'selectOne'  => __( 'Please select at least one option.', 'wordcamporg' ),
 		) );
 	}
 
@@ -3453,17 +3454,19 @@ class CampTix_Plugin {
 		$a11y_label     = $question->a11y_label ?? strip_tags( apply_filters( 'the_title', $question->post_title ) );
 
 		/*
-		 * HTML doesn't support setting the required attribute on a group of checkboxes.
-		 * Rely upon serverside form validation instead if there are multiple.
+		 * HTML doesn't support setting the required attribute on a group of checkboxes,
+		 * so groups are validated by script, with server-side validation as the fallback.
 		 *
 		 * @see https://www.w3.org/Bugs/Public/show_bug.cgi?id=9160#c1
 		 */
-		if ( $required && count( $values ) > 1 ) {
+		$require_one = $required && count( $values ) > 1;
+		if ( $require_one ) {
+			// camptix.js requires at least one box of the group to be checked.
 			$required = false;
 		}
 		?>
 		<fieldset
-			class="tix-screen-reader-fieldset"
+			class="tix-screen-reader-fieldset<?php echo $require_one ? ' tix-require-one' : ''; ?>"
 			aria-label="<?php echo esc_attr( $a11y_label ); ?>"
 		>
 		<?php if ( $values ) : ?>

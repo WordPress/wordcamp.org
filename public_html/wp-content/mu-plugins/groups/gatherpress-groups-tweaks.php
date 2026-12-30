@@ -1607,3 +1607,16 @@ function exclude_rsvps_from_general_comment_queries( \WP_Comment_Query $query ):
 	}
 }
 add_action( 'pre_get_comments', __NAMESPACE__ . '\exclude_rsvps_from_general_comment_queries', 20 );
+
+/**
+ * List only discussion comments in comment feeds, which don't use WP_Comment_Query.
+ *
+ * @param string $where The WHERE clause of the feed's comment query.
+ * @return string
+ */
+function exclude_rsvps_from_comment_feeds( string $where ): string {
+	global $wpdb;
+
+	return $where . $wpdb->prepare( " AND {$wpdb->comments}.comment_type != %s", 'gatherpress_rsvp' );
+}
+add_filter( 'comment_feed_where', __NAMESPACE__ . '\exclude_rsvps_from_comment_feeds' );

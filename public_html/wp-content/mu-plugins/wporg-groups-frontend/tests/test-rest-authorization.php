@@ -169,6 +169,19 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				( new \GatherPress\Core\Rsvp\Rsvp( $this->event_id ) )->save( $this->actors['member'], 'attending' );
 				return new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/check-in/all' );
 
+			case 'POST /event/{id}/status':
+				( new \GatherPress\Core\Event\Event( $this->event_id ) )->save_datetimes(
+					array(
+						'post_id'        => $this->event_id,
+						'datetime_start' => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days' ) ),
+						'datetime_end'   => gmdate( 'Y-m-d H:i:s', strtotime( '+7 days +2 hours' ) ),
+						'timezone'       => 'UTC',
+					)
+				);
+				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/status' );
+				$request->set_body_params( array( 'status' => 'canceled' ) );
+				return $request;
+
 			case 'POST /event/{id}/walk-in':
 				$this->make_event_past();
 				$request = new WP_REST_Request( 'POST', '/wporg-groups/v1/event/' . $this->event_id . '/walk-in' );
@@ -369,6 +382,13 @@ class Test_Groups_REST_Authorization extends Groups_TestCase {
 				'outsider'        => 403,
 			),
 			'POST /event/{id}/check-in/all' => array(
+				'anonymous'       => 401,
+				'member'          => 403,
+				'event_organiser' => 403,
+				'organiser'       => 200,
+				'outsider'        => 403,
+			),
+			'POST /event/{id}/status' => array(
 				'anonymous'       => 401,
 				'member'          => 403,
 				'event_organiser' => 403,

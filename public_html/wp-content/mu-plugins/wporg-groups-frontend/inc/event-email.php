@@ -7,6 +7,8 @@
 
 namespace WordCamp\Groups\Frontend\Event_Email;
 
+use GatherPress\Core\Event\Status as Event_Status;
+
 defined( 'WPINC' ) || die();
 
 /**
@@ -151,7 +153,13 @@ function fix_event_email_markup( array $atts ): array {
 		return $atts;
 	}
 
-	$atts['message'] = add_missing_button( make_button_bulletproof( fix_featured_image( $message ) ), $event_id );
+	$message = fix_featured_image( $message );
+
+	if ( $event_id && ( new Event_Status( $event_id ) )->is_canceled() ) {
+		$message = remove_rsvp_button( $message );
+	}
+
+	$atts['message'] = add_missing_button( make_button_bulletproof( $message ), $event_id );
 
 	return $atts;
 }
@@ -221,6 +229,24 @@ function make_button_bulletproof( string $message ): string {
 		$message,
 		1
 	);
+
+	return null === $fixed ? $message : $fixed;
+}
+
+/**
+ * Take the RSVP button out of an email about a canceled event.
+ *
+ * GatherPress 0.37 shows "RSVP Now" in every email about an event that
+ * hasn't passed, canceled or not, so the cancellation email (#2471) invited
+ * people to RSVP to the event it was canceling. GatherPress 0.38.0 checks
+ * the status itself (GatherPress #2860); until then the button goes here,
+ * and `add_missing_button()` puts a plain "View event" link in its place.
+ *
+ * @param string $message Rendered email body.
+ * @return string
+ */
+function remove_rsvp_button( string $message ): string {
+	$fixed = preg_replace( '#(' . BUTTON_MARKER_PATTERN . ')\s*<div\b[^>]*>(?:(?!</?div\b).)*?</div>#s', '$1', $message, 1 );
 
 	return null === $fixed ? $message : $fixed;
 }

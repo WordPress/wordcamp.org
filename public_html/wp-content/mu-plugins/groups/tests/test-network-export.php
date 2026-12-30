@@ -815,6 +815,24 @@ class Test_Groups_Network_Export extends Groups_TestCase {
 	}
 
 	/**
+	 * The event title reads as typed, as it does in a group's own export:
+	 * WordPress stores it HTML-escaped.
+	 */
+	public function test_event_title_is_decoded() {
+		$brisbane = $this->group_sites['brisbane'];
+		$event_id = $this->create_site_event( $brisbane, 'Q&A: <100 seats' );
+
+		$this->assertSame( 'Q&amp;A: &lt;100 seats', get_blog_post( $brisbane, $event_id )->post_title, 'Fixture precondition: the stored title is encoded.' );
+
+		Network_Export\queue_export( array( $brisbane ) );
+		$this->drain_export();
+
+		$rows = get_site_option( Network_Export\EXPORT_OPTION )['rows'];
+
+		$this->assertSame( 'Q&A: <100 seats', $rows[0]['event_title'] );
+	}
+
+	/**
 	 * A run stops at the batch boundary and every batch's rows survive into
 	 * the artifact — a resume that dropped its accumulated rows would leave
 	 * only the last batch's.

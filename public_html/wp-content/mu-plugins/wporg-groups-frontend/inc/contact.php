@@ -50,6 +50,7 @@ function bootstrap(): void {
 	add_action( 'init', __NAMESPACE__ . '\register_message_post_type' );
 	add_action( 'template_redirect', __NAMESPACE__ . '\handle_form_submission' );
 	add_filter( 'wp_untrash_post_status', __NAMESPACE__ . '\restore_as_private', 10, 2 );
+	add_filter( 'no_texturize_tags', __NAMESPACE__ . '\keep_textareas_as_typed' );
 }
 
 /**
@@ -78,6 +79,15 @@ function register_message_post_type(): void {
  */
 function restore_as_private( $status, $post_id ) {
 	return POST_TYPE === get_post_type( $post_id ) ? 'private' : $status;
+}
+
+/**
+ * Keep `wptexturize()` from changing dashes, dots and the like in a textarea.
+ *
+ * @param string[] $tags Elements it skips.
+ */
+function keep_textareas_as_typed( $tags ) {
+	return array_merge( $tags, array( 'textarea' ) );
 }
 
 /**

@@ -205,13 +205,13 @@ class Test_Groups_Contact extends Groups_TestCase {
 	}
 
 	/**
-	 * Text in square brackets is shown again as typed.
+	 * A refused message is shown again as typed, brackets and punctuation included.
 	 */
-	public function test_refused_message_keeps_square_brackets() {
+	public function test_refused_message_is_shown_as_typed() {
 		$typed = array(
 			'name'    => 'Ada [note]she/her[/note]',
 			'email'   => '[note]ada[/note]@',
-			'message' => "Is [note]parking[/note] free?\nSee [1] & <b>[/note]",
+			'message' => "Is [note]parking[/note] free?\nSee [1] & <b>[/note] -- a 2x4 room...",
 		);
 
 		add_shortcode( 'note', static fn( $atts, $content ) => "<p>$content</p>" );

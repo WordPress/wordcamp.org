@@ -9,8 +9,7 @@
  * Their role stays the same. They get `upload_files` only for requests about a WordCamp post they're the
  * author of and can already edit: its edit screen, and the media modal's upload and library requests, which
  * name the post in `post_id`. The modal can also ask for the details of their own uploads. While they
- * have it this way, they can only upload images and the media modal only lists their own uploads. They can
- * only attach those to their own WordCamp posts.
+ * have it this way, they can only upload images and the media modal only lists their own uploads.
  */
 
 namespace WordCamp\WCPT\Organizer_Featured_Image;
@@ -22,8 +21,6 @@ defined( 'WPINC' ) || die();
 add_filter( 'user_has_cap', __NAMESPACE__ . '\allow_uploads_for_own_wordcamp', 10, 4 );
 add_filter( 'ajax_query_attachments_args', __NAMESPACE__ . '\limit_media_library_to_own_uploads' );
 add_filter( 'upload_mimes', __NAMESPACE__ . '\limit_upload_types_to_images', 10, 2 );
-add_filter( 'wp_insert_attachment_data', __NAMESPACE__ . '\keep_uploads_on_own_wordcamps', 10, 4 );
-add_filter( 'wp_insert_post_parent', __NAMESPACE__ . '\keep_wordcamp_parent', 10, 3 );
 
 /**
  * The WordCamp post the current admin request is about, if it's one this feature covers.
@@ -143,25 +140,10 @@ function allow_uploads_for_own_wordcamp( $allcaps, $caps, $args, $user ) {
 }
 
 /**
- * Whether a user can upload without this feature.
- *
- * This turns the grant off to check, rather than looking at their role, because super admins and subroles can
- * have the capability without it being in `WP_User::$allcaps`.
- *
- * @param \WP_User $user
- *
- * @return bool
- */
-function can_upload_without_grant( $user ) {
-	remove_filter( 'user_has_cap', __NAMESPACE__ . '\allow_uploads_for_own_wordcamp', 10 );
-	$can_upload = user_can( $user, 'upload_files' );
-	add_filter( 'user_has_cap', __NAMESPACE__ . '\allow_uploads_for_own_wordcamp', 10, 4 );
-
-	return $can_upload;
-}
-
-/**
  * Whether a user can upload only because of this feature.
+ *
+ * This compares the capability with and without the grant, rather than looking at their role, because super
+ * admins and subroles can have it without it being in `WP_User::$allcaps`.
  *
  * @param \WP_User|null $user Defaults to the current user.
  *
@@ -170,7 +152,15 @@ function can_upload_without_grant( $user ) {
 function uploads_only_through_wordcamp( $user = null ) {
 	$user = $user ?? wp_get_current_user();
 
-	return user_can( $user, 'upload_files' ) && ! can_upload_without_grant( $user );
+	if ( ! user_can( $user, 'upload_files' ) ) {
+		return false;
+	}
+
+	remove_filter( 'user_has_cap', __NAMESPACE__ . '\allow_uploads_for_own_wordcamp', 10 );
+	$can_upload_anyway = user_can( $user, 'upload_files' );
+	add_filter( 'user_has_cap', __NAMESPACE__ . '\allow_uploads_for_own_wordcamp', 10, 4 );
+
+	return ! $can_upload_anyway;
 }
 
 /**
@@ -211,69 +201,4 @@ function limit_upload_types_to_images( $mimes, $user = null ) {
 			return 0 === strpos( $mime, 'image/' );
 		}
 	);
-}
-
-/**
- * Whether the current user is someone who can't upload without this feature.
- *
- * This is for saving posts, where `uploads_only_through_wordcamp()` doesn't work because `upload_files` isn't
- * needed. Code that runs without a user, like cron, isn't an organizer.
- *
- * @return bool
- */
-function is_current_user_limited() {
-	$user = wp_get_current_user();
-
-	return $user->exists() && ! can_upload_without_grant( $user );
-}
-
-/**
- * Only let organizers attach their uploads to their own WordCamp posts.
- *
- * Core lets anyone who can edit an attachment change its parent, without checking the new one.
- *
- * @param array $data                Slashed, sanitized attachment data.
- * @param array $postarr             Slashed, sanitized attachment data, before processing.
- * @param array $unsanitized_postarr Slashed attachment data as passed to `wp_insert_post()`.
- * @param bool  $update              Whether an existing attachment is being updated.
- *
- * @return array
- */
-function keep_uploads_on_own_wordcamps( $data, $postarr, $unsanitized_postarr, $update ) {
-	$new_parent = (int) $data['post_parent'];
-
-	// Detaching doesn't affect another post.
-	if ( ! $update || ! $new_parent || ! is_current_user_limited() ) {
-		return $data;
-	}
-
-	$current_parent = (int) get_post( $postarr['ID'] )->post_parent;
-	$wordcamp       = get_post( $new_parent );
-	$is_own         = $wordcamp && WCPT_POST_TYPE_ID === $wordcamp->post_type && get_current_user_id() === (int) $wordcamp->post_author;
-
-	if ( $new_parent !== $current_parent && ! ( $is_own && current_user_can( 'edit_post', $new_parent ) ) ) {
-		$data['post_parent'] = $current_parent;
-	}
-
-	return $data;
-}
-
-/**
- * Don't let organizers change the parent of a WordCamp post.
- *
- * WordCamp posts don't use one, but core moves a deleted post's attachments to its parent. So an organizer
- * could use it to get their uploads onto any post.
- *
- * @param int   $post_parent The new parent.
- * @param int   $post_id     The post being saved, or 0 for a new one.
- * @param array $new_postarr The data being saved.
- *
- * @return int
- */
-function keep_wordcamp_parent( $post_parent, $post_id, $new_postarr ) {
-	if ( ! $post_parent || WCPT_POST_TYPE_ID !== $new_postarr['post_type'] || ! is_current_user_limited() ) {
-		return $post_parent;
-	}
-
-	return $post_id ? (int) get_post( $post_id )->post_parent : 0;
 }

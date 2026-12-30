@@ -304,165 +304,21 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 	 */
 	public function test_organizer_cannot_see_details_of_other_images() {
 		$other     = self::factory()->user->create( array( 'role' => 'contributor' ) );
-		$organizer = $this->become_contributor();
+		$organizer = self::factory()->user->create( array( 'role' => 'contributor' ) );
 		$image     = $this->create_image( $other );
 		$wordcamp  = $this->create_wordcamp( $organizer );
 
+		// Before switching to the organizer, because they can't choose someone else's image.
 		set_post_thumbnail( $wordcamp, $image );
 		$this->assertSame( $image, get_post_thumbnail_id( $wordcamp ) );
+
+		wp_set_current_user( $organizer );
 
 		$this->set_details_request( $image );
 
 		$response = $this->run_ajax_handler( 'wp_ajax_get_attachment' );
 
 		$this->assertFalse( $response['success'] );
-	}
-
-	/**
-	 * Organizers can only attach their upload to their own camps, not to any other post they can edit.
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_on_own_wordcamps
-	 */
-	public function test_organizer_cannot_move_upload_to_other_post() {
-		$other     = self::factory()->user->create( array( 'role' => 'author' ) );
-		$organizer = $this->become_contributor();
-		$wordcamp  = $this->create_wordcamp( $organizer );
-		$image     = $this->create_image( $organizer, $wordcamp );
-
-		$this->move_image( $image, self::factory()->post->create( array( 'post_author' => $other ) ) );
-		$this->assertSame( $wordcamp, wp_get_post_parent_id( $image ) );
-
-		$this->move_image( $image, $this->create_wordcamp( $other ) );
-		$this->assertSame( $wordcamp, wp_get_post_parent_id( $image ) );
-
-		$draft = array(
-			'post_author' => $organizer,
-			'post_status' => 'draft',
-		);
-		$draft = self::factory()->post->create( $draft );
-
-		$this->assertTrue( current_user_can( 'edit_post', $draft ) );
-		$this->move_image( $image, $draft );
-		$this->assertSame( $wordcamp, wp_get_post_parent_id( $image ) );
-	}
-
-	/**
-	 * Deleting a post moves its attachments to its parent, so organizers can't change their camp's parent.
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_wordcamp_parent
-	 */
-	public function test_organizer_cannot_move_upload_by_deleting_wordcamp() {
-		$other     = self::factory()->user->create( array( 'role' => 'author' ) );
-		$post      = self::factory()->post->create( array( 'post_author' => $other ) );
-		$organizer = $this->become_contributor();
-		$wordcamp  = $this->create_wordcamp( $organizer );
-		$image     = $this->create_image( $organizer, $wordcamp );
-
-		$this->set_parent( $wordcamp, $post );
-		$this->assertSame( 0, wp_get_post_parent_id( $wordcamp ) );
-
-		wp_delete_post( $wordcamp, true );
-		clean_post_cache( $image );
-
-		$this->assertNull( get_post( $wordcamp ) );
-		$this->assertSame( 0, wp_get_post_parent_id( $image ) );
-	}
-
-	/**
-	 * Organizers can't create a camp with a parent either.
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_wordcamp_parent
-	 */
-	public function test_organizer_cannot_create_wordcamp_with_parent() {
-		$post = self::factory()->post->create();
-		$this->become_contributor();
-
-		$wordcamp = wp_insert_post(
-			array(
-				'post_type'   => WCPT_POST_TYPE_ID,
-				'post_title'  => 'WordCamp Test',
-				'post_parent' => $post,
-			)
-		);
-
-		$this->assertGreaterThan( 0, $wordcamp );
-		$this->assertSame( 0, wp_get_post_parent_id( $wordcamp ) );
-	}
-
-	/**
-	 * Only WordCamp posts keep their parent, and only for organizers.
-	 *
-	 * @dataProvider data_real_uploaders
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_wordcamp_parent
-	 *
-	 * @param string $source Where their `upload_files` comes from.
-	 */
-	public function test_other_parent_changes_are_unchanged( $source ) {
-		$post      = self::factory()->post->create();
-		$page      = self::factory()->post->create( array( 'post_type' => 'page' ) );
-		$organizer = $this->become_contributor();
-		$wordcamp  = $this->create_wordcamp( $organizer );
-
-		$this->set_parent( $page, $post );
-		$this->assertSame( $post, wp_get_post_parent_id( $page ) );
-
-		$this->become_real_uploader( $source );
-		$this->set_parent( $wordcamp, $post );
-		$this->assertSame( $post, wp_get_post_parent_id( $wordcamp ) );
-	}
-
-	/**
-	 * Organizers can move their upload between their own camps, or detach it.
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_on_own_wordcamps
-	 */
-	public function test_organizer_can_move_upload_between_own_wordcamps() {
-		$organizer = $this->become_contributor();
-		$image     = $this->create_image( $organizer, $this->create_wordcamp( $organizer ) );
-		$second    = $this->create_wordcamp( $organizer );
-
-		$this->move_image( $image, $second );
-		$this->assertSame( $second, wp_get_post_parent_id( $image ) );
-
-		$this->move_image( $image, 0 );
-		$this->assertSame( 0, wp_get_post_parent_id( $image ) );
-	}
-
-	/**
-	 * Users who could already upload can attach their files as before.
-	 *
-	 * @dataProvider data_real_uploaders
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_on_own_wordcamps
-	 *
-	 * @param string $source Where their `upload_files` comes from.
-	 */
-	public function test_moving_uploads_is_unchanged_for_real_uploaders( $source ) {
-		$other = self::factory()->user->create( array( 'role' => 'author' ) );
-		$user  = $this->become_real_uploader( $source );
-		$image = $this->create_image( $user, $this->create_wordcamp( $user ) );
-		$post  = self::factory()->post->create( array( 'post_author' => $other ) );
-
-		$this->move_image( $image, $post );
-
-		$this->assertSame( $post, wp_get_post_parent_id( $image ) );
-	}
-
-	/**
-	 * Code that runs without a user, like cron, can still move attachments.
-	 *
-	 * @covers \WordCamp\WCPT\Organizer_Featured_Image\keep_uploads_on_own_wordcamps
-	 */
-	public function test_moving_uploads_is_unchanged_without_a_user() {
-		$image = $this->create_image( $this->become_contributor() );
-		$post  = self::factory()->post->create();
-
-		wp_set_current_user( 0 );
-
-		$this->set_parent( $image, $post );
-
-		$this->assertSame( $post, wp_get_post_parent_id( $image ) );
 	}
 
 	/**
@@ -589,18 +445,16 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 	 * Create an image in the media library.
 	 *
 	 * @param int $author_id Who uploaded it.
-	 * @param int $parent_id The post it's attached to.
 	 *
 	 * @return int The attachment ID.
 	 */
-	protected function create_image( $author_id, $parent_id = 0 ) {
+	protected function create_image( $author_id ) {
 		return self::factory()->attachment->create(
 			array(
 				// Core refuses a featured image without a file.
 				'file'           => 'image.jpg',
 				'post_author'    => $author_id,
 				'post_mime_type' => 'image/jpeg',
-				'post_parent'    => $parent_id,
 			)
 		);
 	}
@@ -655,42 +509,6 @@ class Test_Organizer_Featured_Image extends WP_UnitTestCase {
 		);
 
 		$this->set_request( 'admin-ajax.php', $request );
-	}
-
-	/**
-	 * Change a post's parent.
-	 *
-	 * @param int $post_id    The post to change.
-	 * @param int $new_parent Its new parent.
-	 */
-	protected function set_parent( $post_id, $new_parent ) {
-		wp_update_post(
-			array(
-				'ID'          => $post_id,
-				'post_parent' => $new_parent,
-			)
-		);
-	}
-
-	/**
-	 * Attach an image to another post through core's `save-attachment` handler.
-	 *
-	 * @param int $image      The attachment ID.
-	 * @param int $new_parent The post to attach it to.
-	 */
-	protected function move_image( $image, $new_parent ) {
-		$request = array(
-			'action'  => 'save-attachment',
-			'id'      => $image,
-			'nonce'   => wp_create_nonce( 'update-post_' . $image ),
-			'changes' => array( 'parent' => $new_parent ),
-		);
-
-		$this->set_request( 'admin-ajax.php', $request );
-
-		$response = $this->run_ajax_handler( 'wp_ajax_save_attachment' );
-
-		$this->assertTrue( $response['success'] );
 	}
 
 	/**

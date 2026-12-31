@@ -6,8 +6,8 @@ use WP_Post;
 defined( 'WPINC' ) || die();
 
 /**
- * @var WP_Post $attendee
- * @var array   $allowed_html
+ * @var WP_Post|object $attendee     An attendee, or a stand-in from get_blank_badges().
+ * @var array          $allowed_html
  */
 
 ?>
@@ -25,11 +25,13 @@ defined( 'WPINC' ) || die();
 </header>
 
 <figure class="attendee-identity">
-	<img
-		class="attendee-avatar"
-		src="<?php echo esc_url( $attendee->avatar_url ); ?>"
-		alt="<?php echo esc_attr( strip_tags( $attendee->formatted_name ) ); ?>"
-	/>
+	<?php if ( $attendee->avatar_url ) : ?>
+		<img
+			class="attendee-avatar"
+			src="<?php echo esc_url( $attendee->avatar_url ); ?>"
+			alt="<?php echo esc_attr( wp_strip_all_tags( $attendee->formatted_name ) ); ?>"
+		/>
+	<?php endif; ?>
 
 	<figcaption>
 		<h1 class="attendee-name">

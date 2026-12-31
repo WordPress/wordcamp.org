@@ -376,7 +376,41 @@ function render_badges_template() {
 
 	Badge_Generator\prefetch_badge_data( $attendees );
 
+	if ( $attendees ) {
+		$attendees = array_merge( $attendees, get_blank_badges( count( $attendees ) ) );
+	}
+
 	require( dirname( __DIR__ ) . '/views/html-badges/template-badges.php' );
+}
+
+/**
+ * Get stand-ins for attendees, to print blank badges after the real ones
+ *
+ * People keep registering after the badges are printed, so organizers need some that they can write a name on.
+ * The default design prints two badges per page. These fill up the attendees' last page if it has room, and then
+ * take a page of their own, so organizers can print as many copies of the last page as they need.
+ *
+ * @param int $attendee_count
+ *
+ * @return object[]
+ */
+function get_blank_badges( $attendee_count ) {
+	$badges_per_page = 2;
+	$blank_count     = $badges_per_page + $attendee_count % $badges_per_page;
+
+	// The fields that the badge templates use.
+	$blank_badge = (object) array(
+		'css_classes'    => 'blank-badge',
+		'avatar_url'     => '',
+		'formatted_name' => '',
+		'wporg_username' => '',
+		'hometown'       => '',
+		'website_label'  => '',
+		'company'        => '',
+		'qr_code_svg'    => '',
+	);
+
+	return array_fill( 0, $blank_count, $blank_badge );
 }
 
 /**

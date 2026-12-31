@@ -4,6 +4,7 @@ namespace CampTix\Badge_Generator\HTML;
 defined( 'WPINC' ) || die();
 
 esc_html_e( 'Create personalized attendee badges with HTML and CSS. ', 'wordcamporg' );
+esc_html_e( 'The last page has blank badges for people who register later. Print as many copies of it as you need.', 'wordcamporg' );
 
 ?>
 

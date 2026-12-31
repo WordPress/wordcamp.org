@@ -235,6 +235,9 @@ class Test_Event_Application_Rate_Limit extends WP_UnitTestCase {
 		$notices              = array();
 
 		for ( $i = 0; $i <= self::LIMIT; $i++ ) {
+			// Each one differs, so that the duplicate check doesn't swallow it.
+			$data[ $email_field ] = "ana+$i@example.org";
+
 			ob_start();
 			$application->submit_application( $data );
 			$notices[] = ob_get_clean();
@@ -254,6 +257,59 @@ class Test_Event_Application_Rate_Limit extends WP_UnitTestCase {
 		foreach ( $created as $id ) {
 			$this->assertSame( self::IP, get_post_meta( $id, '_application_submitter_ip_address', true ) );
 		}
+	}
+
+	/**
+	 * Sending the same application twice creates one post, and both times reports success.
+	 *
+	 * @dataProvider data_application_forms
+	 *
+	 * @covers WordPress_Community\Applications\Event_Application::is_duplicate_submission
+	 *
+	 * @param string $class_name  The form's class.
+	 * @param string $email_field Name of its email field.
+	 */
+	public function test_identical_resubmission_is_not_saved_twice( $class_name, $email_field ) {
+		add_filter( 'wcpt_slack_notifications_enabled', '__return_false' );
+		add_filter( 'pre_wp_mail', '__return_true' );
+
+		self::factory()->user->create( array( 'user_email' => 'support@wordcamp.org' ) );
+
+		$applicant = self::factory()->user->create_and_get( array( 'user_login' => 'applicant' ) );
+		wp_set_current_user( $applicant->ID );
+
+		/** @var \WordPress_Community\Applications\Event_Application $application */
+		$application = new $class_name();
+		$data        = array();
+
+		foreach ( $application->get_default_application_values() as $key => $default ) {
+			$data[ $key ] = is_array( $default ) ? array() : 'Answer';
+		}
+
+		foreach ( array( 'q_4236565_wporg_username', 'q_wporg_username' ) as $field ) {
+			$data[ $field ] = $applicant->user_login;
+		}
+
+		$data['q_1079060_country'] = '';
+		$data[ $email_field ]      = "o'ana@example.org";
+
+		// Posted data arrives slashed.
+		$data = wp_slash( $data );
+
+		for ( $i = 0; $i < 2; $i++ ) {
+			ob_start();
+			$application->submit_application( $data );
+			$this->assertStringContainsString( 'notice-success', ob_get_clean() );
+		}
+
+		$created = get_posts( array(
+			'post_type'      => $application->get_event_type(),
+			'post_status'    => get_post_stati(),
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+		) );
+
+		$this->assertCount( 1, $created );
 	}
 
 	/**

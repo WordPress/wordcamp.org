@@ -9,7 +9,7 @@
  *
  * Links only, with no uploads: an album or a WordPress.tv video lives where
  * it already is, so there's nothing to store or moderate here. Uploading
- * photos to the event itself is #2469.
+ * photos to the event itself is in `event-photos.php` (#2469).
  *
  * Each date of a recurring series has its own: last month's photos don't
  * belong on this month's page. They're keyed by recurrence ID, like the

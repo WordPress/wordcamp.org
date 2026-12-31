@@ -17,8 +17,8 @@
 <figure class="wp-block-image size-full"><img src="<?php echo esc_url( get_template_directory_uri() ); ?>/assets/images/Code.png" alt=""/></figure>
 <!-- /wp:image -->
 
-<!-- wp:paragraph {"align":"center","style":{"typography":{"textTransform":"uppercase","fontSize":"0.7rem","fontStyle":"normal","fontWeight":"700"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-1"}}},"layout":{"selfStretch":"fill","flexSize":null}},"textColor":"custom-blueberry-1"} -->
-<p class="has-text-align-center has-custom-blueberry-1-color has-text-color has-link-color" style="font-size:0.7rem;font-style:normal;font-weight:700;text-transform:uppercase">Open-source experience</p>
+<!-- wp:paragraph {"align":"center","style":{"typography":{"textTransform":"uppercase","fontSize":"0.7rem","fontStyle":"normal","fontWeight":"700"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-0"}}},"layout":{"selfStretch":"fill","flexSize":null}},"textColor":"custom-blueberry-0"} -->
+<p class="has-text-align-center has-custom-blueberry-0-color has-text-color has-link-color" style="font-size:0.7rem;font-style:normal;font-weight:700;text-transform:uppercase">Open-source experience</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 
@@ -27,8 +27,8 @@
 <figure class="wp-block-image size-full"><img src="<?php echo esc_url( get_template_directory_uri() ); ?>/assets/images/RocketLaunch.png" alt=""/></figure>
 <!-- /wp:image -->
 
-<!-- wp:paragraph {"align":"center","style":{"typography":{"textTransform":"uppercase","fontSize":"0.7rem","fontStyle":"normal","fontWeight":"700"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-1"}}}},"textColor":"custom-blueberry-1"} -->
-<p class="has-text-align-center has-custom-blueberry-1-color has-text-color has-link-color" style="font-size:0.7rem;font-style:normal;font-weight:700;text-transform:uppercase">career growth</p>
+<!-- wp:paragraph {"align":"center","style":{"typography":{"textTransform":"uppercase","fontSize":"0.7rem","fontStyle":"normal","fontWeight":"700"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-0"}}}},"textColor":"custom-blueberry-0"} -->
+<p class="has-text-align-center has-custom-blueberry-0-color has-text-color has-link-color" style="font-size:0.7rem;font-style:normal;font-weight:700;text-transform:uppercase">career growth</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 
@@ -37,8 +37,8 @@
 <figure class="wp-block-image size-full"><img src="<?php echo esc_url( get_template_directory_uri() ); ?>/assets/images/Globe.png" alt=""/></figure>
 <!-- /wp:image -->
 
-<!-- wp:paragraph {"align":"center","style":{"typography":{"textTransform":"uppercase","fontSize":"0.7rem","fontStyle":"normal","fontWeight":"700"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-1"}}},"layout":{"selfStretch":"fit","flexSize":null}},"textColor":"custom-blueberry-1"} -->
-<p class="has-text-align-center has-custom-blueberry-1-color has-text-color has-link-color" style="font-size:0.7rem;font-style:normal;font-weight:700;text-transform:uppercase">Community networking</p>
+<!-- wp:paragraph {"align":"center","style":{"typography":{"textTransform":"uppercase","fontSize":"0.7rem","fontStyle":"normal","fontWeight":"700"},"elements":{"link":{"color":{"text":"var:preset|color|custom-blueberry-0"}}},"layout":{"selfStretch":"fit","flexSize":null}},"textColor":"custom-blueberry-0"} -->
+<p class="has-text-align-center has-custom-blueberry-0-color has-text-color has-link-color" style="font-size:0.7rem;font-style:normal;font-weight:700;text-transform:uppercase">Community networking</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->

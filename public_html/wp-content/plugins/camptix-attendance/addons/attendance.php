@@ -254,11 +254,11 @@ class CampTix_Attendance extends CampTix_Addon {
 			}
 
 			if ( $attending ) {
-				update_post_meta( $attendee_id, 'tix_attended', true );
+				CampTix_Plugin::set_attendance( $attendee_id, true );
 				$camptix->increment_stats( 'attended', 1 );
 				$this->log( "Marked attendee as attended ($context).", $attendee_id );
 			} else {
-				delete_post_meta( $attendee_id, 'tix_attended' );
+				CampTix_Plugin::set_attendance( $attendee_id, false );
 				$camptix->increment_stats( 'attended', -1 );
 				$this->log( "Marked attendee as did not attend ($context).", $attendee_id );
 			}
@@ -783,11 +783,39 @@ class CampTix_Attendance extends CampTix_Addon {
 		}
 
 		if ( get_post_meta( $attendee->ID, 'tix_attended', true ) ) {
-			/* translators: %s: Attendee name. */
-			return new WP_Error( 'already_attended', sprintf( __( '%s is already checked in.', 'wordcamporg' ), $name ) );
+			return new WP_Error( 'already_attended', $this->get_already_attended_message( $attendee->ID, $name ) );
 		}
 
 		return $attendee;
+	}
+
+	/**
+	 * Say when an attendee was checked in, so a volunteer can tell a double scan from a shared code.
+	 *
+	 * @param int    $attendee_id
+	 * @param string $name        The attendee's name.
+	 *
+	 * @return string
+	 */
+	protected function get_already_attended_message( $attendee_id, $name ) {
+		$attended_at = (int) get_post_meta( $attendee_id, 'tix_attended_at', true );
+
+		// Checked in before times were saved.
+		if ( ! $attended_at ) {
+			/* translators: %s: Attendee name. */
+			return sprintf( __( '%s is already checked in.', 'wordcamporg' ), $name );
+		}
+
+		$time = wp_date( get_option( 'time_format' ), $attended_at );
+
+		// A time on its own would read as today's.
+		if ( wp_date( 'Y-m-d', $attended_at ) !== wp_date( 'Y-m-d' ) ) {
+			/* translators: 1: Attendee name, 2: Date, 3: Time. */
+			return sprintf( __( '%1$s was checked in on %2$s at %3$s.', 'wordcamporg' ), $name, wp_date( get_option( 'date_format' ), $attended_at ), $time );
+		}
+
+		/* translators: 1: Attendee name, 2: Time. */
+		return sprintf( __( '%1$s was checked in at %2$s.', 'wordcamporg' ), $name, $time );
 	}
 
 	/**
@@ -1017,11 +1045,11 @@ class CampTix_Attendance extends CampTix_Addon {
 			if ( 'true' == $_REQUEST['camptix_set_attendance'] ) {
 				$camptix->increment_stats( 'attended', 1 );
 				$this->log( 'Marked attendee as attended.', $attendee->ID );
-				update_post_meta( $attendee->ID, 'tix_attended', true );
+				CampTix_Plugin::set_attendance( $attendee->ID, true );
 			} else {
 				$camptix->increment_stats( 'attended', -1 );
 				$this->log( 'Marked attendee as did not attended.', $attendee->ID );
-				delete_post_meta( $attendee->ID, 'tix_attended' );
+				CampTix_Plugin::set_attendance( $attendee->ID, false );
 			}
 		}
 

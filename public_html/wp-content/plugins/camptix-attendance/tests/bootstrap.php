@@ -20,3 +20,13 @@ function camptix_attendance_manually_load_plugin() {
 	require_once WP_PLUGIN_DIR . '/camptix-attendance/camptix-attendance.php';
 }
 tests_add_filter( 'muplugins_loaded', 'camptix_attendance_manually_load_plugin' );
+
+/**
+ * Load the Track Attendance addon, like `camptix-tweaks` does on every WordCamp site.
+ *
+ * Addons must be registered before `camptix_init`, so this can't be done from inside a test.
+ */
+function camptix_attendance_load_track_attendance() {
+	require_once WP_PLUGIN_DIR . '/camptix/addons/track-attendance.php';
+}
+tests_add_filter( 'camptix_load_addons', 'camptix_attendance_load_track_attendance' );

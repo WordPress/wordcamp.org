@@ -47,6 +47,7 @@ function register_blocks(): void {
 		'event-topics',
 		'event-speakers',
 		'event-resources',
+		'event-photos',
 		'event-attendees',
 		'my-events',
 		'page-content',

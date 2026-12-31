@@ -24,6 +24,7 @@ require_once __DIR__ . '/inc/event-timezone.php';
 require_once __DIR__ . '/inc/event-language.php';
 require_once __DIR__ . '/inc/event-directions.php';
 require_once __DIR__ . '/inc/event-resources.php';
+require_once __DIR__ . '/inc/event-photos.php';
 require_once __DIR__ . '/inc/event-flyer.php';
 require_once __DIR__ . '/inc/event-share.php';
 require_once __DIR__ . '/inc/share-image.php';
@@ -99,6 +100,7 @@ function bootstrap(): void {
 	Event_Language\bootstrap();
 	Event_Directions\bootstrap();
 	Event_Resources\bootstrap();
+	Event_Photos\bootstrap();
 	Event_Flyer\bootstrap();
 	Event_Share\bootstrap();
 	Share_Image\bootstrap();

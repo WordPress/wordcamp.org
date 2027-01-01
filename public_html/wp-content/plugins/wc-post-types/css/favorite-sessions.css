@@ -288,11 +288,8 @@ td.wcb-favourite-session a.fav-session-button {
 		opacity: 1 !important;
 	}
 
-	.wordcamp-schedule__session {
+	/* Print only the favorite sessions, or the whole schedule if there are none. */
+	body:has( .wordcamp-schedule__session.wcb-favourite-session ) .wordcamp-schedule__session:not( .wcb-favourite-session ) {
 		display: none;
-	}
-
-	.wordcamp-schedule__session.wcb-favourite-session {
-		display: block;
 	}
 }

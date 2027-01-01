@@ -44,6 +44,7 @@ if ( ! class_exists( 'Meetup_Admin' ) ) :
 			add_action( 'wcpt_metabox_value', array( $this, 'render_co_organizers_list' ) );
 			add_action( 'wcpt_metabox_save_done', array( $this, 'meetup_organizers_changed' ), 10, 2 );
 			add_action( 'transition_post_status', array( $this, 'maybe_update_organizers' ), 10, 3 );
+			add_filter( 'posts_orderby', array( $this, 'order_by_activity' ), 10, 2 );
 		}
 
 		/**
@@ -132,12 +133,108 @@ if ( ! class_exists( 'Meetup_Admin' ) ) :
 				'title'                => __( 'Title',          'wordcamporg' ),
 				'taxonomy-meetup_tags' => __( 'Meetup Tags',    'wordcamporg' ),
 				'organizer'            => __( 'Organizer',      'wordcamporg' ),
+				'last_meetup'          => __( 'Last Meetup',    'wordcamporg' ),
+				'meetup_count'         => __( 'Number of Events', 'wordcamporg' ),
 				'date'                 => __( 'Date',           'wordcamporg' ),
 				'meetup.com_url'       => __( 'Meetup URL',     'wordcamporg' ),
 				'freescout_url'        => __( 'FreeScout Link', 'wordcamporg' ),
 			);
 
 			return $columns;
+		}
+
+		/**
+		 * Make the activity columns sortable.
+		 *
+		 * @param array $columns List of columns.
+		 * @return array
+		 */
+		public function sortable_columns( $columns ) {
+			// The second value makes the first click sort from newest or largest.
+			$columns['last_meetup']  = array( 'last_meetup', true );
+			$columns['meetup_count'] = array( 'meetup_count', true );
+
+			return $columns;
+		}
+
+		/**
+		 * Get a group's last event time and number of past events.
+		 *
+		 * Groups that have moved to GatherPress have stats on their site. The rest only
+		 * have what was last synced from meetup.com.
+		 *
+		 * @param int $post_id Tracker record.
+		 * @return array `last_meetup` as a timestamp and `meetup_count`, each '' when unknown.
+		 */
+		public static function get_activity( $post_id ) {
+			$site  = self::get_group_site( $post_id );
+			$stats = $site ? get_site_meta( $site->blog_id, self::GROUP_STATS_KEY, true ) : '';
+
+			if ( is_array( $stats ) ) {
+				return array(
+					'last_meetup'  => $stats['last_event_at'] ? strtotime( $stats['last_event_at'] . ' UTC' ) : '',
+					'meetup_count' => (int) $stats['past_events_count'],
+				);
+			}
+
+			$last  = get_post_meta( $post_id, 'Last meetup on', true );
+			$count = get_post_meta( $post_id, 'Number of past meetups', true );
+
+			return array(
+				'last_meetup'  => $last ? (int) $last : '',
+				'meetup_count' => '' === $count ? '' : (int) $count,
+			);
+		}
+
+		/**
+		 * Sort the tracker list by one of the activity columns.
+		 *
+		 * The values can come from post meta or site meta, so they can't be sorted in SQL.
+		 * Records without a value are listed last in either direction.
+		 *
+		 * @param string   $orderby SQL ORDER BY clause.
+		 * @param WP_Query $query   Current query.
+		 * @return string
+		 */
+		public function order_by_activity( $orderby, $query ) {
+			global $wpdb;
+
+			$column = $query->get( 'orderby' );
+
+			if (
+				! is_admin() ||
+				! $query->is_main_query() ||
+				$this->get_event_type() !== $query->get( 'post_type' ) ||
+				! in_array( $column, array( 'last_meetup', 'meetup_count' ), true )
+			) {
+				return $orderby;
+			}
+
+			$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s", $this->get_event_type() ) ) );
+
+			if ( ! $ids ) {
+				return $orderby;
+			}
+
+			update_meta_cache( 'post', $ids );
+
+			$values = array();
+			foreach ( $ids as $id ) {
+				$values[ $id ] = self::get_activity( $id )[ $column ];
+			}
+
+			$known   = array_filter( $values, 'is_int' );
+			$unknown = array_diff_key( $values, $known );
+
+			if ( 'ASC' === strtoupper( $query->get( 'order' ) ) ) {
+				asort( $known );
+			} else {
+				arsort( $known );
+			}
+
+			$sorted = implode( ',', array_merge( array_keys( $known ), array_keys( $unknown ) ) );
+
+			return "FIELD( $wpdb->posts.ID, $sorted )";
 		}
 
 		/**
@@ -183,6 +280,14 @@ if ( ! class_exists( 'Meetup_Admin' ) ) :
 			switch ( $column ) {
 				case 'organizer':
 					echo esc_html( get_post_meta( $post_id, 'Organizer Name', true ) );
+					break;
+				case 'last_meetup':
+					$last = self::get_activity( $post_id )['last_meetup'];
+					echo esc_html( $last ? gmdate( 'Y-m-d', $last ) : '—' );
+					break;
+				case 'meetup_count':
+					$count = self::get_activity( $post_id )['meetup_count'];
+					echo esc_html( '' === $count ? '—' : number_format_i18n( $count ) );
 					break;
 				case 'meetup.com_url':
 					$this->print_clickable_link( get_post_meta( $post_id, 'Meetup URL', true ) );

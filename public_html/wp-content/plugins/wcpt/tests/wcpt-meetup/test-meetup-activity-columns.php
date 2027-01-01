@@ -8,14 +8,21 @@ use WP_UnitTestCase;
 defined( 'WPINC' ) || die();
 
 /**
+ * Tests for the Meetup Tracker's Last Meetup and Number of Events columns.
+ *
  * @group wcpt
  */
 class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 	/**
+	 * Instance under test.
+	 *
 	 * @var Meetup_Admin
 	 */
 	protected $admin;
 
+	/**
+	 * Load an admin instance on the tracker list screen.
+	 */
 	public function set_up() {
 		parent::set_up();
 
@@ -23,6 +30,9 @@ class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 		set_current_screen( 'edit-wp_meetup' );
 	}
 
+	/**
+	 * Restore the screen and remove the sort filter.
+	 */
 	public function tear_down() {
 		set_current_screen( 'front' );
 		remove_filter( 'posts_orderby', array( $this->admin, 'order_by_activity' ) );
@@ -58,6 +68,7 @@ class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 	protected function get_sorted_ids( $orderby, $order ) {
 		global $wp_the_query;
 
+		// phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- `is_main_query()` compares with this global.
 		$previous     = $wp_the_query;
 		$wp_the_query = new \WP_Query();
 		$ids          = $wp_the_query->query(
@@ -70,10 +81,14 @@ class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 			)
 		);
 		$wp_the_query = $previous;
+		// phpcs:enable WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		return $ids;
 	}
 
+	/**
+	 * A group still on meetup.com shows the synced values.
+	 */
 	public function test_activity_comes_from_meetup_com_data() {
 		$post_id = $this->create_tracker( '2026-03-04 12:00:00 UTC', 7 );
 
@@ -86,6 +101,9 @@ class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * A record that was never synced has no values.
+	 */
 	public function test_activity_is_empty_without_data() {
 		$this->assertSame(
 			array(
@@ -96,6 +114,9 @@ class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * A group on GatherPress shows its site stats, not the older values.
+	 */
 	public function test_migrated_group_uses_its_site_stats() {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Group sites need multisite.' );
@@ -136,6 +157,9 @@ class Test_Meetup_Activity_Columns extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Both columns sort, with unknown values last.
+	 */
 	public function test_sorting_lists_records_without_data_last() {
 		$older = $this->create_tracker( '2025-01-01', 40 );
 		$none  = $this->create_tracker();

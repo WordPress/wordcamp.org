@@ -133,7 +133,7 @@ if ( ! class_exists( 'Meetup_Admin' ) ) :
 				'title'                => __( 'Title',          'wordcamporg' ),
 				'taxonomy-meetup_tags' => __( 'Meetup Tags',    'wordcamporg' ),
 				'organizer'            => __( 'Organizer',      'wordcamporg' ),
-				'last_meetup'          => __( 'Last Meetup',    'wordcamporg' ),
+				'last_meetup'          => __( 'Last Meetup', 'wordcamporg' ),
 				'meetup_count'         => __( 'Number of Events', 'wordcamporg' ),
 				'date'                 => __( 'Date',           'wordcamporg' ),
 				'meetup.com_url'       => __( 'Meetup URL',     'wordcamporg' ),

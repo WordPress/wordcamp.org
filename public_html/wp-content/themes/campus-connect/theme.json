@@ -491,6 +491,15 @@
 				"typography": {
 					"fontSize": "var(--wp--preset--font-size--custom-2)"
 				}
+			},
+			"core/social-links": {
+				"elements": {
+					"link": {
+						"typography": {
+							"fontSize": "inherit"
+						}
+					}
+				}
 			}
 		},
 		"color": {
